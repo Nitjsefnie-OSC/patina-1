@@ -33,6 +33,7 @@ mod explore_ui;
 mod extensions;
 #[cfg(not(target_arch = "wasm32"))]
 mod figure;
+mod genes;
 #[cfg(not(target_arch = "wasm32"))]
 mod guide;
 mod help;
