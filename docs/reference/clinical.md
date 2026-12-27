@@ -150,7 +150,9 @@ app. A filter set in one stays on in the other and in the project's images
   each patient. Click a dot to open its patient.
 - **Patients** is a table that sorts by any shared field. A patient's page has
   their scans and slides together, the shared fields, and every column of every
-  table as published.
+  table as published. Where a table has several rows for the patient, such as
+  one for each test, they are one entry: first what is the same in all rows,
+  then a line for each with the columns that differ.
 - **Save as a table** on the Patients tab saves the patients who fit as CSV: a
   column for each shared field, with how it was stated where that is known, and
   for each measured number shown. The file has the patients' names as the

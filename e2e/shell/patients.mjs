@@ -261,6 +261,23 @@ try {
   await page.getByRole("heading", { name: "Measured", exact: true }).waitFor();
   step("measured numbers are charted, plotted, listed for each scan and saved");
 
+  // ---- several rows for one patient ----
+  await call("PUT", `/projects/${id}/clinical/tests`, {
+    id: "tests", name: "Molecular tests", level: "patient", origin: { from: "https://example.org/tests.csv", page: "https://example.org/tests", licence: "CC BY 4.0", citation: "Someone 2020" },
+    headers: ["Method", "Gene", "Result"], rows: ["KRAS", "NRAS", "BRAF"].map((g, i) => ({ patient: "DEMO-000", values: ["Sequencing", g, i ? "negative" : "positive"] })),
+  });
+  await page.reload();
+  const tests = page.locator("details").filter({ hasText: "Molecular tests" });
+  await tests.first().waitFor();
+  assert.equal(await tests.count(), 1, "one entry for the table");
+  await tests.locator("summary").getByText("3 rows").click();
+  const byRow = tests.getByRole("region", { name: "Molecular tests, row by row" });
+  assert.deepEqual(await byRow.locator("tr").allInnerTexts(), ["Gene\tResult", "KRAS\tpositive", "NRAS\tnegative", "BRAF\tnegative"]);
+  await tests.getByRole("rowheader", { name: "Method" }).waitFor();
+  assert.equal(await tests.locator("p").innerText(), "CC BY 4.0 · Source · Cite: Someone 2020");
+  await fits(page, "a patient with several rows");
+  step("the rows a table has for one patient are one entry");
+
   // ---- the cells on the slides ----
   // As Patina stores them (version 3): the first 40 slides have cells, 10
   // of those no outline of the tumour.

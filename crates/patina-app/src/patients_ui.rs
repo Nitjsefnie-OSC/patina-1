@@ -1650,7 +1650,10 @@ fn patient(ui: &mut Ui, p: &mut Session, open: &Which, pending: &mut Vec<Edit>) 
         egui::CollapsingHeader::new(format!(
             "{}{of} ({})",
             t.table,
-            many(t.values.len(), "value")
+            match t.rows.len() {
+                0 => many(t.values.len(), "value"),
+                n => many(n, "row"),
+            }
         ))
         .id_salt((id, i))
         .show(ui, |ui| {
@@ -1664,6 +1667,11 @@ fn patient(ui: &mut Ui, p: &mut Session, open: &Which, pending: &mut Vec<Edit>) 
                         ui.end_row();
                     }
                 });
+            if !t.columns.is_empty() {
+                rows(ui, t);
+            } else if !t.rows.is_empty() {
+                ui.weak(format!("All {} rows say the same.", t.rows.len()));
+            }
             if t.measured {
                 ui.weak(format!("{}. For research, not for care.", t.origin.from));
             } else {
@@ -1671,6 +1679,29 @@ fn patient(ui: &mut Ui, p: &mut Session, open: &Which, pending: &mut Vec<Edit>) 
             }
         });
     }
+}
+
+/// The rows a table has for one patient, in the columns that differ. Drawn
+/// inside the table's own header, so its ids are its own.
+fn rows(ui: &mut Ui, t: &clinical_stats::Published) {
+    ui.add_space(6.0);
+    egui::ScrollArea::both()
+        .id_salt("rows")
+        .max_height(360.0)
+        .show(ui, |ui| {
+            egui::Grid::new("rows").striped(true).show(ui, |ui| {
+                for c in &t.columns {
+                    ui.weak(c);
+                }
+                ui.end_row();
+                for row in &t.rows {
+                    for v in row {
+                        ui.label(v);
+                    }
+                    ui.end_row();
+                }
+            });
+        });
 }
 
 #[cfg(test)]
