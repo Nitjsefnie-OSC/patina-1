@@ -60,7 +60,8 @@ mod outlines;
 mod overview;
 mod palette;
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) mod phi;
+pub(crate) mod patients_ui;
+mod phi;
 #[cfg(not(target_arch = "wasm32"))]
 mod pixels;
 mod prefs;
