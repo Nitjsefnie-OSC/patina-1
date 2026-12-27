@@ -56,5 +56,5 @@ filter across the tabs, a patient's page and undo.
 | `src/lib/patients.svelte.js` | patient data: the filter, the counts and the list, tables added and removed with undo |
 | `src/pages/Viewer.svelte` | the viewer's layout: canvas, task tabs, the left card, details, slides strip, overview and zoom; on a phone the task dock and sheets |
 | `src/lib/shell.svelte.js` | what the viewer's parts share: the task, open cards and sheets, annotations, classes, the cells' summary |
-| `src/parts/*.svelte` | panel contents that don't know where they sit: Annotations, CellTypes, Channels, Details, Slides, Compare, Explore, Gating, CellTable, Classify, Detect, Review, Palette (Find anything), Tools, History, Zoom, Overview |
+| `src/parts/*.svelte` | panel contents that don't know where they sit: Annotations, CellTypes, Channels, Details, Slides, Compare, Explore, Gating, CellTable, Classify, Detect, Review, Palette (Find anything), Tools, History, Zoom, Overview, HuggingFace (connect one's own account) |
 | `src/viewer.css` | the viewer's look (dark, teal accent), nested under `.vw`; follows `mockups/viewer` |

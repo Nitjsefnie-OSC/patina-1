@@ -15,6 +15,7 @@
   import { cover } from "../lib/catalog.svelte.js";
   import { arrived, coming, fill } from "../lib/adding.svelte.js";
   import * as o from "../lib/organise.svelte.js";
+  import { hf, loadAccount, closed } from "../lib/huggingface.svelte.js";
   import { pts, filtering as choosing, loadTables, loadSummary, loadList, question, order } from "../lib/patients.svelte.js";
   import { sharing, sharingOn, loadSharing, faces } from "../lib/sharing.svelte.js";
   import { newFrom, newWords } from "../lib/news.svelte.js";
@@ -43,6 +44,10 @@
     untrack(() => void loadImages(p));
   });
 
+  $effect(() => {
+    const p = id;
+    untrack(() => loadAccount(p)).catch(() => {});
+  });
   // ---- patients ----
   // A view-only site answers no questions about patients.
   const withPatients = $derived(!publicSite() && images.project === id && (images.scans.length + ui.slides.length > 0 || pts.tables?.length > 0));
@@ -217,6 +222,10 @@
   {#if project?.description}<p class="muted">{project.description}</p>{/if}
   {#if independent(id)}<p class="muted">Read independently: on each slide, people who annotate see each other's outlines and notes once they have finished it.</p>{/if}
 
+  {#if closed(id).length}
+    <p class="own" role="status"><span class="grow">You can't see some of these slides yet: their publisher asks each person to accept terms with their own Hugging Face account.</span> <button class="primary" onclick={() => (hf.asked = true)}>Get access…</button></p>
+  {/if}
+
   {#if canOrganise}
     <div class="bar">
       {#if mine}<a class="button primary" href={href.catalog()} onclick={() => fill(id)}>Add slides from the data catalog</a>{/if}
@@ -368,6 +377,8 @@
 {/if}
 
 <style>
+  .own { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; background: var(--panel); border: 1px solid var(--accent); border-radius: 10px; padding: 10px 14px; }
+  .own .grow { flex: 1 1 16rem; } .own button { min-height: 44px; }
   .offered { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin: 0 0 14px; }
   .title { display: flex; align-items: flex-start; gap: 12px; }
   .title + p { margin-top: 0; } .title { margin-bottom: 10px; } .title h1 { margin: 0; flex: 1; min-width: 0; overflow-wrap: anywhere; }
