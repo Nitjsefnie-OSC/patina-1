@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-hcc-m293-m316.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-hcc-m293-m316"
+version = "2026-12-27"
+title = "Xenium: two hepatocellular carcinomas"
+homepage = "https://doi.org/10.6084/m9.figshare.30415409.v1"
+citation = "Rao 2026, https://doi.org/10.6084/m9.figshare.30415409.v1"
+licence = "NOASSERTION"
+licence_note = "Figshare states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI + cell segmentation stains"]
+slides = 2
+size_bytes = 6366392240
+description = "Sections of two hepatocellular carcinomas, with a gene panel of the authors' own. No cells were published, so Patina draws each cell as a spot in the middle of its transcripts."
+organs = ["liver"]
+contents = ["slides", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-hcc-m293-m316.tsv"

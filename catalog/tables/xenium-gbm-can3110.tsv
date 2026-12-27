@@ -1,0 +1,21 @@
+series	case	slide	dataset	stain	organ	size	url
+GSM9448977	Patient 05	Patient 05, before, region 1	Before treatment	DAPI	brain	624892365	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9448nnn/GSM9448977/suppl/GSM9448977_P05_PRE_1.tar.gz#{}
+GSM9448978	Patient 05	Patient 05, before, region 2	Before treatment	DAPI	brain	371958082	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9448nnn/GSM9448978/suppl/GSM9448978_P05_PRE_2.tar.gz#{}
+GSM9448979	Patient 05	Patient 05, after, region 1	After treatment	DAPI	brain	4151248326	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9448nnn/GSM9448979/suppl/GSM9448979_P05_POST.tar.gz#{}
+GSM9448980	Patient 21	Patient 21, before, region 1	Before treatment	DAPI	brain	1194624647	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9448nnn/GSM9448980/suppl/GSM9448980_P21_PRE_1.tar.gz#{}
+GSM9448981	Patient 21	Patient 21, before, region 2	Before treatment	DAPI	brain	360979820	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9448nnn/GSM9448981/suppl/GSM9448981_P21_PRE_2.tar.gz#{}
+GSM9448982	Patient 21	Patient 21, before, region 3	Before treatment	DAPI	brain	144212619	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9448nnn/GSM9448982/suppl/GSM9448982_P21_PRE_3.tar.gz#{}
+GSM9448983	Patient 21	Patient 21, after, region 1	After treatment	DAPI	brain	21930533541	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9448nnn/GSM9448983/suppl/GSM9448983_P21_POST.tar.gz#{}
+GSM9448984	Patient 28	Patient 28, before, region 1	Before treatment	DAPI	brain	2208577140	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9448nnn/GSM9448984/suppl/GSM9448984_P28_PRE.tar.gz#{}
+GSM9448985	Patient 28	Patient 28, after, region 1	After treatment	DAPI	brain	17588366924	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9448nnn/GSM9448985/suppl/GSM9448985_P28_POST.tar.gz#{}
+GSM9448986	Patient 32	Patient 32, before, region 1	Before treatment	DAPI	brain	775882088	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9448nnn/GSM9448986/suppl/GSM9448986_P32_PRE.tar.gz#{}
+GSM9448987	Patient 32	Patient 32, after, region 1	After treatment	DAPI	brain	17642192849	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9448nnn/GSM9448987/suppl/GSM9448987_P32_POST.tar.gz#{}
+GSM9448988	Patient 34	Patient 34, before, region 1	Before treatment	DAPI	brain	114594719	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9448nnn/GSM9448988/suppl/GSM9448988_P34_PRE_1.tar.gz#{}
+GSM9448989	Patient 34	Patient 34, before, region 2	Before treatment	DAPI	brain	2589878658	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9448nnn/GSM9448989/suppl/GSM9448989_P34_PRE_2.tar.gz#{}
+GSM9448990	Patient 34	Patient 34, after, region 1	After treatment	DAPI	brain	40286002881	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9448nnn/GSM9448990/suppl/GSM9448990_P34_POST.tar.gz#{}
+GSM9448991	Patient 45	Patient 45, before, region 1	Before treatment	DAPI	brain	3596180227	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9448nnn/GSM9448991/suppl/GSM9448991_P45_PRE.tar.gz#{}
+GSM9448992	Patient 45	Patient 45, after, region 1	After treatment	DAPI	brain	28315815792	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9448nnn/GSM9448992/suppl/GSM9448992_P45_POST.tar.gz#{}
+GSM9448993	Patient 46	Patient 46, before, region 1	Before treatment	DAPI	brain	4803602406	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9448nnn/GSM9448993/suppl/GSM9448993_P46_PRE.tar.gz#{}
+GSM9448994	Patient 46	Patient 46, after, region 1	After treatment	DAPI	brain	22747498416	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9448nnn/GSM9448994/suppl/GSM9448994_P46_POST.tar.gz#{}
+GSM9448995	Patient 51	Patient 51, before, region 1	Before treatment	DAPI	brain	757876925	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9448nnn/GSM9448995/suppl/GSM9448995_P51_PRE.tar.gz#{}
+GSM9448996	Patient 51	Patient 51, after, region 1	After treatment	DAPI	brain	28994324734	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9448nnn/GSM9448996/suppl/GSM9448996_P51_POST.tar.gz#{}

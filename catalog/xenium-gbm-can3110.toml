@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-gbm-can3110.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-gbm-can3110"
+version = "2026-12-27"
+title = "Xenium: recurrent glioblastoma before and after an oncolytic virus (CAN-3110)"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE296577"
+citation = "Meylan et al. 2026, https://doi.org/10.1016/j.cell.2025.12.055"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 20
+size_bytes = 199199243159
+description = "20 runs of FFPE sections from eight patients with recurrent glioblastoma, from biopsies before one injection of the oncolytic herpes virus CAN-3110 and surgery after it. Panel of 480 genes."
+organs = ["brain"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-gbm-can3110.tsv"

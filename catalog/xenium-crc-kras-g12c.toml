@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-crc-kras-g12c.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-crc-kras-g12c"
+version = "2026-12-27"
+title = "Xenium: colorectal cancer resistant to KRAS G12C treatment"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE308699"
+citation = "GEO series GSE308699 (2025)"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 5
+size_bytes = 6653804553
+description = "Five FFPE biopsies from three patients with KRAS G12C mutant metastatic colorectal cancer, before treatment with KRAS G12C and EGFR inhibitors and after it stopped working, from several sites. The sixth biopsy of the study is left out, as its gene counts were not published."
+organs = ["colon", "lung", "liver", "soft tissue"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-crc-kras-g12c.tsv"

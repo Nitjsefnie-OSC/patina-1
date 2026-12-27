@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-ependymoma-supratentorial.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-ependymoma-supratentorial"
+version = "2026-12-27"
+title = "Xenium: supratentorial ependymoma, ZFTA-RELA fused"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE300146"
+citation = "Jeong et al. 2026, https://doi.org/10.1038/s41586-026-10214-2"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 56
+size_bytes = 215084861020
+description = "56 fresh frozen sections of 23 ZFTA-RELA fused supratentorial ependymomas. The publisher left the cell outlines out, so Patina draws each cell as a circle of its size."
+organs = ["brain"]
+contents = ["slides", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-ependymoma-supratentorial.tsv"

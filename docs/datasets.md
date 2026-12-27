@@ -3,7 +3,7 @@
 
 # Datasets in the catalog
 
-Patina's Data catalog lists 173 public datasets: 109,686 pathology slides and 176,904 CT, MRI and PET series, 85.9 TB in all. By default, slides stream from the bucket their publisher keeps, and a scan is fetched when you open it. You can also [keep a local copy](reference/catalog.md#keep-a-local-copy) of a whole study on your own disk or server.
+Patina's Data catalog lists 253 public datasets: 110,676 pathology slides and 176,904 CT, MRI and PET series, 91.1 TB in all. By default, slides stream from the bucket their publisher keeps, and a scan is fetched when you open it. You can also [keep a local copy](reference/catalog.md#keep-a-local-copy) of a whole study on your own disk or server.
 
 To use one, open **File > Data catalog…** in the desktop app and search by name, body site, stain or image type, or use its id on the command line:
 
@@ -18,6 +18,7 @@ A scan is one DICOM series. Sizes are the whole dataset's. A few slides are in m
 
 - [Slides and scans](#slides-and-scans)
 - [Slides](#slides)
+- [Xenium runs](#xenium-runs)
 - [Scans](#scans)
 - [Annotations that come with the slides](#annotations-that-come-with-the-slides)
 - [Licences](#licences)
@@ -139,6 +140,93 @@ A scan is one DICOM series. Sizes are the whole dataset's. A few slides are in m
 | [TIGER: tumour-infiltrating lymphocytes in breast cancer](https://tiger.grand-challenge.org/Data/) | `tiger` | breast | H&E | 370 | 164 GB | CC-BY-NC-4.0 |
 | [UPenn-GBM: glioblastoma slides](https://www.cancerimagingarchive.net/collection/upenn-gbm/) | `upenn-gbm-slides` | brain | H&E | 71 | 159 GB | CC-BY-4.0 |
 
+## Xenium runs
+
+80 datasets with 990 [Xenium runs](xenium.md): an image of the section with its cells and the transcripts of each gene in them. A run is downloaded when you open it. The size is what Patina fetches, which is less than the publisher's.
+
+| Dataset | Id | Body site | Runs | Size | Licence |
+| --- | --- | --- | ---: | ---: | --- |
+| [10x Genomics: example Xenium runs of human cancers](https://www.10xgenomics.com/datasets) | `xenium-10x` | 13 body sites | 35 | 127 GB | CC-BY-4.0 |
+| [Xenium: acute myeloid leukaemia: bone marrow tissue microarrays](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE359586) | `xenium-aml-marrow-tma` | bone marrow | 3 | 52 GB | Not stated |
+| [Xenium: basal cell and squamous cell carcinoma of the skin](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE306130) | `xenium-skin-bcc-scc` | skin | 14 | 98 GB | Not stated |
+| [Xenium: basal cell carcinoma before and after PD-1 blockade](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE291246) | `xenium-bcc-anti-pd1` | skin, lymph node | 17 | 46 GB | Not stated |
+| [Xenium: bone marrow of myeloma patients after BCMA CAR T cell therapy](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE288340) | `xenium-myeloma-after-cart` | bone marrow | 19 | 55 GB | Not stated |
+| [Xenium: brain beside glioblastoma after ultrasound](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE339006) | `xenium-gbm-peritumoral-ultrasound` | brain | 10 | 42 GB | Not stated |
+| [Xenium: brain metastases of breast cancer](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE325935) | `xenium-breast-brain-mets` | brain | 4 | 53 GB | Not stated |
+| [Xenium: brain organoids engineered to become glioblastoma](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE283497) | `xenium-gbm-engineered-organoids` | brain | 6 | 16 GB | Not stated |
+| [Xenium: brain tissue with lymphoma, metastases, glioblastoma or inflammation](https://zenodo.org/records/14510199) | `xenium-brain-csf` | brain | 6 | 30 GB | CC-BY-4.0 |
+| [Xenium: breast cancer, fresh frozen](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE319940) | `xenium-breast-xen-spat` | breast | 6 | 22 GB | Not stated |
+| [Xenium: clear cell renal cell carcinoma: tumour core and edge](https://www.ebi.ac.uk/biostudies/bioimages/studies/S-BIAD4387) | `xenium-ccrcc-5k` | kidney | 42 | 107 GB | CC0-1.0 |
+| [Xenium: colorectal cancer resistant to KRAS G12C treatment](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE308699) | `xenium-crc-kras-g12c` | colon, lung, liver, soft tissue | 5 | 7 GB | Not stated |
+| [Xenium: colorectal cancer: core, margin and adjacent tissue](https://www.ebi.ac.uk/biostudies/bioimages/studies/S-BIAD2208) | `xenium-crc-neutrophils` | colon, rectum | 19 | 72 GB | CC-BY-4.0 |
+| [Xenium: colorectal cancer: tumour core and border with uninvolved mucosa](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE352247) | `xenium-crc-interface` | colon, rectum | 2 | 44 GB | Not stated |
+| [Xenium: cystic tumours of the pancreas that can become cancer (IPMN)](https://doi.org/10.6084/m9.figshare.30364441.v1) | `xenium-ipmn-tma` | pancreas | 4 | 20 GB | Not stated |
+| [Xenium: ductal carcinoma in situ and breast tissue without cancer](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE348584) | `xenium-dcis-atlas` | breast | 15 | 124 GB | Not stated |
+| [Xenium: EGFR-mutant lung adenocarcinoma before and after osimertinib](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE342824) | `xenium-luad-osimertinib` | lung, pleura, lymph node | 10 | 82 GB | Not stated |
+| [Xenium: esophageal adenocarcinoma: brain metastases and primary tumours](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE346866) | `xenium-esophageal-brain-mets` | brain, esophagus | 74 | 397 GB | Not stated |
+| [Xenium: GBM-Space: glioblastoma, and organoids with glioma stem cells](https://www.ebi.ac.uk/biostudies/bioimages/studies/S-BIAD2898) | `xenium-gbm-space` | brain | 58 | 122 GB | CC-BY-4.0 |
+| [Xenium: glioblastoma atlas of anatomical niches](https://zenodo.org/records/17622242) | `xenium-gbm-niches` | brain | 5 | 37 GB | CC-BY-4.0 |
+| [Xenium: glioblastoma from core to edge, first cohort](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE316917) | `xenium-gbm-core-edge` | brain | 9 | 78 GB | Not stated |
+| [Xenium: glioblastoma from core to edge, third cohort](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE335275) | `xenium-gbm-core-edge-2` | brain | 6 | 53 GB | Not stated |
+| [Xenium: glioblastoma organoids grown in space](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE344569) | `xenium-gbm-organoids-space` | brain | 8 | 941 MB | Not stated |
+| [Xenium: glioblastoma, and an organoid of glioblastoma on a brain slice](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE324268) | `xenium-gbm-cxcl12` | brain | 2 | 30 GB | Not stated |
+| [Xenium: glioma with tertiary lymphoid structures](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE302502) | `xenium-glioma-tls` | brain | 12 | 90 GB | Not stated |
+| [Xenium: gliomas and brain metastases, with tissue beside tumours](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE349917) | `xenium-glioma-brain-mets-bbb` | brain | 20 | 61 GB | Not stated |
+| [Xenium: gliomas and ependymomas of children](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE271936) | `xenium-pediatric-glioma-immune` | brain | 4 | 15 GB | Not stated |
+| [Xenium: gliomas and the matrix around their cells](https://www.ebi.ac.uk/biostudies/studies/S-BSST2273) | `xenium-glioma-matrisome` | brain | 4 | 92 GB | CC0-1.0 |
+| [Xenium: head and neck cancer after bintrafusp alfa](https://www.ebi.ac.uk/biostudies/bioimages/studies/S-BIAD4011) | `xenium-hnscc-bintrafusp` | head and neck | 1 | 6 GB | CC0-1.0 |
+| [Xenium: head and neck cancer grown in 3D culture, and primary tumours](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE324934) | `xenium-hnscc-3d-culture` | head and neck | 9 | 12 GB | Not stated |
+| [Xenium: head and neck squamous cell carcinoma, and one ameloblastoma](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE300147) | `xenium-hnscc-tcr` | head and neck | 18 | 54 GB | Not stated |
+| [Xenium: hepatocellular carcinoma and its recurrence after transplant](https://www.ebi.ac.uk/biostudies/bioimages/studies/S-BIAD2339) | `xenium-hcc-recurrence` | liver | 2 | 34 GB | CC0-1.0 |
+| [Xenium: HPV-associated carcinoma of the oropharynx](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE290041) | `xenium-oropharynx-hpv` | head and neck | 11 | 5 GB | Not stated |
+| [Xenium: IDH-mutant glioma and the brain around it](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE302642) | `xenium-idh-glioma-origin` | brain | 6 | 14 GB | Not stated |
+| [Xenium: IDH-mutant low-grade glioma](https://www.ebi.ac.uk/biostudies/bioimages/studies/S-BIAD1426) | `xenium-glioma-idh-smint` | brain | 2 | 3 GB | CC0-1.0 |
+| [Xenium: large cell neuroendocrine carcinoma of the lung](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE347080) | `xenium-lcnec-lung` | lung | 5 | 66 GB | Not stated |
+| [Xenium: larynx and hypopharynx: from mucosa to invasive carcinoma](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE343350) | `xenium-larynx-hypopharynx-arrays` | head and neck | 2 | 16 GB | Not stated |
+| [Xenium: limited-stage small cell lung cancer](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE343063) | `xenium-sclc-limited-stage` | lung | 6 | 48 GB | Not stated |
+| [Xenium: liver metastases of colorectal cancer](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE335552) | `xenium-crc-liver-mets-imc` | liver | 4 | 26 GB | Not stated |
+| [Xenium: lung adenocarcinoma: core, invasive front and adjacent lung](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE319755) | `xenium-luad-nk-cells` | lung | 3 | 13 GB | Not stated |
+| [Xenium: lung and breast cancer with four gene panels](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE311609) | `xenium-lung-breast-chuv` | lung, breast | 41 | 36 GB | Not stated |
+| [Xenium: lung infiltrated by acute myeloid leukaemia](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE319763) | `xenium-aml-lung` | lung | 3 | 11 GB | Not stated |
+| [Xenium: malignant glioma before and after oncolytic virotherapy (Delta-24-RGD)](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE330731) | `xenium-glioma-virotherapy` | brain | 15 | 146 GB | Not stated |
+| [Xenium: marjolin ulcer: skin cancer in a burn scar](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE251937) | `xenium-marjolin-ulcer` | skin | 1 | 36 GB | Not stated |
+| [Xenium: medulloblastoma with extensive nodularity](https://www.ebi.ac.uk/biostudies/bioimages/studies/S-BIAD1093) | `xenium-medulloblastoma-nodular` | brain | 4 | 6 GB | CC-BY-4.0 |
+| [Xenium: melanoma with and without NF1 mutation](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE316387) | `xenium-melanoma-nf1` | skin | 15 | 47 GB | Not stated |
+| [Xenium: merkel cell carcinoma treated with engineered T cells](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE326660) | `xenium-merkel-tcr-t` | skin, lymph node | 6 | 18 GB | Not stated |
+| [Xenium: multiple myeloma from smouldering to relapse, with controls](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE345302) | `xenium-myeloma-evolution` | bone marrow | 8 | 140 GB | Not stated |
+| [Xenium: multiple myeloma treated with belantamab mafodotin](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE307661) | `xenium-myeloma-belantamab` | bone marrow | 3 | 6 GB | Not stated |
+| [Xenium: multiple myeloma, its precursors and controls: bone marrow trephines](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE299193) | `xenium-myeloma-trephines` | bone marrow | 22 | 75 GB | Not stated |
+| [Xenium: muscle-invasive bladder cancer](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE326226) | `xenium-bladder-mibc-atlas` | bladder | 5 | 8 GB | Not stated |
+| [Xenium: muscle-invasive bladder cancer before chemotherapy](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE305629) | `xenium-bladder-neoadjuvant` | bladder | 2 | 32 GB | Not stated |
+| [Xenium: muscle-invasive bladder cancer in the DUTRENEO trial](https://zenodo.org/records/19693316) | `xenium-bladder-dutreneo` | bladder | 20 | 29 GB | CC-BY-4.0 |
+| [Xenium: myelodysplastic syndromes and controls: bone marrow core biopsies](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE326970) | `xenium-mds-marrow` | bone marrow | 82 | 483 GB | Not stated |
+| [Xenium: neuroblastoma](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE331531) | `xenium-neuroblastoma` | adrenal gland, soft tissue | 7 | 152 GB | Not stated |
+| [Xenium: non-small cell lung cancer and high-grade serous ovarian cancer](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE320142) | `xenium-nkg2a-lung-ovary` | lung, ovary | 4 | 34 GB | Not stated |
+| [Xenium: oral epithelial dysplasia that did or did not progress to cancer](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE351967) | `xenium-oral-dysplasia` | head and neck | 16 | 258 GB | Not stated |
+| [Xenium: pancreatic cancer after FOLFIRINOX and nivolumab](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE313662) | `xenium-pdac-folfirinox-nivolumab` | pancreas | 6 | 54 GB | Not stated |
+| [Xenium: pancreatic ductal adenocarcinoma before chemotherapy](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE310433) | `xenium-pdac-cell-states` | pancreas | 8 | 29 GB | Not stated |
+| [Xenium: pancreatic ductal adenocarcinoma, untreated](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE293800) | `xenium-pdac-upar` | pancreas | 1 | 642 MB | Not stated |
+| [Xenium: pancreatic intraepithelial neoplasia (PanIN)](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE267680) | `xenium-panin-pancreas` | pancreas | 5 | 29 GB | Not stated |
+| [Xenium: peritoneal metastases of colorectal cancer](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE274623) | `xenium-crc-peritoneal-mets` | peritoneum | 8 | 66 GB | Not stated |
+| [Xenium: pleural mesothelioma](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE327347) | `xenium-pleural-mesothelioma` | pleura | 7 | 22 GB | Not stated |
+| [Xenium: posterior fossa A ependymoma at diagnosis and recurrence](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE327615) | `xenium-ependymoma-pfa` | brain | 14 | 52 GB | Not stated |
+| [Xenium: primary and metastatic prostate cancer biopsies](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE345178) | `xenium-prostate-biopsies` | prostate | 4 | 4 GB | Not stated |
+| [Xenium: primary breast cancer rich in tertiary lymphoid structures](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE350571) | `xenium-breast-hev-atlas` | breast | 6 | 63 GB | Not stated |
+| [Xenium: recurrent glioblastoma before and after an oncolytic virus (CAN-3110)](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE296577) | `xenium-gbm-can3110` | brain | 20 | 199 GB | Not stated |
+| [Xenium: recurrent ovarian cancer in a trial of olaparib and tremelimumab](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE344584) | `xenium-ovarian-olaparib-tremelimumab` | ovary, fallopian tube | 8 | 162 GB | Not stated |
+| [Xenium: regional lymph nodes of esophageal squamous cell carcinoma](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE320436) | `xenium-escc-lymph-nodes` | lymph node | 15 | 84 GB | Not stated |
+| [Xenium: sentinel and axillary lymph nodes in triple-negative breast cancer](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE328422) | `xenium-tnbc-lymph-nodes` | lymph node | 6 | 30 GB | Not stated |
+| [Xenium: six cancer types on three versions of Xenium](https://zenodo.org/records/18000256) | `xenium-six-cancers` | 7 body sites | 16 | 61 GB | CC-BY-4.0 |
+| [Xenium: skin metastases of melanoma, before and after electrochemotherapy](https://zenodo.org/records/23335611) | `xenium-melanoma-electrochemotherapy` | skin | 1 | 13 GB | CC-BY-4.0 |
+| [Xenium: squamous cell carcinoma of the larynx and a lymph node metastasis](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE263498) | `xenium-open-st-hnscc` | head and neck, lymph node | 2 | 16 GB | Not stated |
+| [Xenium: supratentorial ependymoma, ZFTA-RELA fused](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE300146) | `xenium-ependymoma-supratentorial` | brain | 56 | 215 GB | Not stated |
+| [Xenium: tissue microarrays of many cancers, from a comparison of platforms](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE308148) | `xenium-ffpe-tma-benchmark` | breast, lung | 7 | 98 GB | Not stated |
+| [Xenium: triple-negative breast cancer before chemotherapy](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE348499) | `xenium-tnbc-ecotypes` | breast | 44 | 129 GB | Not stated |
+| [Xenium: triple-negative breast cancer xenograft](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE293199) | `xenium-tnbc-xenograft` | breast | 1 | 15 GB | Not stated |
+| [Xenium: triple-negative breast cancer: stroma and T cells](https://www.ebi.ac.uk/biostudies/studies/S-BSST3074) | `xenium-tnbc-stroma` | breast | 3 | 28 GB | CC0-1.0 |
+| [Xenium: two hepatocellular carcinomas](https://doi.org/10.6084/m9.figshare.30415409.v1) | `xenium-hcc-m293-m316` | liver | 2 | 6 GB | Not stated |
+| [Xenium: vestibular schwannoma, sporadic and NF2-related](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE345691) | `xenium-vestibular-schwannoma` | nerve | 8 | 42 GB | Not stated |
+
 ## Scans
 
 71 datasets.
@@ -250,7 +338,7 @@ Patina can add these to a project along with the slides.
 
 ## Licences
 
-The licence is the publisher's, and most ask you to cite the dataset; `patina catalog show` gives the citation. 155 datasets have an open licence (CC0 or CC BY). The others have conditions, or no stated licence:
+The licence is the publisher's, and most ask you to cite the dataset; `patina catalog show` gives the citation. 170 datasets have an open licence (CC0 or CC BY). The others have conditions, or no stated licence:
 
 | Licence | Datasets | Note |
 | --- | --- | --- |
@@ -259,44 +347,46 @@ The licence is the publisher's, and most ask you to cite the dataset; `patina ca
 | CC-BY-NC-4.0 | `tiger` | Non-commercial use only. The TCGA slides keep TCGA's own terms. |
 | CC-BY-NC-SA-4.0 | `cobra-bcc`, `cobra-resections`, `cobra-ood`, `grape-lns`, `leopard`, `monkey`, `reg-2026` | Non-commercial use only; share changes under the same licence. |
 | CC-BY-NC-SA-4.0 | `chimera` | Non-commercial use only; share changes under the same licence. The organisers ask for a publication embargo: see the homepage. |
+| Not stated | `xenium-ipmn-tma`, `xenium-hcc-m293-m316` | Figshare states no licence for these files. Ask the authors before you publish or share them. |
 | Not stated | `tcga-chol`, `tcga-dlbc`, `tcga-uvm`, `tcga-rad-path` | GDC open-access data, available without restriction under the NIH Genomic Data Sharing policy; follow the TCGA publication guidelines and acknowledge the TCGA Research Network. IDC distributes the same slides as DICOM under CC BY 3.0. |
+| Not stated | `xenium-aml-marrow-tma`, `xenium-skin-bcc-scc`, `xenium-bcc-anti-pd1`, `xenium-myeloma-after-cart`, `xenium-gbm-peritumoral-ultrasound`, `xenium-breast-brain-mets`, `xenium-gbm-engineered-organoids`, `xenium-breast-xen-spat`, `xenium-crc-kras-g12c`, `xenium-crc-interface`, `xenium-dcis-atlas`, `xenium-luad-osimertinib`, `xenium-esophageal-brain-mets`, `xenium-gbm-core-edge`, `xenium-gbm-core-edge-2`, `xenium-gbm-organoids-space`, `xenium-gbm-cxcl12`, `xenium-glioma-tls`, `xenium-glioma-brain-mets-bbb`, `xenium-pediatric-glioma-immune`, `xenium-hnscc-3d-culture`, `xenium-hnscc-tcr`, `xenium-oropharynx-hpv`, `xenium-idh-glioma-origin`, `xenium-lcnec-lung`, `xenium-larynx-hypopharynx-arrays`, `xenium-sclc-limited-stage`, `xenium-crc-liver-mets-imc`, `xenium-luad-nk-cells`, `xenium-lung-breast-chuv`, `xenium-aml-lung`, `xenium-glioma-virotherapy`, `xenium-marjolin-ulcer`, `xenium-melanoma-nf1`, `xenium-merkel-tcr-t`, `xenium-myeloma-evolution`, `xenium-myeloma-belantamab`, `xenium-myeloma-trephines`, `xenium-bladder-mibc-atlas`, `xenium-bladder-neoadjuvant`, `xenium-mds-marrow`, `xenium-neuroblastoma`, `xenium-nkg2a-lung-ovary`, `xenium-oral-dysplasia`, `xenium-pdac-folfirinox-nivolumab`, `xenium-pdac-cell-states`, `xenium-pdac-upar`, `xenium-panin-pancreas`, `xenium-crc-peritoneal-mets`, `xenium-pleural-mesothelioma`, `xenium-ependymoma-pfa`, `xenium-prostate-biopsies`, `xenium-breast-hev-atlas`, `xenium-gbm-can3110`, `xenium-ovarian-olaparib-tremelimumab`, `xenium-escc-lymph-nodes`, `xenium-tnbc-lymph-nodes`, `xenium-open-st-hnscc`, `xenium-ependymoma-supratentorial`, `xenium-ffpe-tma-benchmark`, `xenium-tnbc-ecotypes`, `xenium-tnbc-xenograft`, `xenium-vestibular-schwannoma` | GEO states no licence for these files. Ask the authors before you publish or share them. |
 | Not stated | `orion-crc` | The data release states no licence; the code repository is MIT. Cite Lin, Chen, Campton et al., Nature Cancer 2023. |
 
 ## By body site
 
 | Body site | With slides | With scans |
 | --- | --- | --- |
-| adrenal gland | `ccdi-mci`, `gtex`, `pdxnet`, `tcga-acc`, `tcga-pcpg` | `adrenal-acc-ki67-seg` |
+| adrenal gland | `ccdi-mci`, `gtex`, `pdxnet`, `tcga-acc`, `tcga-pcpg`, `xenium-neuroblastoma` | `adrenal-acc-ki67-seg` |
 | anus |  | `exact`, `pelvic-reference-data` |
 | bile duct | `ccdi-mci`, `hcmi-cmdc`, `tcga-chol` |  |
-| bladder | `ccdi-mci`, `chimera`, `gtex`, `hcmi-cmdc`, `pdxnet`, `tcga-blca` | `tcga-blca` |
+| bladder | `ccdi-mci`, `chimera`, `gtex`, `hcmi-cmdc`, `pdxnet`, `tcga-blca`, `xenium-bladder-mibc-atlas`, `xenium-bladder-neoadjuvant`, `xenium-bladder-dutreneo`, `xenium-six-cancers` | `tcga-blca` |
 | blood | `ccdi-mci`, `cmb-aml`, `cmb-mml` | `cmb-aml`, `cmb-mml` |
 | blood vessel | `gtex` |  |
 | bone | `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `hcmi-cmdc`, `htan-ohsu`, `cgci-htmcp-dlbcl`, `pdxnet` | `spinal-multiple-myeloma-seg`, `naf-prostate`, `spine-mets-ct-seg` |
-| bone marrow | `bonemarrowwsi-pediatricleukemia`, `ccdi-mci`, `cgci-blgsp`, `cmb-aml`, `cmb-mml`, `cptac-aml`, `cgci-htmcp-dlbcl` | `cmb-aml`, `cmb-mml`, `cptac-aml`, `spinal-multiple-myeloma-seg` |
-| brain | `brain-mets-lung-slides`, `ccdi-mci`, `ccg-cupp`, `cptac-gbm`, `gtex`, `hcmi-cmdc`, `cgci-htmcp-dlbcl`, `icdc-glioma`, `tcga-gbm`, `tcga-lgg`, `upenn-gbm-slides` | `icdc-glioma`, `ldct-and-projection-data`, `remind`, `upenn-gbm`, `vestibular-schwannoma-seg`, `vestibular-schwannoma-mc-rc` |
-| breast | `acrobat`, `aurora-metastatic-breast`, `camelyon16`, `camelyon17`, `ccdi-mci`, `cmb-brca`, `cptac-brca`, `gtex`, `hcmi-cmdc`, `he-vs-mpm`, `her2-tumor-rois`, `htan-ohsu`, `post-nat-brca`, `sln-breast`, `tcga-brca`, `tiger` | `acrin-contralateral-breast-mr`, `acrin-flt-breast`, `acrin-6698`, `advanced-mri-breast-lesions`, `breast-mri-nact-pilot`, `breast-diagnosis`, `cmb-brca`, `duke-breast-cancer-mri`, `ea1141`, `ispy1`, `ispy2`, `qin-breast-dce-mri`, `qin-breast`, `qin-breast-02`, `rider-breast-mri`, `tcga-brca` |
-| cervix | `ccdi-mci`, `gtex`, `cgci-htmcp-cc`, `pdxnet`, `tcga-cesc` | `cc-tumor-heterogeneity`, `tcga-cesc` |
-| colon | `ccdi-mci`, `cgci-blgsp`, `cmb-crc`, `cptac-coad`, `gtex`, `hcmi-cmdc`, `htan-tnp-sardana`, `htan-hms`, `htan-vanderbilt`, `orion-crc`, `pdxnet`, `surgen`, `tcga-coad` | `cmb-crc`, `ct-colonography`, `stageii-colorectal-ct`, `tcga-coad` |
-| esophagus | `ccdi-mci`, `cmb-gec`, `gtex`, `hcmi-cmdc`, `tcga-esca` | `cmb-gec`, `tcga-esca`, `varepop-apollo` |
+| bone marrow | `xenium-10x`, `bonemarrowwsi-pediatricleukemia`, `ccdi-mci`, `cgci-blgsp`, `cmb-aml`, `cmb-mml`, `cptac-aml`, `cgci-htmcp-dlbcl`, `xenium-aml-marrow-tma`, `xenium-myeloma-after-cart`, `xenium-myeloma-evolution`, `xenium-myeloma-belantamab`, `xenium-myeloma-trephines`, `xenium-mds-marrow` | `cmb-aml`, `cmb-mml`, `cptac-aml`, `spinal-multiple-myeloma-seg` |
+| brain | `xenium-10x`, `brain-mets-lung-slides`, `ccdi-mci`, `ccg-cupp`, `cptac-gbm`, `gtex`, `hcmi-cmdc`, `cgci-htmcp-dlbcl`, `icdc-glioma`, `tcga-gbm`, `tcga-lgg`, `upenn-gbm-slides`, `xenium-gbm-peritumoral-ultrasound`, `xenium-breast-brain-mets`, `xenium-gbm-engineered-organoids`, `xenium-brain-csf`, `xenium-esophageal-brain-mets`, `xenium-gbm-space`, `xenium-gbm-niches`, `xenium-gbm-core-edge`, `xenium-gbm-core-edge-2`, `xenium-gbm-organoids-space`, `xenium-gbm-cxcl12`, `xenium-glioma-tls`, `xenium-glioma-brain-mets-bbb`, `xenium-pediatric-glioma-immune`, `xenium-glioma-matrisome`, `xenium-idh-glioma-origin`, `xenium-glioma-idh-smint`, `xenium-glioma-virotherapy`, `xenium-medulloblastoma-nodular`, `xenium-ependymoma-pfa`, `xenium-gbm-can3110`, `xenium-ependymoma-supratentorial` | `icdc-glioma`, `ldct-and-projection-data`, `remind`, `upenn-gbm`, `vestibular-schwannoma-seg`, `vestibular-schwannoma-mc-rc` |
+| breast | `xenium-10x`, `acrobat`, `aurora-metastatic-breast`, `camelyon16`, `camelyon17`, `ccdi-mci`, `cmb-brca`, `cptac-brca`, `gtex`, `hcmi-cmdc`, `he-vs-mpm`, `her2-tumor-rois`, `htan-ohsu`, `post-nat-brca`, `sln-breast`, `tcga-brca`, `tiger`, `xenium-breast-xen-spat`, `xenium-dcis-atlas`, `xenium-lung-breast-chuv`, `xenium-breast-hev-atlas`, `xenium-six-cancers`, `xenium-ffpe-tma-benchmark`, `xenium-tnbc-ecotypes`, `xenium-tnbc-xenograft`, `xenium-tnbc-stroma` | `acrin-contralateral-breast-mr`, `acrin-flt-breast`, `acrin-6698`, `advanced-mri-breast-lesions`, `breast-mri-nact-pilot`, `breast-diagnosis`, `cmb-brca`, `duke-breast-cancer-mri`, `ea1141`, `ispy1`, `ispy2`, `qin-breast-dce-mri`, `qin-breast`, `qin-breast-02`, `rider-breast-mri`, `tcga-brca` |
+| cervix | `xenium-10x`, `ccdi-mci`, `gtex`, `cgci-htmcp-cc`, `pdxnet`, `tcga-cesc` | `cc-tumor-heterogeneity`, `tcga-cesc` |
+| colon | `xenium-10x`, `ccdi-mci`, `cgci-blgsp`, `cmb-crc`, `cptac-coad`, `gtex`, `hcmi-cmdc`, `htan-tnp-sardana`, `htan-hms`, `htan-vanderbilt`, `orion-crc`, `pdxnet`, `surgen`, `tcga-coad`, `xenium-crc-kras-g12c`, `xenium-crc-neutrophils`, `xenium-crc-interface`, `xenium-six-cancers` | `cmb-crc`, `ct-colonography`, `stageii-colorectal-ct`, `tcga-coad` |
+| esophagus | `ccdi-mci`, `cmb-gec`, `gtex`, `hcmi-cmdc`, `tcga-esca`, `xenium-esophageal-brain-mets` | `cmb-gec`, `tcga-esca`, `varepop-apollo` |
 | eye | `ccdi-mci`, `cgci-blgsp`, `tcga-uvm` |  |
-| fallopian tube | `ccdi-mci`, `gtex` |  |
-| head and neck | `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `cptac-hnscc`, `gtex`, `hcmi-cmdc`, `pdxnet`, `tcga-hnsc` | `varepop-apollo` |
+| fallopian tube | `ccdi-mci`, `gtex`, `xenium-ovarian-olaparib-tremelimumab` |  |
+| head and neck | `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `cptac-hnscc`, `gtex`, `hcmi-cmdc`, `pdxnet`, `tcga-hnsc`, `xenium-hnscc-bintrafusp`, `xenium-hnscc-3d-culture`, `xenium-hnscc-tcr`, `xenium-oropharynx-hpv`, `xenium-larynx-hypopharynx-arrays`, `xenium-oral-dysplasia`, `xenium-open-st-hnscc` | `varepop-apollo` |
 | heart | `ccdi-mci`, `gtex`, `hcmi-cmdc` |  |
-| kidney | `ccdi-mci`, `cgci-blgsp`, `cptac-ccrcc`, `gtex`, `hcmi-cmdc`, `cgci-htmcp-dlbcl`, `monkey`, `tcga-kich`, `tcga-kirc`, `tcga-kirp`, `tcga-rad-path` | `cptac-ccrcc`, `c4kc-kits`, `tcga-kich`, `tcga-kirc`, `tcga-kirp` |
-| liver | `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `gtex`, `hcmi-cmdc`, `htan-ohsu`, `cgci-htmcp-dlbcl`, `surgen`, `tcga-lihc` | `colorectal-liver-metastases`, `hcc-tace-seg`, `ldct-and-projection-data`, `tcga-lihc` |
-| lung | `alchemist-alch`, `brain-mets-lung-slides`, `ccdi-mci`, `ccg-cupp`, `cmb-lca`, `cmb-pca`, `cptac-lscc`, `cptac-luad`, `cddp-eagle-1`, `fhcc-ptrc-melanoma`, `gtex`, `hcmi-cmdc`, `cgci-htmcp-lc`, `nlst`, `pdxnet`, `tcga-luad`, `tcga-lusc`, `tcga-rad-path` | `4d-lung`, `acrin-nsclc-fdg-pet`, `anti-pd-1-lung`, `cmb-lca`, `cmb-pca`, `covid-19-ar`, `cptac-lscc`, `cptac-luad`, `lidc-idri`, `ldct-and-projection-data`, `lung-pet-ct-dx`, `lung-fused-ct-pathology`, `lctsc`, `ct-vs-pet-ventilation-imaging`, `lungct-diagnosis`, `nsclc-radiogenomics`, `nsclc-radiomics`, `nsclc-radiomics-genomics`, `nsclc-radiomics-interobserver1`, `qin-lung-ct`, `rider-lung-ct`, `rider-lung-pet-ct`, `rider-pilot`, `spie-aapm-lung-ct-challenge`, `tcga-luad`, `tcga-lusc`, `varepop-apollo` |
-| lymph node | `camelyon16`, `camelyon17`, `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `fhcc-ptrc-melanoma`, `grape-lns`, `gtex`, `hcmi-cmdc`, `cgci-htmcp-dlbcl`, `sln-breast`, `tcga-dlbc` | `ct-lymph-nodes`, `mediastinal-lymph-node-seg` |
-| nerve | `ccdi-mci`, `gtex` |  |
-| ovary | `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `cmb-ov`, `cptac-ov`, `gtex`, `hcmi-cmdc`, `ovarian-bevacizumab-response`, `pdxnet`, `ptrc-hgsoc`, `tcga-ov` | `cmb-ov`, `tcga-ov` |
-| pancreas | `ccdi-mci`, `cptac-pda`, `gtex`, `hcmi-cmdc`, `htan-wustl`, `pdxnet`, `tcga-paad` | `cptac-pda`, `pancreas-ct`, `pancreatic-ct-cbct-seg`, `ctpred-sunitinib-pannet`, `varepop-apollo` |
-| peritoneum | `surgen` |  |
-| pleura | `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `hcmi-cmdc`, `cgci-htmcp-dlbcl`, `tcga-meso` |  |
-| prostate | `ccdi-mci`, `cgci-blgsp`, `chimera`, `cmb-pca`, `gtex`, `leopard`, `nadt-prostate`, `pdxnet`, `tcga-prad`, `tcga-rad-path` | `cmb-pca`, `naf-prostate`, `pelvic-reference-data`, `prostate-anatomical-edge-cases`, `prostate-fused-mri-pathology`, `prostate-mri-us-biopsy`, `prostate-3t`, `prostate-diagnosis`, `prostate-mri`, `prostatex`, `psma-pet-ct-lesions`, `qin-prostate-repeatability`, `tcga-prad` |
-| rectum | `ccdi-mci`, `cmb-crc`, `hcmi-cmdc`, `htan-hms`, `htan-vanderbilt`, `orion-crc`, `pdxnet`, `surgen`, `tcga-read` | `cmb-crc`, `stageii-colorectal-ct`, `tcga-read`, `varepop-apollo` |
-| skin | `catch`, `ccdi-mci`, `cgci-blgsp`, `cmb-mel`, `cobra-bcc`, `cobra-resections`, `cobra-ood`, `cptac-cm`, `fhcc-ptrc-melanoma`, `gtex`, `hcmi-cmdc`, `multi-scanner-scc`, `pdxnet`, `tcga-skcm` | `cmb-mel`, `cptac-cm` |
+| kidney | `xenium-10x`, `ccdi-mci`, `cgci-blgsp`, `cptac-ccrcc`, `gtex`, `hcmi-cmdc`, `cgci-htmcp-dlbcl`, `monkey`, `tcga-kich`, `tcga-kirc`, `tcga-kirp`, `tcga-rad-path`, `xenium-ccrcc-5k` | `cptac-ccrcc`, `c4kc-kits`, `tcga-kich`, `tcga-kirc`, `tcga-kirp` |
+| liver | `xenium-10x`, `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `gtex`, `hcmi-cmdc`, `htan-ohsu`, `cgci-htmcp-dlbcl`, `surgen`, `tcga-lihc`, `xenium-crc-kras-g12c`, `xenium-hcc-recurrence`, `xenium-crc-liver-mets-imc`, `xenium-hcc-m293-m316` | `colorectal-liver-metastases`, `hcc-tace-seg`, `ldct-and-projection-data`, `tcga-lihc` |
+| lung | `xenium-10x`, `alchemist-alch`, `brain-mets-lung-slides`, `ccdi-mci`, `ccg-cupp`, `cmb-lca`, `cmb-pca`, `cptac-lscc`, `cptac-luad`, `cddp-eagle-1`, `fhcc-ptrc-melanoma`, `gtex`, `hcmi-cmdc`, `cgci-htmcp-lc`, `nlst`, `pdxnet`, `tcga-luad`, `tcga-lusc`, `tcga-rad-path`, `xenium-crc-kras-g12c`, `xenium-luad-osimertinib`, `xenium-lcnec-lung`, `xenium-sclc-limited-stage`, `xenium-luad-nk-cells`, `xenium-lung-breast-chuv`, `xenium-aml-lung`, `xenium-nkg2a-lung-ovary`, `xenium-six-cancers`, `xenium-ffpe-tma-benchmark` | `4d-lung`, `acrin-nsclc-fdg-pet`, `anti-pd-1-lung`, `cmb-lca`, `cmb-pca`, `covid-19-ar`, `cptac-lscc`, `cptac-luad`, `lidc-idri`, `ldct-and-projection-data`, `lung-pet-ct-dx`, `lung-fused-ct-pathology`, `lctsc`, `ct-vs-pet-ventilation-imaging`, `lungct-diagnosis`, `nsclc-radiogenomics`, `nsclc-radiomics`, `nsclc-radiomics-genomics`, `nsclc-radiomics-interobserver1`, `qin-lung-ct`, `rider-lung-ct`, `rider-lung-pet-ct`, `rider-pilot`, `spie-aapm-lung-ct-challenge`, `tcga-luad`, `tcga-lusc`, `varepop-apollo` |
+| lymph node | `camelyon16`, `camelyon17`, `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `fhcc-ptrc-melanoma`, `grape-lns`, `gtex`, `hcmi-cmdc`, `cgci-htmcp-dlbcl`, `sln-breast`, `tcga-dlbc`, `xenium-bcc-anti-pd1`, `xenium-luad-osimertinib`, `xenium-merkel-tcr-t`, `xenium-escc-lymph-nodes`, `xenium-tnbc-lymph-nodes`, `xenium-six-cancers`, `xenium-open-st-hnscc` | `ct-lymph-nodes`, `mediastinal-lymph-node-seg` |
+| nerve | `ccdi-mci`, `gtex`, `xenium-vestibular-schwannoma` |  |
+| ovary | `xenium-10x`, `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `cmb-ov`, `cptac-ov`, `gtex`, `hcmi-cmdc`, `ovarian-bevacizumab-response`, `pdxnet`, `ptrc-hgsoc`, `tcga-ov`, `xenium-nkg2a-lung-ovary`, `xenium-ovarian-olaparib-tremelimumab`, `xenium-six-cancers` | `cmb-ov`, `tcga-ov` |
+| pancreas | `xenium-10x`, `ccdi-mci`, `cptac-pda`, `gtex`, `hcmi-cmdc`, `htan-wustl`, `pdxnet`, `tcga-paad`, `xenium-ipmn-tma`, `xenium-pdac-folfirinox-nivolumab`, `xenium-pdac-cell-states`, `xenium-pdac-upar`, `xenium-panin-pancreas` | `cptac-pda`, `pancreas-ct`, `pancreatic-ct-cbct-seg`, `ctpred-sunitinib-pannet`, `varepop-apollo` |
+| peritoneum | `surgen`, `xenium-crc-peritoneal-mets` |  |
+| pleura | `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `hcmi-cmdc`, `cgci-htmcp-dlbcl`, `tcga-meso`, `xenium-luad-osimertinib`, `xenium-pleural-mesothelioma` |  |
+| prostate | `xenium-10x`, `ccdi-mci`, `cgci-blgsp`, `chimera`, `cmb-pca`, `gtex`, `leopard`, `nadt-prostate`, `pdxnet`, `tcga-prad`, `tcga-rad-path`, `xenium-prostate-biopsies` | `cmb-pca`, `naf-prostate`, `pelvic-reference-data`, `prostate-anatomical-edge-cases`, `prostate-fused-mri-pathology`, `prostate-mri-us-biopsy`, `prostate-3t`, `prostate-diagnosis`, `prostate-mri`, `prostatex`, `psma-pet-ct-lesions`, `qin-prostate-repeatability`, `tcga-prad` |
+| rectum | `xenium-10x`, `ccdi-mci`, `cmb-crc`, `hcmi-cmdc`, `htan-hms`, `htan-vanderbilt`, `orion-crc`, `pdxnet`, `surgen`, `tcga-read`, `xenium-crc-neutrophils`, `xenium-crc-interface`, `xenium-six-cancers` | `cmb-crc`, `stageii-colorectal-ct`, `tcga-read`, `varepop-apollo` |
+| skin | `xenium-10x`, `catch`, `ccdi-mci`, `cgci-blgsp`, `cmb-mel`, `cobra-bcc`, `cobra-resections`, `cobra-ood`, `cptac-cm`, `fhcc-ptrc-melanoma`, `gtex`, `hcmi-cmdc`, `multi-scanner-scc`, `pdxnet`, `tcga-skcm`, `xenium-skin-bcc-scc`, `xenium-bcc-anti-pd1`, `xenium-marjolin-ulcer`, `xenium-melanoma-nf1`, `xenium-merkel-tcr-t`, `xenium-melanoma-electrochemotherapy` | `cmb-mel`, `cptac-cm` |
 | small intestine | `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `gtex`, `hcmi-cmdc`, `pdxnet` |  |
-| soft tissue | `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `cptac-sar`, `gtex`, `hcmi-cmdc`, `pdxnet`, `rms-mutation-prediction`, `tcga-sarc` | `cptac-sar`, `qin-sarcoma`, `soft-tissue-sarcoma`, `tcga-sarc` |
+| soft tissue | `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `cptac-sar`, `gtex`, `hcmi-cmdc`, `pdxnet`, `rms-mutation-prediction`, `tcga-sarc`, `xenium-crc-kras-g12c`, `xenium-neuroblastoma` | `cptac-sar`, `qin-sarcoma`, `soft-tissue-sarcoma`, `tcga-sarc` |
 | stomach | `ccdi-mci`, `cgci-blgsp`, `cmb-gec`, `gtex`, `hcmi-cmdc`, `tcga-stad` | `cmb-gec`, `cptac-stad`, `tcga-stad` |
 | testis | `ccdi-mci`, `cgci-blgsp`, `gtex`, `tcga-tgct` |  |
 | thymus | `ccdi-mci`, `tcga-thym` |  |

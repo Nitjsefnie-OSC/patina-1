@@ -1,0 +1,6 @@
+series	case	slide	dataset	stain	organ	size	url
+GSM8273019	PanIN-LG1	PanIN1131 S1A	Low grade	DAPI	pancreas	4742128544	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM8273nnn/GSM8273019/suppl/GSM8273019_PanIN1131_S1A.tar.gz#{}
+GSM8273020	PanIN-LG1	PanIN1131 S1C	Low grade	DAPI	pancreas	4230082018	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM8273nnn/GSM8273020/suppl/GSM8273020_PanIN1131_S1C.tar.gz#{}
+GSM8273021	PanIN-HG1	PanIN1132	High grade	DAPI	pancreas	5554325014	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM8273nnn/GSM8273021/suppl/GSM8273021_PanIN1132.tar.gz#{}
+GSM8273022	PanIN-HG2	PanIN1134	High grade	DAPI	pancreas	6289287592	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM8273nnn/GSM8273022/suppl/GSM8273022_PanIN1134.tar.gz#{}
+GSM8273023	PanIN-HG3	PanIN1144	High grade	DAPI	pancreas	8654235621	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM8273nnn/GSM8273023/suppl/GSM8273023_PanIN1144.tar.gz#{}

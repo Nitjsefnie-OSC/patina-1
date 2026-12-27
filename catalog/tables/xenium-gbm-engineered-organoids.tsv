@@ -1,0 +1,7 @@
+series	case	slide	dataset	stain	organ	size	url
+GSM8664001	WT	WT Organoid	In culture	DAPI	brain	1453612880	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM8664nnn/GSM8664001/suppl/GSM8664001_output-XETG00063_0005600_Region_2_20230619_190253.tar.gz#{}
+GSM8664002	WT	Mouse Brain w/ WT Organoid	In mouse brain	DAPI	brain	5987121671	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM8664nnn/GSM8664002/suppl/GSM8664002_output-XETG00063_0005502_Region_2_20230619_190254.tar.gz#{}
+GSM8664003	PRO	PRO Organoid	In culture	DAPI	brain	872980753	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM8664nnn/GSM8664003/suppl/GSM8664003_output-XETG00063_0005600_Region_1_20230619_190253.tar.gz#{}
+GSM8664004	PRO	Mouse Brain w/ PRO Organoid	In mouse brain	DAPI	brain	4651592292	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM8664nnn/GSM8664004/suppl/GSM8664004_output-XETG00063_0005502_Region_1_20230619_190253.tar.gz#{}
+GSM8664005	MES	MES Organoid	In culture	DAPI	brain	575506972	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM8664nnn/GSM8664005/suppl/GSM8664005_output-XETG00063_0005600_Region_4_20230619_190253.tar.gz#{}
+GSM8664006	MES	Mouse Brain w/ MES Organoid	In mouse brain	DAPI	brain	2291048020	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM8664nnn/GSM8664006/suppl/GSM8664006_output-XETG00063_0005502_Region_3_20230619_190254.tar.gz#{}

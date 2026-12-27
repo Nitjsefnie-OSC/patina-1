@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-myeloma-evolution.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-myeloma-evolution"
+version = "2026-12-27"
+title = "Xenium: multiple myeloma from smouldering to relapse, with controls"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE345302"
+citation = "Koops et al. 2026, https://doi.org/10.1158/2643-3230.BCD-26-0080"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 8
+size_bytes = 140130307825
+description = "Eight FFPE bone marrow biopsies: newly diagnosed (NDMM), smouldering (SMM) and relapsed (RRMM) multiple myeloma, and control marrow (CBM)."
+organs = ["bone marrow"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-myeloma-evolution.tsv"

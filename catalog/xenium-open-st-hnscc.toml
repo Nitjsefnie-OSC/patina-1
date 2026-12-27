@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-open-st-hnscc.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-open-st-hnscc"
+version = "2026-12-27"
+title = "Xenium: squamous cell carcinoma of the larynx and a lymph node metastasis"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE263498"
+citation = "Schott et al. 2024, https://doi.org/10.1016/j.cell.2024.05.055"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 2
+size_bytes = 15813180579
+description = "Two fresh frozen sections from one patient: a grade 2, HPV negative squamous cell carcinoma of the larynx and a metastasis in a cervical lymph node. The publisher left the cell outlines out, so Patina draws each cell as a circle of its size."
+organs = ["head and neck", "lymph node"]
+contents = ["slides", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-open-st-hnscc.tsv"

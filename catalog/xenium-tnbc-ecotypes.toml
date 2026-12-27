@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-tnbc-ecotypes.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-tnbc-ecotypes"
+version = "2026-12-27"
+title = "Xenium: triple-negative breast cancer before chemotherapy"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE348499"
+citation = "GEO series GSE348499 (2026)"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 44
+size_bytes = 129208284510
+description = "Fresh frozen pretreatment tumour samples from 44 patients with triple-negative breast cancer who then had neoadjuvant chemotherapy: 25 with a pathologic complete response and 19 with residual disease."
+organs = ["breast"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-tnbc-ecotypes.tsv"

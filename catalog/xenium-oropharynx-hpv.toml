@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-oropharynx-hpv.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-oropharynx-hpv"
+version = "2026-12-27"
+title = "Xenium: HPV-associated carcinoma of the oropharynx"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE290041"
+citation = "Sievers et al. 2026, https://doi.org/10.1038/s41467-026-74318-z"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 11
+size_bytes = 4567097094
+description = "11 whole FFPE sections of untreated HPV-associated squamous cell carcinoma of the oropharynx. Gene counts come from the published transcripts."
+organs = ["head and neck"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-oropharynx-hpv.tsv"

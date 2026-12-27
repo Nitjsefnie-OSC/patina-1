@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-skin-bcc-scc.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-skin-bcc-scc"
+version = "2026-12-27"
+title = "Xenium: basal cell and squamous cell carcinoma of the skin"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE306130"
+citation = "Naara et al. 2026, https://doi.org/10.1016/j.cell.2026.07.031"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 14
+size_bytes = 98279555310
+description = "14 FFPE runs of basal cell carcinoma (BCC) and cutaneous squamous cell carcinoma (SCC) from immunocompetent (IC) and immunosuppressed (IS) patients: 12 tissue samples and two tissue microarrays with 91 cores."
+organs = ["skin"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-skin-bcc-scc.tsv"

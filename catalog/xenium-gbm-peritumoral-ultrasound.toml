@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-gbm-peritumoral-ultrasound.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-gbm-peritumoral-ultrasound"
+version = "2026-12-27"
+title = "Xenium: brain beside glioblastoma after ultrasound"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE339006"
+citation = "GEO series GSE339006 (2026)"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 10
+size_bytes = 42370965202
+description = "Ten FFPE samples of the brain around recurrent glioblastoma, two from each of five patients: one from a place opened to drugs with low-intensity ultrasound 45 minutes before, and one from a place that was not."
+organs = ["brain"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-gbm-peritumoral-ultrasound.tsv"

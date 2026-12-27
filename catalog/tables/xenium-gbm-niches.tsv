@@ -1,0 +1,6 @@
+series	case	slide	dataset	stain	organ	size	url
+S6	S6	S6	Glioblastoma	DAPI	brain	6450898619	https://zenodo.org/api/records/17622242/files/S6.tar%20Pranali.gz/content#{}
+SNU21	SNU21	SNU21	Glioblastoma	DAPI	brain	1259875210	https://zenodo.org/api/records/17622242/files/SNU21.tar%20pranali.gz/content#{}
+S1	S1	S1	Glioblastoma	DAPI	brain	13481119076	https://zenodo.org/api/records/17622242/files/S1.tar%20pranali.gz/content#{}
+S2	S2	S2	Glioblastoma	DAPI	brain	10896130594	https://zenodo.org/api/records/17622242/files/S2.tar%20pranali.gz/content#{}
+S5	S5	S5	Glioblastoma	DAPI	brain	5040804220	https://zenodo.org/api/records/17622242/files/S5.tar%20Pranali.gz/content#{}

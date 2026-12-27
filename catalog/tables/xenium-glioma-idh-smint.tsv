@@ -1,0 +1,3 @@
+series	case	slide	dataset	stain	organ	size	url
+sample-1	Sample 1	Sample 1	IDH-mutant glioma	DAPI	brain	1057456045	https://www.ebi.ac.uk/biostudies/files/S-BIAD1426/raw_xenium_files/{experiment.xenium,cells.parquet,cell_boundaries.parquet,nucleus_boundaries.parquet,cell_feature_matrix.h5,morphology_focus.ome.tif,transcripts.parquet}
+ven5	ven5	ven5	IDH-mutant glioma	DAPI	brain	1889496967	https://www.ebi.ac.uk/biostudies/files/S-BIAD1426/ven5/raw_xenium/output-XETG00068__0014068__Region_1__20240531__032239/{experiment.xenium,cells.parquet,cell_boundaries.parquet,nucleus_boundaries.parquet,cell_feature_matrix.h5,morphology_focus.ome.tif,transcripts.parquet}

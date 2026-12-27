@@ -165,6 +165,20 @@ pub fn source(e: &Entry) -> &str {
     match e.source.adapter.as_str() {
         "s3" | "idc" => "aws",
         "gcs" => "google",
+        // Named after the form; the publishers are several.
+        "xenium" => {
+            let home = &e.homepage;
+            [
+                ("ncbi.nlm.nih.gov", "geo"),
+                ("zenodo", "zenodo"),
+                ("ebi.ac.uk", "biostudies"),
+                ("figshare", "figshare"),
+                ("10xgenomics", "10x"),
+            ]
+            .iter()
+            .find(|(host, _)| home.contains(host))
+            .map_or("xenium", |(_, name)| name)
+        }
         a => a,
     }
 }
@@ -438,7 +452,14 @@ mod tests {
         assert!(values(Facet::Stain).len() < 15);
         assert_eq!(
             values(Facet::Modality),
-            ["brightfield", "ct", "mr", "pet", "multiplex"]
+            [
+                "brightfield",
+                "ct",
+                "spatial transcriptomics",
+                "mr",
+                "pet",
+                "multiplex"
+            ]
         );
         // Every entry says how much it holds.
         for e in &all {

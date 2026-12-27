@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-myeloma-after-cart.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-myeloma-after-cart"
+version = "2026-12-27"
+title = "Xenium: bone marrow of myeloma patients after BCMA CAR T cell therapy"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE288340"
+citation = "GEO series GSE288340 (2026)"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 19
+size_bytes = 55161435013
+description = "19 runs of FFPE bone marrow biopsies taken 12 weeks after anti-BCMA CAR T cell therapy for multiple myeloma, from patients with and without lasting low blood counts (cytopenic, non-cytopenic)."
+organs = ["bone marrow"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-myeloma-after-cart.tsv"

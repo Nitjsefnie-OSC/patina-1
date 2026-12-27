@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-myeloma-trephines.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-myeloma-trephines"
+version = "2026-12-27"
+title = "Xenium: multiple myeloma, its precursors and controls: bone marrow trephines"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE299193"
+citation = "Yip et al. 2025, https://doi.org/10.1182/blood.2025028896"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 22
+size_bytes = 74665951160
+description = "22 bone marrow trephines from 21 people: controls, monoclonal gammopathy of undetermined significance (MGUS), smouldering myeloma and multiple myeloma. Panel of 5,001 genes."
+organs = ["bone marrow"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-myeloma-trephines.tsv"

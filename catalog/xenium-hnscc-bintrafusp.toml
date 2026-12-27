@@ -1,0 +1,22 @@
+# Xenium runs, one row each in tables/xenium-hnscc-bintrafusp.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-hnscc-bintrafusp"
+version = "2026-12-27"
+title = "Xenium: head and neck cancer after bintrafusp alfa"
+homepage = "https://www.ebi.ac.uk/biostudies/bioimages/studies/S-BIAD4011"
+citation = "Hoffmann et al. 2026, https://doi.org/10.6019/S-BIAD4011"
+licence = "CC0-1.0"
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 1
+size_bytes = 5767212078
+description = "One resected squamous cell carcinoma of the head and neck, after treatment with bintrafusp alfa, which blocks PD-L1 and TGF-beta."
+organs = ["head and neck"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-hnscc-bintrafusp.tsv"

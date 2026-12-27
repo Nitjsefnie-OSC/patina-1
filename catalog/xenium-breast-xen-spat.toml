@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-breast-xen-spat.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-breast-xen-spat"
+version = "2026-12-27"
+title = "Xenium: breast cancer, fresh frozen"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE319940"
+citation = "Joseph et al. 2026, https://doi.org/10.3390/genes17111333"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 6
+size_bytes = 21979240523
+description = "Six fresh frozen breast cancers. Patina draws each cell as a spot in the middle of its transcripts, as the publisher's files of the cells are in a form it does not read."
+organs = ["breast"]
+contents = ["slides", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-breast-xen-spat.tsv"

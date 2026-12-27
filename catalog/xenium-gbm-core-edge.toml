@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-gbm-core-edge.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-gbm-core-edge"
+version = "2026-12-27"
+title = "Xenium: glioblastoma from core to edge, first cohort"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE316917"
+citation = "GEO series GSE316917 (2026)"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 9
+size_bytes = 78202453789
+description = "Nine sections of IDH wild-type glioblastoma from six patients, some with several places in one tumour. Panel of 362 genes. Gene counts come from the published transcripts."
+organs = ["brain"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-gbm-core-edge.tsv"

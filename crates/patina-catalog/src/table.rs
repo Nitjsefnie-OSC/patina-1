@@ -120,15 +120,17 @@ pub fn table(entry: &Entry) -> Result<Option<SlideTable>, String> {
         .map_err(|e| format!("{}: {name}: {e}", entry.id))
 }
 
-/// An `idc` or `aspera` entry's lock, from its table.
+/// An `idc`, `aspera` or `xenium` entry's lock, from its table.
 ///
 /// For `idc` there is one folder row per series. Slides stream; scans (rows
 /// whose `modality` is not `Slide`) are fetched whole when opened, as the
 /// slice viewer reads files. For `aspera` there is one row per file, which is
-/// always fetched whole.
+/// always fetched whole. For `xenium` there is one row per run, whose `url`
+/// says which files it is made of.
 pub fn resolve_table(entry: &Entry) -> Result<Lock, String> {
     let t = table(entry)?.ok_or_else(|| format!("{}: this entry needs a table", entry.id))?;
     let aspera = entry.source.adapter == "aspera";
+    let xenium = entry.source.adapter == "xenium";
     let page = entry.homepage.trim_start_matches("https://");
     let bucket = if entry.source.bucket.is_empty() {
         "idc-open-data"
@@ -156,6 +158,7 @@ pub fn resolve_table(entry: &Entry) -> Result<Lock, String> {
                 format!("{series}/")
             },
             url: match t.get(r, "bucket") {
+                _ if xenium => t.get(r, "url").to_owned(),
                 _ if aspera => format!("aspera://{page}#{}/{series}", t.get(r, "package")),
                 "" => format!("s3://{bucket}/{series}/"),
                 other => format!("s3://{other}/{series}/"),
@@ -171,7 +174,12 @@ pub fn resolve_table(entry: &Entry) -> Result<Lock, String> {
             dataset: t.get(r, "dataset").to_owned(),
             stain,
             licence: entry.licence.clone(),
-            action: if scan || aspera { "download" } else { "stream" }.into(),
+            action: if scan || aspera || xenium {
+                "download"
+            } else {
+                "stream"
+            }
+            .into(),
         });
     }
     Ok(Lock {
@@ -182,6 +190,11 @@ pub fn resolve_table(entry: &Entry) -> Result<Lock, String> {
         checksums: if aspera {
             let n = rows.iter().filter(|r| !r.checksum.is_empty()).count();
             format!("md5 from the archive for {n} of {} files", rows.len())
+        } else if xenium {
+            format!(
+                "none: each file's size as published when {} was made; archives check their own files",
+                entry.source.table
+            )
         } else {
             format!(
                 "none: IDC series folders, sizes from listing each folder when {} was made",
@@ -220,7 +233,7 @@ mod tests {
     fn every_entry_with_a_table_agrees_with_it() {
         for e in crate::builtin()
             .iter()
-            .filter(|e| ["idc", "aspera"].contains(&e.source.adapter.as_str()))
+            .filter(|e| ["idc", "aspera", "xenium"].contains(&e.source.adapter.as_str()))
         {
             let lock = resolve_table(e).unwrap();
             assert_eq!(lock.slide_totals().0 as u64, e.slides, "{}", e.id);

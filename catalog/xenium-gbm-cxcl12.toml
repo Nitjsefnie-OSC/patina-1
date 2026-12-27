@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-gbm-cxcl12.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-gbm-cxcl12"
+version = "2026-12-27"
+title = "Xenium: glioblastoma, and an organoid of glioblastoma on a brain slice"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE324268"
+citation = "Giordano et al. 2026, https://doi.org/10.1038/s41467-026-71362-7"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 2
+size_bytes = 30208877778
+description = "Two FFPE runs: a primary glioblastoma, and an organoid from another patient's glioblastoma grown on a brain slice."
+organs = ["brain"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-gbm-cxcl12.tsv"
