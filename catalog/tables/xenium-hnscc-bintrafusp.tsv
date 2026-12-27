@@ -1,0 +1,2 @@
+series	case	slide	dataset	stain	organ	size	url
+Pt07	Pt07	Pt07, after treatment	After treatment	DAPI	head and neck	5767212078	https://www.ebi.ac.uk/biostudies/files/S-BIAD4011/Xenium/{cells.parquet,cell_boundaries.parquet,nucleus_boundaries.parquet,cell_feature_matrix.h5,morphology_focus.ome.tif,transcripts.parquet}

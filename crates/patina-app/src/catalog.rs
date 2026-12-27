@@ -362,7 +362,7 @@ pub fn run<H: CatalogHost>(h: &mut H, op: &str, args: &Value) -> Result<Value, S
                         .row(&slide)
                         .ok_or_else(|| format!("{id} has no slide {slide:?}"))?
                         .clone();
-                    if row.role == "series" {
+                    if row.opens_whole() {
                         return open_scan(h, &id, &row, config.as_deref());
                     }
                     if !patina_catalog::copies::opens(&row) {
@@ -410,9 +410,9 @@ fn keep_copy<H: CatalogHost>(
     Ok(json!(copies.keep(&entry, &lock, &rows, &folder)?))
 }
 
-/// `catalog.open` on a CT, MR or PET scan: the slice viewer reads a local
-/// folder, so the scan is fetched once (in the background, with progress and
-/// Stop) and then opened.
+/// `catalog.open` on a CT, MR or PET scan or a Xenium run: these are read
+/// from a local folder, so it is fetched once (in the background, with
+/// progress and Stop) and then opened.
 fn open_scan<H: CatalogHost>(
     h: &mut H,
     id: &str,
@@ -437,7 +437,10 @@ fn open_scan<H: CatalogHost>(
         "background": true,
         "job": label,
         "bytes_to_fetch": row.size,
-        "status": "the scan opens in the slice viewer once it is fetched; catalog.job shows progress, catalog.stop stops it",
+        "status": format!(
+            "the {} once it is fetched; catalog.job shows progress, catalog.stop stops it",
+            if row.is_run() { "Xenium run opens with its cells" } else { "scan opens in the slice viewer" }
+        ),
     }))
 }
 
@@ -639,6 +642,11 @@ fn add_to_project<H: CatalogHost>(
     if rows.is_empty() && skipped.iter().all(|r| r.role == "series") {
         return Err(format!(
             "those {id} rows are scans, and projects hold slides; catalog.open shows a scan in the slice viewer"
+        ));
+    }
+    if rows.is_empty() && skipped.iter().any(|r| r.is_run()) {
+        return Err(format!(
+            "those {id} slides are Xenium runs, which are fetched whole: catalog.open fetches one, opens it with its cells and puts it in the slide library"
         ));
     }
     if rows.is_empty() {
@@ -1084,7 +1092,7 @@ impl Extension for CatalogCommands {
             open,
             &[],
             false,
-            "Open a slide or a scan from a public dataset. A slide streams from its source with range requests and a local block cache (nothing is downloaded whole). A CT, MRI or PET scan is fetched whole into the config folder in the background (follow with catalog.job), then opens in the slice viewer. A slide opens by itself, in the slide library: an open project stays open behind it (go.projects goes back to it), and catalog.add-open adds the slide to it. Give id and slide (a scan by its key), or url.",
+            "Open a slide or a scan from a public dataset. A slide streams from its source with range requests and a local block cache (nothing is downloaded whole). A CT, MRI or PET scan, or a Xenium run, is fetched whole into the config folder in the background (follow with catalog.job); then the scan opens in the slice viewer, and the run as a slide with its cells and genes. A slide opens by itself, in the slide library: an open project stays open behind it (go.projects goes back to it), and catalog.add-open adds the slide to it. Give id and slide (a scan or a run by its key), or url.",
         );
         add(
             "catalog.add-open",
@@ -1553,22 +1561,29 @@ impl CatalogPanel {
         let job = CatalogJob::new(label.trim_end().to_owned(), true, row.size);
         let label = job.label.clone();
         let (progress, cancel) = (job.progress.clone(), job.cancel.clone());
-        if let Ok(mut p) = progress.lock() {
-            p.current = patina_catalog::destination(&row, &dir);
-        }
         std::thread::spawn(move || {
             let stop = || cancel.load(std::sync::atomic::Ordering::Relaxed);
-            let r = patina_catalog::fetch_unless(&row, &dir, &stop);
+            let bytes = |n| {
+                if let Ok(mut p) = progress.lock() {
+                    p.done += n;
+                }
+            };
+            let w = patina_catalog::Watch {
+                stop: &stop,
+                bytes: &bytes,
+            };
+            let r = patina_catalog::fetch_watched(&row, &dir, w);
+            let kind = if row.is_run() { "run" } else { "scan" };
             if let Ok(mut p) = progress.lock() {
                 p.finished = Some(match r {
                     Ok(o) => {
                         p.open = Some(o.path);
                         Ok(format!("Fetched {} {}", row.case, row.slide))
                     }
-                    Err(_) if stop() => {
-                        Err("Stopped. Opening the scan again picks up where it left off.".into())
-                    }
-                    Err(e) => Err(format!("Could not fetch the scan: {e}")),
+                    Err(_) if stop() => Err(format!(
+                        "Stopped. Opening the {kind} again picks up where it left off."
+                    )),
+                    Err(e) => Err(format!("Could not fetch the {kind}: {e}")),
                 });
             }
         });
@@ -1806,6 +1821,11 @@ fn facet_value(f: Facet, v: &str) -> String {
         (Facet::Licence, "not-stated") => "Not stated".into(),
         (Facet::Source, "aws") => "Amazon S3".into(),
         (Facet::Source, "google") => "Google Cloud".into(),
+        (Facet::Source, "geo") => "Gene Expression Omnibus".into(),
+        (Facet::Source, "biostudies") => "BioImage Archive".into(),
+        (Facet::Source, "figshare") => "Figshare".into(),
+        (Facet::Source, "10x") => "10x Genomics".into(),
+        (Facet::Has, "gene-counts") => "Gene counts per cell".into(),
         (Facet::Has, "region-annotations") => "Outlined regions".into(),
         // A slide's label is the one on the glass.
         (Facet::Has, "slide-labels") => "Slide-level labels".into(),
@@ -2355,6 +2375,14 @@ fn preview(ui: &mut egui::Ui, panel: &mut CatalogPanel, e: &Entry) {
             .small(),
         );
     }
+    if e.source.adapter == "xenium" {
+        ui.label(
+            egui::RichText::new(
+                "A Xenium run is fetched whole when you open it, then shown with its cells and genes.",
+            )
+            .small(),
+        );
+    }
     if e.scans > 0 {
         ui.label(
             egui::RichText::new(
@@ -2897,12 +2925,17 @@ fn slide_table(
                             cell(ui, col.size, gb(r.size).into());
                         }
                     }
-                    let scan = r.role == "series";
+                    let scan = r.opens_whole();
                     let opens = here || if scan { !busy } else { r.action == "stream" };
                     let hint = if here {
                         "Open it from the local copy".to_owned()
                     } else if scan && busy {
                         "Wait for the running job, or stop it".to_owned()
+                    } else if r.is_run() {
+                        format!(
+                            "Fetch this Xenium run ({}) and open it with its cells",
+                            gb(r.size)
+                        )
                     } else if scan {
                         format!(
                             "Fetch this scan ({}) and open it in the slice viewer",
@@ -2969,7 +3002,7 @@ fn action_bar(
     let streams: Vec<&patina_catalog::LockRow> = chosen
         .iter()
         .copied()
-        .filter(|r| r.action == "stream" || on_disk(panel, &e.id, r))
+        .filter(|r| r.action == "stream" || (!r.is_run() && on_disk(panel, &e.id, r)))
         .collect();
     let what_added = format!("{ticked}{}", counts(streams.len(), 0));
     // Where Add puts slides.
@@ -2996,7 +3029,15 @@ fn action_bar(
                 .map_or(url.as_str(), |s| s.name.as_str())
         ),
     };
-    if streams.is_empty() && scans > 0 {
+    if streams.is_empty() && chosen.iter().any(|r| r.is_run()) {
+        ui.label(
+            egui::RichText::new(
+                "Open a Xenium run to see it with its cells and genes. It is put in your slide library, and can be added to a project from there.",
+            )
+            .small()
+            .weak(),
+        );
+    } else if streams.is_empty() && scans > 0 {
         ui.label(
             egui::RichText::new(
                 "Open a scan to see it in the slice viewer. Projects hold slides, so scans cannot be added to one from here yet.",

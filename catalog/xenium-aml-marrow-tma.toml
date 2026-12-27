@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-aml-marrow-tma.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-aml-marrow-tma"
+version = "2026-12-27"
+title = "Xenium: acute myeloid leukaemia: bone marrow tissue microarrays"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE359586"
+citation = "GEO series GSE359586 (2026)"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 3
+size_bytes = 52308894492
+description = "Three FFPE tissue microarrays with 148 bone marrow biopsies from 113 children and adults: acute myeloid leukaemia at diagnosis, and people without leukaemia. 477 genes."
+organs = ["bone marrow"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-aml-marrow-tma.tsv"

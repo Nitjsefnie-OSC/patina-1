@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-gbm-engineered-organoids.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-gbm-engineered-organoids"
+version = "2026-12-27"
+title = "Xenium: brain organoids engineered to become glioblastoma"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE283497"
+citation = "Ishahak et al. 2025, https://doi.org/10.1002/advs.202410110"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 6
+size_bytes = 15831862588
+description = "Six runs of human brain organoids: without changes (WT) and with glioblastoma mutations in two combinations (PRO, MES), in culture and after transplantation into mouse brain. Grown cells, not patient tissue."
+organs = ["brain"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-gbm-engineered-organoids.tsv"

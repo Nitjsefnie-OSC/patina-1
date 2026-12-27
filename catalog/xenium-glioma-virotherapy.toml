@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-glioma-virotherapy.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-glioma-virotherapy"
+version = "2026-12-27"
+title = "Xenium: malignant glioma before and after oncolytic virotherapy (Delta-24-RGD)"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE330731"
+citation = "GEO series GSE330731 (2026)"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 15
+size_bytes = 146021749926
+description = "15 FFPE sections of malignant glioma from a window-of-opportunity trial of the oncolytic adenovirus Delta-24-RGD, taken before (pre) or after (post) treatment. The study's two hamster tissue microarrays are left out."
+organs = ["brain"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-glioma-virotherapy.tsv"

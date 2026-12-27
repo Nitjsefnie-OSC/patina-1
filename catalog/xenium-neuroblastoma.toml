@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-neuroblastoma.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-neuroblastoma"
+version = "2026-12-27"
+title = "Xenium: neuroblastoma"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE331531"
+citation = "GEO series GSE331531 (2026)"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 7
+size_bytes = 151602255511
+description = "Seven FFPE sections of neuroblastomas, two of them grown in mice (xenografts). The publisher does not state the site of the tumours. For three of them no cells were published, so Patina draws each cell as a spot in the middle of its transcripts."
+organs = ["adrenal gland", "soft tissue"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-neuroblastoma.tsv"

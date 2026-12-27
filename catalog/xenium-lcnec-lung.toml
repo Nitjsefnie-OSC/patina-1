@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-lcnec-lung.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-lcnec-lung"
+version = "2026-12-27"
+title = "Xenium: large cell neuroendocrine carcinoma of the lung"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE347080"
+citation = "GEO series GSE347080 (2026)"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 5
+size_bytes = 65766926362
+description = "FFPE sections of five untreated large cell neuroendocrine carcinomas (LCNEC) of the lung."
+organs = ["lung"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-lcnec-lung.tsv"

@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-pediatric-glioma-immune.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-pediatric-glioma-immune"
+version = "2026-12-27"
+title = "Xenium: gliomas and ependymomas of children"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE271936"
+citation = "LaBelle et al. 2025, https://doi.org/10.1016/j.xcrm.2025.102095"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 4
+size_bytes = 15057431246
+description = "Four frozen tumours of children: an H3 K27M and an H3 wild-type diffuse high-grade glioma, a posterior fossa A ependymoma and a ZFTA-RELA fused supratentorial ependymoma. One sample comes from an autopsy. No cells were published, so Patina draws each cell as a spot in the middle of its transcripts."
+organs = ["brain"]
+contents = ["slides", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-pediatric-glioma-immune.tsv"

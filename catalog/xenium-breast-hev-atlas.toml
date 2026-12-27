@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-breast-hev-atlas.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-breast-hev-atlas"
+version = "2026-12-27"
+title = "Xenium: primary breast cancer rich in tertiary lymphoid structures"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE350571"
+citation = "GEO series GSE350571 (2026)"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI + cell segmentation stains"]
+slides = 6
+size_bytes = 63084500823
+description = "Six FFPE sections of primary breast cancers from six patients, chosen for their tertiary lymphoid structures. Xenium Prime 5K panel."
+organs = ["breast"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-breast-hev-atlas.tsv"

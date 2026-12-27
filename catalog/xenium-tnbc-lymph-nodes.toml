@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-tnbc-lymph-nodes.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-tnbc-lymph-nodes"
+version = "2026-12-27"
+title = "Xenium: sentinel and axillary lymph nodes in triple-negative breast cancer"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE328422"
+citation = "GEO series GSE328422 (2026)"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 6
+size_bytes = 30262512902
+description = "Six FFPE runs of sentinel (SLN) and axillary (ALN) lymph nodes from patients with untreated triple-negative breast cancer. The study compares nodes without, with little and with much metastasis; the slide list does not say which is which. Xenium Prime 5K panel."
+organs = ["lymph node"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-tnbc-lymph-nodes.tsv"

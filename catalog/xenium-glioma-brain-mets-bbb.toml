@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-glioma-brain-mets-bbb.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-glioma-brain-mets-bbb"
+version = "2026-12-27"
+title = "Xenium: gliomas and brain metastases, with tissue beside tumours"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE349917"
+citation = "GEO series GSE349917 (2026)"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 20
+size_bytes = 61017464633
+description = "20 FFPE samples of the brain: glioblastoma, grade 2 and 3 gliomas, metastases of breast, lung, thyroid, colon, kidney and endometrial cancers and of melanoma, and tissue beside tumours that the publisher calls tumor-adjacent normal. Whole sections and tumour cores."
+organs = ["brain"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-glioma-brain-mets-bbb.tsv"

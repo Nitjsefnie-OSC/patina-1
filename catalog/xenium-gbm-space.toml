@@ -1,0 +1,22 @@
+# Xenium runs, one row each in tables/xenium-gbm-space.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-gbm-space"
+version = "2026-12-27"
+title = "Xenium: GBM-Space: glioblastoma, and organoids with glioma stem cells"
+homepage = "https://www.ebi.ac.uk/biostudies/bioimages/studies/S-BIAD2898"
+citation = "de Jong et al. 2026, https://doi.org/10.1038/s41586-026-11234-8"
+licence = "CC-BY-4.0"
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI", "DAPI + cell segmentation stains"]
+slides = 58
+size_bytes = 121758007996
+description = "18 sections of glioblastomas from eight patients, and 40 sections of organoids grown from one patient's tumour, 7 to 28 days after glioma stem cells were put on them. Panels of 315, 460 and 5,101 genes."
+organs = ["brain"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-gbm-space.tsv"

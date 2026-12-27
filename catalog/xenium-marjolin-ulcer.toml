@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-marjolin-ulcer.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-marjolin-ulcer"
+version = "2026-12-27"
+title = "Xenium: marjolin ulcer: skin cancer in a burn scar"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE251937"
+citation = "Sinha et al. 2025, https://doi.org/10.1016/j.jid.2024.07.022"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 1
+size_bytes = 35677702143
+description = "One FFPE section of a Marjolin ulcer, a skin cancer that arose in a burn scar, where scar and cancer meet."
+organs = ["skin"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-marjolin-ulcer.tsv"

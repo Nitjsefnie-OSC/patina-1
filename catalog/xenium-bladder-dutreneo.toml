@@ -1,0 +1,22 @@
+# Xenium runs, one row each in tables/xenium-bladder-dutreneo.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-bladder-dutreneo"
+version = "2026-12-27"
+title = "Xenium: muscle-invasive bladder cancer in the DUTRENEO trial"
+homepage = "https://zenodo.org/records/19693316"
+citation = "Sibai et al. 2026, https://doi.org/10.5281/zenodo.19693316"
+licence = "CC-BY-4.0"
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 20
+size_bytes = 29334974275
+description = "20 samples from 20 patients with muscle-invasive bladder cancer, treated before surgery with durvalumab and tremelimumab or with chemotherapy. The slide list gives the treatment and the response."
+organs = ["bladder"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-bladder-dutreneo.tsv"

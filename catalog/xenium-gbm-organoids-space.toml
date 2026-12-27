@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-gbm-organoids-space.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-gbm-organoids-space"
+version = "2026-12-27"
+title = "Xenium: glioblastoma organoids grown in space"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE344569"
+citation = "GEO series GSE344569 (2026)"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 8
+size_bytes = 941133464
+description = "Eight runs of FFPE organoids of the glioblastoma cell line U87, alone or with monocytes or macrophages, grown on the International Space Station or on the ground. Grown cells, not patient tissue. Each run is about 80 MB, the smallest in the catalog."
+organs = ["brain"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-gbm-organoids-space.tsv"

@@ -36,12 +36,12 @@ behind a **Filters** button.
 | Facet | Values |
 | --- | --- |
 | `loads` | `streams` (its slides stream), `download` (scans only, or files that must be copied) |
-| `has` | the entry's `contents`: `slides`, `scans`, `region-annotations`, `cell-labels`, `slide-labels`, `masks`, `cell-tables`, `clinical`, `embeddings` |
+| `has` | the entry's `contents`: `slides`, `scans`, `region-annotations`, `cell-labels`, `slide-labels`, `masks`, `cell-tables`, `gene-counts`, `clinical`, `embeddings` |
 | `organ` | the entry's own list, in lower case |
 | `stain` | the entry's stains by family: `h&e`, `ihc`, `ish`, `multiplex if`, … (one marker is a word: `cd20`) |
-| `modality` | shown as **Image type**: `brightfield`, `multiplex`, `ct`, `mr`, `pet` |
+| `modality` | shown as **Image type**: `brightfield`, `multiplex`, `spatial transcriptomics`, `ct`, `mr`, `pet` |
 | `licence` | `open` (CC0, CC BY, public domain), `non-commercial` (any NC), `not-stated` (`NOASSERTION`), `other` |
-| `source` | `aws` (S3), `google` (GCS) |
+| `source` | Where the files are: `aws` (S3), `google` (GCS), `geo` (Gene Expression Omnibus), `zenodo`, `biostudies` (BioImage Archive), `figshare`, `10x` |
 | `state` | `loadable`, `verified`; `retired` entries only show when asked for |
 
 **Open dataset** (or a double click) shows its slides, listed straight away
@@ -629,7 +629,7 @@ state = "verified"              # loadable (default) | verified | retired
 retired = ""                    # for a retired entry: when and why (required then)
 
 [source]
-adapter = "s3"                  # or idc, zenodo, biostudies, zip, aspera: see "Other sources"
+adapter = "s3"                  # or idc, zenodo, biostudies, zip, aspera, xenium: see "Other sources"
 bucket = "camelyon-dataset"
 region = "us-east-1"
 prefix = "CAMELYON16/"
@@ -662,6 +662,7 @@ organs not in lower case, and a retired entry with no `retired` note.
 | `biostudies` | `record`, `list` | The files named in one of a BioImage Archive study's own lists | None published; size only | Streams, if TIFF-based |
 | `zip` | `archives` | The files inside zip archives | CRC-32 | From a local copy |
 | `aspera` | `table` | The entry's slide table | MD5, where the archive gives one | From a local copy |
+| `xenium` | `table` | The entry's table of Xenium runs | None in the lock; CRC-32 inside zip archives | The whole run is fetched, then opened |
 
 A slide in a zip archive is downloaded by itself: Patina reads the archive's
 table of contents, then only that slide. Two ACROBAT slides came out of a
@@ -798,6 +799,35 @@ too, used on [patina.bio's front page](../view-only.md).
 They open as one slide with a channel per marker, named as the file names it.
 Such a slide can be tens of gigabytes in hundreds of files, so opening one
 takes some seconds.
+
+### Xenium runs (`xenium`)
+
+A [Xenium run](../xenium.md) is a folder of files that make one slide with its cells and
+genes. Studies publish it file by file or as an archive, under names of their own and often
+incomplete. The entry's table in `catalog/tables/` has a row for each run: `series` (its id), `case`,
+`slide`, `dataset`, `stain`, `organ`, `size` and `url`. The `url` names each file that Patina reads:
+
+| `url` | Means |
+| --- | --- |
+| `https://host/GSM1_a_{cells.parquet=cells.parquet.gz,cell_feature_matrix.h5}` | Files whose addresses begin the same. Before the `=` is the instrument's name for the file, after it the rest of its address where that differs. A file that is gzipped only at the source is unpacked. |
+| `https://host/a.zip#outs/{cells.parquet,…}` | Files in a zip archive. Only these are downloaded |
+| `https://host/a.tar.gz#{}` | An archive that can't be read in parts. All of it is downloaded, and the files that a run needs are kept. After the `#` comes the folder in the archive, if there are several |
+
+`size` is what is downloaded. **Open** fetches the run into `<config>/catalog-files/<dataset>/`
+and opens it under the name in `slide`. A run needs an image and either a table of cells with counts or the transcripts. The
+stack of focal planes is taken only where the image in focus was not published.
+
+The entries were made in December 2026 from the publishers' own file lists: the Gene Expression
+Omnibus, Zenodo, the BioImage Archive, Figshare and 10x Genomics' examples. They hold human cancers, tumours that
+border on cancer, and the controls of those studies. Left out are:
+
+- studies that published the image or the cells but not both, or only tables made for R or Python
+- studies whose files have to be asked for, or come only after signing in
+- mouse tissue, and studies without a tumour
+- copies: a study that is in two archives, or in two GEO series, is here once.
+
+A run can be added to a project from its folder on disk (**File > Add slides…**), but not from the catalog
+or on a server yet.
 
 ### Challenge datasets
 

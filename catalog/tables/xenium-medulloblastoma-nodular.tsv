@@ -1,0 +1,5 @@
+series	case	slide	dataset	stain	organ	size	url
+MB263	MB263	MB263	Medulloblastoma	DAPI	brain	1108856807	https://www.ebi.ac.uk/biostudies/files/S-BIAD1093/XENIUM_TRANSFER/MB263-{experiment.xenium,cells.parquet,cell_boundaries.parquet,nucleus_boundaries.parquet,cell_feature_matrix.h5,morphology_focus.ome.tif,transcripts.parquet}
+MB266	MB266	MB266	Medulloblastoma	DAPI	brain	1476036283	https://www.ebi.ac.uk/biostudies/files/S-BIAD1093/XENIUM_TRANSFER/MB266-{experiment.xenium,cells.parquet,cell_boundaries.parquet,nucleus_boundaries.parquet,cell_feature_matrix.h5,morphology_focus.ome.tif,transcripts.parquet}
+MB295	MB295	MB295	Medulloblastoma	DAPI	brain	1388287812	https://www.ebi.ac.uk/biostudies/files/S-BIAD1093/XENIUM_TRANSFER/MB295-{experiment.xenium,cells.parquet,cell_boundaries.parquet,nucleus_boundaries.parquet,cell_feature_matrix.h5,morphology_focus.ome.tif,transcripts.parquet}
+MB299	MB299	MB299	Medulloblastoma	DAPI	brain	1563192046	https://www.ebi.ac.uk/biostudies/files/S-BIAD1093/XENIUM_TRANSFER/MB299-{experiment.xenium,cells.parquet,cell_boundaries.parquet,nucleus_boundaries.parquet,cell_feature_matrix.h5,morphology_focus.ome.tif,transcripts.parquet}

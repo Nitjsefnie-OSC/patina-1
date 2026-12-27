@@ -1149,7 +1149,8 @@ fn parse_ome(xml: &str, file_name: &str) -> Result<(OmeImage, Vec<(String, usize
     Ok((img, associated))
 }
 
-/// Parse one `Image`. Returns `None` if none of its Z=0, T=0 planes is in
+/// Parse one `Image`, of a focal stack the middle plane, of a time series the
+/// first. Returns `None` if none of those planes is in
 /// this file or one is missing, and the number of planes it has (for files without TiffData).
 fn parse_image(
     image: roxmltree::Node,
@@ -1233,10 +1234,15 @@ fn parse_image(
         }
     }
 
+    // Of a stack of focal planes the one in the middle: the first and last
+    // are above and below the tissue, and out of focus.
+    let z = Some(size_z / 2)
+        .filter(|&z| size_z > 2 && map.contains_key(&plane_index(0, z, 0)))
+        .unwrap_or(0);
     let mut ifd_index = Vec::with_capacity(eff_c);
     let mut elsewhere = Vec::with_capacity(eff_c);
     for c in 0..eff_c {
-        match map.remove(&plane_index(c, 0, 0)) {
+        match map.remove(&plane_index(c, z, 0)) {
             Some((i, other)) => {
                 ifd_index.push(i);
                 elsewhere.push(other);
@@ -1316,6 +1322,9 @@ mod tests {
         assert!(assoc.is_empty());
         // XYZCT: Z varies fastest, so channel c at Z=0 is plane 2c.
         assert_eq!(img.ifd_index, vec![0, 2, 4]);
+        let stack = xml.replace("SizeZ=\"2\"", "SizeZ=\"11\"");
+        let (img, _) = parse_ome(&stack, "a.ome.tiff").unwrap();
+        assert_eq!(img.ifd_index, vec![5, 16, 27], "the middle of the stack");
         assert_eq!(img.channels[0].name, "DAPI");
         assert_eq!(img.channels[0].color, Some([0, 0, 255]));
         assert_eq!(img.channels[0].emission_nm, Some(461.0));

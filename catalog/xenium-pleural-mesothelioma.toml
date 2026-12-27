@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-pleural-mesothelioma.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-pleural-mesothelioma"
+version = "2026-12-27"
+title = "Xenium: pleural mesothelioma"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE327347"
+citation = "Severson et al. 2026, https://doi.org/10.1016/j.jtho.2025.11.019"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 7
+size_bytes = 22229858850
+description = "Seven FFPE samples from four patients with epithelioid, biphasic or sarcomatoid pleural mesothelioma. Immuno-oncology panel with 100 added genes."
+organs = ["pleura"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-pleural-mesothelioma.tsv"

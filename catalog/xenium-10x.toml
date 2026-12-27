@@ -1,0 +1,22 @@
+# Xenium runs, one row each in tables/xenium-10x.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-10x"
+version = "2026-12-27"
+title = "10x Genomics: example Xenium runs of human cancers"
+homepage = "https://www.10xgenomics.com/datasets"
+citation = "10x Genomics, https://www.10xgenomics.com/datasets"
+licence = "CC-BY-4.0"
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI", "DAPI + cell segmentation stains", "DAPI + cell segmentation stains + 27 proteins"]
+slides = 35
+size_bytes = 126680506124
+description = "35 runs that the maker of the instrument published as examples (FFPE): cancers of the breast, lung, colon, ovary, pancreas, brain, kidney, liver, cervix, prostate and skin, and one leukaemia. Several gene panels, from about 280 to 5,001 genes; one run also has 27 proteins. The diagnoses are the publisher's. Runs of tissue without cancer are left out."
+organs = ["breast", "brain", "cervix", "colon", "rectum", "kidney", "liver", "lung", "ovary", "pancreas", "prostate", "skin", "bone marrow"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-10x.tsv"

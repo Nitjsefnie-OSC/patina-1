@@ -1,0 +1,22 @@
+# Xenium runs, one row each in tables/xenium-glioma-matrisome.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-glioma-matrisome"
+version = "2026-12-27"
+title = "Xenium: gliomas and the matrix around their cells"
+homepage = "https://www.ebi.ac.uk/biostudies/studies/S-BSST2273"
+citation = "Forero et al. 2025, https://doi.org/10.6019/S-BSST2273"
+licence = "CC0-1.0"
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 4
+size_bytes = 91832919672
+description = "Four runs with nearly 400 genes of the extracellular matrix: a glioblastoma, a grade 3 astrocytoma, a tissue microarray of the core and edge of glioblastomas, and a tissue microarray of gliomas of grade 2 to 4."
+organs = ["brain"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-glioma-matrisome.tsv"

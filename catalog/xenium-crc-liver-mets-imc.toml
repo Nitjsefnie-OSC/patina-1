@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-crc-liver-mets-imc.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-crc-liver-mets-imc"
+version = "2026-12-27"
+title = "Xenium: liver metastases of colorectal cancer"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE335552"
+citation = "Eapen et al. 2026, https://doi.org/10.1158/2767-9764.CRC-26-0182"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 4
+size_bytes = 26271175995
+description = "Three FFPE sections of liver metastases of colorectal cancer and one of adjacent liver without tumour, from three patients. The same sections then went through imaging mass cytometry."
+organs = ["liver"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-crc-liver-mets-imc.tsv"
