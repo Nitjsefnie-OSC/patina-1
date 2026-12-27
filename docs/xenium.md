@@ -10,7 +10,7 @@ Patina is a separate project: 10x Genomics doesn't make or endorse it. This work
 Mac app and was tested with public example runs of a human lung, a human breast and a
 mouse ileum section, written by versions 2 and 3 of the Xenium software.
 
-![Part of a breast cancer section with its cells coloured by EPCAM transcripts](screenshots/xenium.png)
+![Part of a human breast section with its cells coloured by EPCAM transcripts](screenshots/xenium.png)
 
 *10x Genomics' example run Xenium_V1_human_Breast_2fov (CC BY 4.0), cells coloured by
 EPCAM, an epithelial gene.*
