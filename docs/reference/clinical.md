@@ -190,8 +190,10 @@ You can undo it in the window in which you did it, and remove the table later.
   slides whose cells were detected inside outlines, because a whole slide has
   bare glass on it. With a class, there is none on a slide where the cells were
   searched for in only part of the outlines, or where nothing says where they
-  were searched for, as with cells that came with a dataset. The report lists
-  those slides, and the ones left out: without a case, without cells or without
+  were searched for. Of the cells that come with a public dataset, the
+  [TCGA nuclei](catalog.md#nuclei-from-the-imaging-data-commons-detection-layers)
+  say it and ORION's don't. There is also none where the makers marked a slide's
+  cells as not acceptable. The report lists those slides, and the ones left out: without a case, without cells or without
   such an outline.
 - **Overlapping outlines are counted once.** A cell is in an outline if its
   centre is.
