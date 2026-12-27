@@ -14,7 +14,7 @@ use patina_stats::survival::{Followed, kaplan_meier, log_rank};
 use serde::{Deserialize, Serialize};
 
 use crate::clinical::{
-    self, Choice, Field, Kind, Level, Origin, Patient, Table, Value, fields, same,
+    self, Choice, Field, Kind, Level, Origin, Patient, Row, Table, Value, fields, same,
 };
 use crate::measured::{self, Measures};
 
@@ -760,7 +760,7 @@ fn natural(a: &str, b: &str) -> Ordering {
     parts(a).cmp(&parts(b)).then_with(|| a.cmp(b))
 }
 
-/// A row of a table, as it was published.
+/// What a table says about a patient or a sample, as it was published.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Published {
@@ -772,11 +772,50 @@ pub struct Published {
     /// published by anyone.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub measured: bool,
-    /// Column and value, without the empty ones.
+    /// Column and value, without the empty ones. Of several rows, those that
+    /// are the same in all.
     pub values: Vec<(String, String)>,
+    /// Where the table has several rows, such as one for each test: the
+    /// columns in which they differ, and each row's values for those.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub columns: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rows: Vec<Vec<String>>,
 }
 
-/// Everything the tables say about a patient, in their own words.
+impl Published {
+    fn of(t: &Table, sample: &str, rows: &[&Row]) -> Published {
+        let mut out = Published {
+            table: t.name.clone(),
+            origin: t.origin.clone(),
+            sample: sample.to_owned(),
+            measured: t.measured.is_some(),
+            values: Vec::new(),
+            columns: Vec::new(),
+            rows: Vec::new(),
+        };
+        let mut differ = Vec::new();
+        for (i, h) in t.headers.iter().enumerate() {
+            let first = &rows[0].values[i];
+            if rows.iter().any(|r| r.values[i] != *first) {
+                differ.push(i);
+                out.columns.push(h.clone());
+            } else if !first.trim().is_empty() {
+                out.values.push((h.clone(), first.clone()));
+            }
+        }
+        // Rows without any difference are still that many rows.
+        if rows.len() > 1 {
+            let of = |r: &&Row| differ.iter().map(|&i| r.values[i].clone()).collect();
+            out.rows = rows.iter().map(of).collect();
+        }
+        out
+    }
+}
+
+/// Everything the tables say about a patient, in their own words. The rows a
+/// table has for the same patient or sample are together, but each scan or
+/// slide that was measured stands by itself.
 pub fn published(tables: &[Table], patient: &Patient) -> Vec<Published> {
     let study = patient.study.as_str();
     let reaches = |t: &Table| {
@@ -788,30 +827,27 @@ pub fn published(tables: &[Table], patient: &Patient) -> Vec<Published> {
     };
     let mut out = Vec::new();
     for t in tables.iter().filter(|t| reaches(t)) {
+        let mut groups: Vec<(&str, Vec<&Row>)> = Vec::new();
         for r in t
             .rows
             .iter()
             .filter(|r| same(&r.patient) == same(&patient.id))
             .filter(|r| measured::is_of(t, r, patient))
         {
-            out.push(Published {
-                table: t.name.clone(),
-                measured: t.measured.is_some(),
-                origin: t.origin.clone(),
-                sample: if t.level == Level::Sample {
-                    r.sample.clone()
-                } else {
-                    String::new()
-                },
-                values: t
-                    .headers
-                    .iter()
-                    .zip(&r.values)
-                    .filter(|(_, v)| !v.trim().is_empty())
-                    .map(|(h, v)| (h.clone(), v.clone()))
-                    .collect(),
-            });
+            let sample = if t.level == Level::Sample {
+                r.sample.as_str()
+            } else {
+                ""
+            };
+            let with = groups
+                .iter_mut()
+                .find(|(s, _)| t.measured.is_none() && same(s) == same(sample));
+            match with {
+                Some((_, rows)) => rows.push(r),
+                None => groups.push((sample, vec![r])),
+            }
         }
+        out.extend(groups.iter().map(|(s, rows)| Published::of(t, s, rows)));
     }
     out
 }
@@ -1050,5 +1086,53 @@ mod tests {
         assert_eq!(range(&who), Some((50.0, 60.0)));
         who.toggle_bin("age", 50.0, 60.0);
         assert_eq!(range(&who), None);
+    }
+
+    #[test]
+    fn a_tables_rows_for_one_patient_are_together() {
+        let row = |sample: &str, values: &[&str]| Row {
+            patient: "P1".into(),
+            sample: sample.into(),
+            values: values.iter().map(|v| (*v).to_owned()).collect(),
+        };
+        let table = |level, rows| Table {
+            name: "Tests".into(),
+            level,
+            headers: vec!["Method".into(), "Gene".into(), "Result".into()],
+            rows,
+            ..Table::default()
+        };
+        let p = Patient {
+            study: String::new(),
+            ..person("P1", &[])
+        };
+        let rows = vec![
+            row("", &["Sequencing", "KRAS", "positive"]),
+            row("", &["Sequencing", "NRAS", ""]),
+        ];
+        let got = published(&[table(Level::Patient, rows)], &p);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].values, [("Method".into(), "Sequencing".into())]);
+        assert_eq!(got[0].columns, ["Gene", "Result"]);
+        assert_eq!(got[0].rows, [["KRAS", "positive"], ["NRAS", ""]]);
+
+        // One row is as it was, and rows that say the same are counted.
+        let one = published(
+            &[table(Level::Patient, vec![row("", &["IHC", "", "3+"])])],
+            &p,
+        );
+        assert_eq!(one[0].values.len(), 2);
+        assert!(one[0].columns.is_empty() && one[0].rows.is_empty());
+        let twice = vec![row("", &["IHC", "", "3+"]); 2];
+        let twice = published(&[table(Level::Patient, twice)], &p);
+        assert_eq!((twice.len(), twice[0].rows.len()), (1, 2));
+
+        // Samples stay apart, and so does each measured scan.
+        let rows = vec![row("A", &["IHC", "", ""]), row("B", &["IHC", "", ""])];
+        let got = published(&[table(Level::Sample, rows)], &p);
+        assert_eq!(
+            got.iter().map(|t| &*t.sample).collect::<Vec<_>>(),
+            ["A", "B"]
+        );
     }
 }

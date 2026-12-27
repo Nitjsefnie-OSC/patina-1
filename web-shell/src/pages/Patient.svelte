@@ -76,9 +76,13 @@
     <h3>{title}</h3>
     {#each all as t, k (k)}
       <details>
-        <summary>{t.table}{t.sample ? `, sample ${t.sample}` : ""} <small>{many(t.values.length, "value")}</small></summary>
+        <summary>{t.table}{t.sample ? `, sample ${t.sample}` : ""} <small>{t.rows?.length ? many(t.rows.length, "row") : many(t.values.length, "value")}</small></summary>
         <table><tbody>{#each t.values as [column, value], n (n)}<tr><th scope="row">{column}</th><td>{value}</td></tr>{/each}</tbody></table>
-        {#if t.measured}<p class="muted small">{t.origin.from}. For research, not for care.</p>{:else}<p class="muted small">{t.origin.licence || "Licence not stated"}{#if safe(t.origin.page)} · <a href={t.origin.page} target="_blank" rel="noopener">Source</a>{/if}{#if t.origin.citation} · Cite: {t.origin.citation}{/if}</p>{/if}
+        {#if t.columns?.length}
+          <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+          <div class="rows" tabindex="0" role="region" aria-label="{t.table}, row by row"><table><thead><tr>{#each t.columns as c (c)}<th scope="col">{c}</th>{/each}</tr></thead><tbody>{#each t.rows as r, n (n)}<tr>{#each r as v, i (i)}<td>{v}</td>{/each}</tr>{/each}</tbody></table></div>
+        {:else if t.rows?.length}<p class="muted small">All {t.rows.length} rows say the same.</p>{/if}
+        {#if t.measured}<p class="muted small">{t.origin.from}. For research, not for care.</p>{:else}<p class="muted small">{t.origin.licence || "Licence not stated"}{#if safe(t.origin.page)}{" · "}<a href={t.origin.page} target="_blank" rel="noopener">Source</a>{/if}{#if t.origin.citation}{" · "}Cite: {t.origin.citation}{/if}</p>{/if}
       </details>
     {/each}
   {/if}{/each}
@@ -93,5 +97,7 @@
   .tile { position: relative; } .kind { position: absolute; left: 8px; top: 8px; background: #0d0f10d9; color: #fff; font: 650 12.5px/1 system-ui; padding: 5px 8px; border-radius: 6px; }
   details { border: 1px solid var(--line); border-radius: 10px; padding: 0 14px; margin-bottom: 8px; } summary { padding: 12px 0; cursor: pointer; overflow-wrap: anywhere; } summary small { display: inline; margin-left: 6px; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; } th, td { text-align: left; vertical-align: top; font-weight: 400; padding: 5px 0; border-top: 1px solid #2a2d33; overflow-wrap: anywhere; } th { color: var(--muted); width: 45%; padding-right: 12px; }
+  .rows { overflow: auto; max-height: 60vh; margin: 12px 0; border: 1px solid var(--line); border-radius: 8px; } .rows table { width: max-content; min-width: 100%; }
+  .rows th, .rows td { width: auto; max-width: 280px; padding: 6px 12px; } .rows th { position: sticky; top: 0; background: var(--panel); border-top: 0; }
   @media (max-width: 720px), (max-width: 960px) and (max-height: 500px) { .button { min-height: 44px; } .grid { grid-template-columns: 1fr 1fr; gap: 8px; } }
 </style>
