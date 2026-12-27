@@ -4927,6 +4927,10 @@ pub fn api(server: Arc<Server>) -> Router {
             post(crate::clinical::export_across),
         )
         .route(
+            &format!("{project}/patient-data/cells"),
+            post(crate::slide_cells::start),
+        )
+        .route(
             &format!("{project}/patient-data/export"),
             post(crate::clinical::export),
         )

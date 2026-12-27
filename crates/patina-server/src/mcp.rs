@@ -1072,6 +1072,29 @@ const TOOLS: &[Tool] = &[
         to_request: |a| Ok(ApiCall::get(format!("{}/patient-data", project(a)?))),
     },
     Tool {
+        name: "count_cells",
+        title: "Count cells into the patient data",
+        description: "Put the cells already detected on the project's slides into its patient data, a row for each slide, to compare between patients: how many, the share of each class and of each positive marker, and cells per mm² where the area searched is known. Counts all cells of a slide or, with within, only those inside the outlines of one annotation class, such as Tumor: give it to compare densities, because a whole slide has bare glass on it. Returns a job; poll job_status: its result names the table, the slides left out and those without a density, and why. Tell the person about both. Then patient_data lists the numbers under measured. Nobody has checked the cells of a model: say so. Counting again replaces the slides' earlier numbers. Needs the right to organise.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "within": { "type": "string", "description": "An annotation class, exactly as it is on the slides, such as Tumor." },
+                    "slides": { "type": "array", "items": { "type": "string" }, "description": "Slide ids (default: every slide of the project)." }
+                }),
+                &["project"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            Ok(ApiCall::with(
+                Method::POST,
+                format!("{}/patient-data/cells", project(a)?),
+                rest(a, &["project"]),
+            ))
+        },
+    },
+    Tool {
         name: "patient_fields",
         title: "Shared patient fields",
         description: "The fields that can be compared between studies: id, what each means, its unit or its values, with NCI Thesaurus codes. For the columns of import_patient_data and the conditions of find_patients.",

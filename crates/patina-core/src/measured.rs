@@ -42,6 +42,10 @@ fn said(column: &str) -> String {
     if let Some((_, label)) = FIRST.iter().find(|f| f.0 == column) {
         return (*label).to_owned();
     }
+    // Words already, with a class of cells in them that keeps its name.
+    if column.contains(' ') {
+        return column.to_owned();
+    }
     let mut words = column.replace('_', " ");
     if let Some(first) = words.get_mut(..1) {
         first.make_ascii_uppercase();
@@ -145,9 +149,15 @@ pub struct Measurement {
     /// Which series of the scan.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub series: String,
-    /// Who or what drew the outline.
+    /// What was measured, as its table is called: "Liver on CT".
+    pub about: String,
+    /// Who or what drew the outline or found the cells, and which of the two,
+    /// in the table's words: "Outlined by".
     pub outlined_by: String,
+    pub outlined: String,
     pub checked: Checked,
+    /// What was checked or not, likewise: "Cells checked by a person".
+    pub checks: String,
     /// The program that measured, with its version.
     pub by: String,
 }
@@ -278,8 +288,11 @@ pub fn attach<'a>(
                         unit,
                         image: on.to_owned(),
                         series: text(series).to_owned(),
+                        about: subject(t).to_owned(),
                         outlined_by: text(outlined).to_owned(),
+                        outlined: m.outlines_column.clone(),
                         checked,
+                        checks: m.checked_column.clone(),
                         by: format!("{} {}", m.by, m.version).trim_end().to_owned(),
                     };
                     if !p.measured.contains(&new) {
@@ -312,9 +325,10 @@ pub(crate) fn note(people: &[&Patient], field: &str) -> String {
     let mut by: Vec<&str> = all.iter().map(|m| m.by.as_str()).collect();
     by.sort_unstable();
     by.dedup();
+    let checks = all.first().map_or("", |m| &m.checks);
     let count = |c: Checked| all.iter().filter(|m| m.checked == c).count();
     let mut out = format!(
-        "Measured by {} on {} {what}{s}. Outline checked by a person: {} of {}",
+        "Measured by {} on {} {what}{s}. {checks}: {} of {}",
         by.join(" and "),
         all.len(),
         count(Checked::Yes),
@@ -491,11 +505,11 @@ pub fn csv(people: &[Patient], measures: &Measures) -> String {
             .map(|n| n.field.as_str())
             .collect();
         let any = |p: &Patient, on: On| ids.iter().find_map(|id| its(p, on, id));
-        let about = m.label.split_once(", ").map_or(m.label.as_str(), |x| x.1);
-        column(format!("{about}: outlined by"), &|p, on| {
+        let (about, lower) = (&m.about, |s: &str| s.to_lowercase());
+        column(format!("{about}: {}", lower(&m.outlined)), &|p, on| {
             any(p, on).map(|m| m.outlined_by).unwrap_or_default()
         });
-        column(format!("{about}: outline checked by a person"), &|p, on| {
+        column(format!("{about}: {}", lower(&m.checks)), &|p, on| {
             let said = any(p, on).map(|m| match m.checked {
                 Checked::Yes => "yes",
                 Checked::No => "no",

@@ -83,6 +83,7 @@ mod scans;
 pub mod server;
 pub mod shares;
 pub mod site;
+pub mod slide_cells;
 pub mod slurm;
 pub mod sso;
 pub mod steps;

@@ -246,7 +246,9 @@ impl Server {
             log::info!("starting job {} again after the restart", job.id);
             return Some(work);
         }
-        if let Some(work) = self.anatomy_again(job).or_else(|| self.features_again(job)) {
+        let again = self.anatomy_again(job);
+        let again = again.or_else(|| self.features_again(job));
+        if let Some(work) = again.or_else(|| self.cells_again(job)) {
             log::info!("starting job {} again after the restart", job.id);
             return Some(work);
         }

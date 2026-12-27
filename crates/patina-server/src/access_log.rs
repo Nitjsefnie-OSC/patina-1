@@ -138,6 +138,7 @@ pub fn rule(method: &Method, route: &str) -> Rule {
             }
             // A dry run names the project's cases, and changes nothing.
             "/api/v1/projects/{p}/patient-data/import"
+            | "/api/v1/projects/{p}/patient-data/cells"
             | "/api/v1/projects/{p}/patient-data/published" => log("project.browse", Nothing),
             "/api/v1/viewers/call" => log("viewer.agent", Nothing),
             // Other changes are the audit log's.

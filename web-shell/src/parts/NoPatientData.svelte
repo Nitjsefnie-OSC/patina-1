@@ -16,6 +16,7 @@
       <p class="add">
         {#if known.length}<button class="primary" onclick={() => onadd("published")}>Add published data…</button>{/if}
         <button onclick={() => onadd("file")}>Import a file…</button>
+        <button onclick={() => onadd("cells")}>Count cells on slides…</button>
       </p>
       {#if known.length}<p class="muted small">Patina knows a table that was published for {known.map((m) => m.title ?? m.study).join(", ")}. It is read from its publisher, and you see what it holds first.</p>{/if}
     {:else}<p class="muted">Someone who may organise this project can add one.</p>{/if}

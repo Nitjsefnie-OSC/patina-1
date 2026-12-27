@@ -1518,6 +1518,63 @@ dataset = "{label}"
         json!({"project": p, "where": [{"key": "age", "op": ">", "value": "50"}]}),
     );
     assert_eq!(r["structuredContent"]["found"], 1, "{r}");
+    // The cells on its slides stand beside the patients.
+    let mut cells = patina_core::Detections::new();
+    let cell = |x: f32, class: &str| {
+        let d = patina_core::detection::Detection {
+            nucleus: vec![[x, 1.0], [x + 2.0, 1.0], [x, 3.0]],
+            class: Some(class.into()),
+            ..Default::default()
+        };
+        (d, vec![])
+    };
+    let rows = vec![
+        cell(1.0, "Tumor"),
+        cell(5.0, "Tumor"),
+        cell(9.0, "Lymphocyte"),
+    ];
+    cells.append(&[], rows);
+    cells
+        .runs
+        .push(json!({"model": "A model", "region": [0.0, 0.0, 64.0, 64.0]}));
+    b!(alice.save_detections(&p, &slides[0], Some(cells.encode()))).unwrap();
+    let count = |args: Value| {
+        let r = call(&t, at, "count_cells", args);
+        let Some(job) = r["structuredContent"]["id"].as_str() else {
+            return r;
+        };
+        loop {
+            let s = call(&t, at, "job_status", json!({"job": job}))["structuredContent"].clone();
+            if s["state"] == "done" || s["state"] == "failed" {
+                return s;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+    };
+    let r = count(json!({"project": p, "within": "Tumor"}));
+    assert_eq!(r["state"], "failed", "nothing is outlined as tumour: {r}");
+    let r = count(json!({"project": p}));
+    assert_eq!(r["result"]["slides"], 1, "{r}");
+    assert_eq!(r["result"]["left_out"][0]["slide"], json!(slides[1]), "{r}");
+    assert_eq!(r["result"]["no_density_count"], 1, "{r}");
+    let field = "measured:cells/Tumor: share of cells";
+    assert!(look()["measured"].to_string().contains(field));
+    let ask = json!({"project": p, "measured": [field], "text": "P1"});
+    let r = call(&t, at, "find_patients", ask);
+    let got = &r["structuredContent"]["shown"][0]["measured"][0];
+    assert_eq!(
+        (&got["shown"], &got["checked"]),
+        (&json!("66.67 %"), &json!("no")),
+        "{r}"
+    );
+    let r = call(
+        &t,
+        at,
+        "count_cells",
+        json!({"project": p, "slides": ["none"]}),
+    );
+    assert_eq!(r["isError"], true, "{r}");
+
     // Without a project: all the user may see.
     let r = call(&t, at, "find_patients", json!({"text": "p1"}));
     let r = &r["structuredContent"];

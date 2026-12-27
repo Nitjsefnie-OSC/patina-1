@@ -92,6 +92,8 @@ mod server_analysis;
 mod server_cmds;
 mod servers;
 #[cfg(not(target_arch = "wasm32"))]
+mod slide_cells_ui;
+#[cfg(not(target_arch = "wasm32"))]
 mod study;
 #[cfg(not(target_arch = "wasm32"))]
 mod study_ui;
