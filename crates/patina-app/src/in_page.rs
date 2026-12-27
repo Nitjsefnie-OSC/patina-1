@@ -66,6 +66,8 @@ pub fn of(id: &str) -> InPage {
         | "notes.panel"
         | "project.browser"
         | "project.close"
+        | "project.finish-reading"
+        | "project.share"
         | "server.sign-out-here"
         | "view.annotation-panel"
         | "view.measurements"

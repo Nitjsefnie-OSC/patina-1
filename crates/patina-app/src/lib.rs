@@ -91,6 +91,7 @@ mod series_web;
 mod server_analysis;
 mod server_cmds;
 mod servers;
+mod share_ui;
 #[cfg(not(target_arch = "wasm32"))]
 mod slide_cells_ui;
 #[cfg(not(target_arch = "wasm32"))]
@@ -100,6 +101,7 @@ mod study_ui;
 mod terms_ui;
 mod theme;
 mod toasts;
+mod together;
 #[cfg(not(target_arch = "wasm32"))]
 mod transcripts;
 #[cfg(not(target_arch = "wasm32"))]
