@@ -246,6 +246,12 @@ impl Server {
             log::info!("starting job {} again after the restart", job.id);
             return Some(work);
         }
+        let again = self.anatomy_again(job);
+        let again = again.or_else(|| self.features_again(job));
+        if let Some(work) = again.or_else(|| self.cells_again(job)) {
+            log::info!("starting job {} again after the restart", job.id);
+            return Some(work);
+        }
         if spec.kind != "detect" {
             return None;
         }
@@ -564,8 +570,9 @@ pub(crate) async fn start_analysis(
                 r
             } else if let Some(a) = body["annotation"].as_str() {
                 let saved = h.store.load_annotations(&p_id(&h), &s).await?;
-                let (anns, _) =
-                    patina_core::geojson::parse(&saved.features).map_err(ApiError::bad)?;
+                let sight = st.sight(&c.user, &access, &p, &s).await?;
+                let (anns, _) = patina_core::geojson::parse(&sight.split(saved.features).0)
+                    .map_err(ApiError::bad)?;
                 let ann = anns
                     .iter()
                     .find(|x| x.id == a)

@@ -23,6 +23,7 @@ use std::sync::OnceLock;
 use regex_lite::Regex;
 use serde::{Deserialize, Serialize};
 
+use crate::measured::Measurement;
 use crate::project::{KvCondition, Op, Slide, SlideId};
 use crate::scans::is_scan;
 use crate::setup::CASE_KEY;
@@ -350,6 +351,24 @@ pub struct Origin {
     pub citation: String,
 }
 
+/// How a table's numbers were measured, where a program did it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Measured {
+    /// The program, and its version.
+    pub by: String,
+    pub version: String,
+    /// The column that names the scan a row was measured on. A patient with
+    /// several scans has a row for each.
+    pub scan_column: String,
+    /// The column that says who or what drew the outline, and the one that
+    /// says whether a person checked it ("yes", "no" or "not stated").
+    pub outlines_column: String,
+    pub checked_column: String,
+    /// The unit of each measured column. Empty where the number has none.
+    pub units: BTreeMap<String, String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Row {
@@ -381,6 +400,9 @@ pub struct Table {
     /// newer Patina changes nothing until the table is imported again.
     #[serde(default)]
     pub columns: Vec<Column>,
+    /// Set on a table of measurements.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub measured: Option<Measured>,
     #[serde(default)]
     pub created_by: String,
     #[serde(default)]
@@ -535,6 +557,10 @@ pub struct Patient {
     /// The samples that have slides.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub samples: Vec<Sample>,
+    /// What Patina measured on the scans and slides, as far as it was asked
+    /// for ([`crate::measured::attach`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub measured: Vec<Measurement>,
     /// In a search across projects ([`across`]): those the patient is in,
     /// first the one that `slides` and `scans` are of.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -668,6 +694,11 @@ fn join(mut one: Patient, other: Patient, shared: bool) -> Patient {
         add(&mut one.samples[i].slides, s.slides);
         merge(&mut one.samples[i].values, s.values);
     }
+    for m in other.measured {
+        if !one.measured.contains(&m) {
+            one.measured.push(m);
+        }
+    }
     one.projects.extend(other.projects);
     one
 }
@@ -690,6 +721,7 @@ pub fn patients(tables: &[Table], slides: &[Slide]) -> Vec<Patient> {
                 scans: Vec::new(),
                 values: Vec::new(),
                 samples: Vec::new(),
+                measured: Vec::new(),
                 projects: Vec::new(),
             });
             members.push(Vec::new());

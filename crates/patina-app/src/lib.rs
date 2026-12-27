@@ -34,10 +34,15 @@ mod explore;
 mod explore_ui;
 mod extensions;
 #[cfg(not(target_arch = "wasm32"))]
+mod features;
+#[cfg(not(target_arch = "wasm32"))]
 mod figure;
+mod genes;
 #[cfg(not(target_arch = "wasm32"))]
 mod guide;
 mod help;
+#[cfg(not(target_arch = "wasm32"))]
+mod here;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod hf_account;
 mod home_ui;
@@ -90,6 +95,9 @@ mod series_web;
 mod server_analysis;
 mod server_cmds;
 mod servers;
+mod share_ui;
+#[cfg(not(target_arch = "wasm32"))]
+mod slide_cells_ui;
 #[cfg(not(target_arch = "wasm32"))]
 mod study;
 #[cfg(not(target_arch = "wasm32"))]
@@ -97,6 +105,9 @@ mod study_ui;
 mod terms_ui;
 mod theme;
 mod toasts;
+mod together;
+#[cfg(not(target_arch = "wasm32"))]
+mod transcripts;
 #[cfg(not(target_arch = "wasm32"))]
 mod trident;
 mod viewer;

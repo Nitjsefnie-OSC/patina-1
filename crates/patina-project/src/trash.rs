@@ -210,6 +210,11 @@ impl LocalStore {
         )?;
         c.execute(
             "INSERT INTO trash_part (trash_id, what, data)
+             SELECT ?1, 'genes ' || fingerprint, data FROM gene_set WHERE slide_id = ?2",
+            [entry, slide],
+        )?;
+        c.execute(
+            "INSERT INTO trash_part (trash_id, what, data)
              SELECT ?1, 'thumbnail', thumbnail FROM slide WHERE id = ?2 AND thumbnail IS NOT NULL",
             [entry, slide],
         )?;
@@ -623,6 +628,13 @@ impl LocalStore {
                 [id, e.id],
             )
             .map_err(db)?;
+            tx.execute(
+                "INSERT INTO gene_set (slide_id, fingerprint, data)
+                 SELECT ?1, substr(what, 7), data FROM trash_part
+                 WHERE trash_id = ?2 AND what LIKE 'genes %'",
+                [id, e.id],
+            )
+            .map_err(db)?;
         }
         tx.execute(
             "UPDATE slide SET thumbnail =
@@ -829,6 +841,7 @@ fn annotations_on(c: &Connection, slide: i64) -> Result<Option<AnnotationSet>> {
             Ok(AnnotationSet {
                 revision: r.get::<_, i64>(0)? as u64,
                 features: serde_json::from_str(&r.get::<_, String>(1)?).unwrap_or(Value::Null),
+                others_hidden: false,
             })
         },
     )

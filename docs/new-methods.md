@@ -19,15 +19,15 @@ A method can arrive in several pull requests. The one that adds it also adds a c
 
 ## Where each method stands
 
-| | Cell detection | Outlining anatomy on CT | Tumour features on CT |
+| | Cell detection | Outlining anatomy on CT | Features of an outline on CT |
 | --- | --- | --- | --- |
-| 1. In the app | Yes | Mac app; not in the browser | No |
-| 2. Results | Yes | Yes | Written to files |
-| 3. Agents | Yes | Yes, in the Mac app | No |
-| 4. Many at once | Server and cluster | One series at a time | From the command line |
-| 5. Workflow | Yes | No | No |
-| 6. Numbers | Cell measurements; not yet in the patient tables | A CSV file for each scan | A CSV file for each study |
-| 7. Proof | [Tested](analysis.md) | [Against nnU-Net](anatomy.md#how-close-it-is-to-the-original); not yet against outlines people drew | [Against the IBSI reference](cohorts.md) |
+| 1. In the app | Yes | Mac app and browser | Mac app and browser |
+| 2. Results | Yes | Yes; no Undo on a server, where a new run or **Remove…** replaces it | Yes; no Undo for a run on a server, whose table can be removed |
+| 3. Agents | Yes | Yes | Yes |
+| 4. Many at once | Server and cluster | A whole project on a server; not yet on a cluster | A whole project on a server; not yet on a cluster |
+| 5. Workflow | Yes | [Yes, on a server](workflows.md#organ-volumes-and-features-ct) | [Yes, on a server](workflows.md#organ-volumes-and-features-ct) |
+| 6. Numbers | [A row for each slide](reference/clinical.md#cells-on-slides) in the patient tables: cells, share of each class, cells per mm² | A CSV file for each scan | A table for each structure in a project on a server, charted and exported with the patients; a CSV file in the Mac app |
+| 7. Proof | [Tested](analysis.md) | [Against nnU-Net](anatomy.md#how-close-it-is-to-the-original); not yet against outlines people drew | [Against the IBSI reference](features.md#how-it-is-checked) |
 | 8. Teaching | Manual page; no guided demo | Yes | Manual page; no guided demo |
 
 [Extending Patina](https://github.com/jim-bo/patina/blob/main/EXTENDING.md) shows how to write the command that puts a method in the menus and gives it to agents.

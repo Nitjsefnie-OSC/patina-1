@@ -62,7 +62,7 @@ enum Save {
 impl Default for Anatomy {
     fn default() -> Self {
         Self {
-            outliner: Arc::new(Networks),
+            outliner: Arc::new(Networks::default()),
             run: None,
             last: json!({ "state": "idle" }),
             dialog: None,
@@ -159,7 +159,7 @@ impl ViewerApp {
 impl State {
     /// Where the anatomy outlined on a series is kept. The UID comes from a
     /// file, so it is only used as a name if it is one.
-    fn anatomy_file(&self, series: &str) -> Option<PathBuf> {
+    pub(super) fn anatomy_file(&self, series: &str) -> Option<PathBuf> {
         let uid = !series.is_empty()
             && series.len() <= 64
             && series.bytes().all(|b| b.is_ascii_digit() || b == b'.')
@@ -192,10 +192,12 @@ impl State {
                 let Some(view) = &self.series else {
                     return Some("Open a CT scan first".into());
                 };
-                view.outlines
-                    .anatomy(view.series())
-                    .is_none()
-                    .then(|| "Patina has not outlined the anatomy on this series".into())
+                view.outlines.anatomy(view.series()).is_none().then(|| {
+                    match view.outlines.reading_kept() {
+                        true => "The outlines are still being read".into(),
+                        false => "Patina has not outlined the anatomy on this series".into(),
+                    }
+                })
             }
             _ => None,
         }

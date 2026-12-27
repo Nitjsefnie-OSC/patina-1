@@ -276,6 +276,13 @@ impl Outlines {
         }
     }
 
+    /// The outlines that Patina keeps are still being read.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn reading_kept(&self) -> bool {
+        let mut kept = self.list.iter().filter(|m| m.kept);
+        kept.any(|m| matches!(m.state, State::Loading(_)))
+    }
+
     /// The anatomy on `on` in the file Patina keeps for it, and the model
     /// that drew it.
     #[cfg(not(target_arch = "wasm32"))]
@@ -286,6 +293,27 @@ impl Outlines {
             };
             let model = mask.structures().first()?.program.clone();
             (*series == on.series_instance_uid).then(|| (model, parts(mask)))
+        })
+    }
+
+    /// What can be measured on a series: each file of outlines, by where it
+    /// is and what it is called.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn measurable<'a>(
+        &'a self,
+        on: &'a Series,
+    ) -> impl Iterator<Item = (&'a str, String, &'a Placed)> {
+        self.list.iter().filter_map(|m| {
+            let State::Ready { mask, series, .. } = &m.state else {
+                return None;
+            };
+            let title = match (m.by_patina(), &m.about, mask.description()) {
+                (true, ..) => "Anatomy outlined by a model".to_owned(),
+                (_, Some(a), "") => a.set.clone(),
+                (_, None, "") => "Untitled outlines".to_owned(),
+                (_, _, d) => d.to_owned(),
+            };
+            (*series == on.series_instance_uid).then_some((&*m.source, title, &**mask))
         })
     }
 

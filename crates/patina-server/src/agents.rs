@@ -211,7 +211,12 @@ pub fn scope(method: &Method, route: &str) -> Scope {
         // A study's descriptions and pixels have no PHI status to go by.
         // Copying a public study in shows nothing of the others.
         "/api/v1/projects/{p}/dicomweb/idc" => return Scope::Project,
-        r if r.starts_with("/api/v1/projects/{p}/dicomweb/") => return Scope::Closed,
+        r if r.starts_with("/api/v1/projects/{p}/dicomweb/")
+            || r.starts_with("/api/v1/projects/{p}/anatomy")
+            || r.starts_with("/api/v1/projects/{p}/features") =>
+        {
+            return Scope::Closed;
+        }
         // Names scans and says what was seen in them.
         r if r.starts_with("/api/v1/projects/{p}/findings") => return Scope::Closed,
         // Names deleted slides, whose status is gone.
@@ -221,7 +226,9 @@ pub fn scope(method: &Method, route: &str) -> Scope {
         r if r.starts_with("/api/v1/images/{i}/") => return Scope::Image,
         r if r.starts_with("/api/v1/projects/{p}/slides/{s}") => return Scope::Slide,
         r if r.starts_with("/api/v1/projects/{p}/patient-data")
-            || r.starts_with("/api/v1/projects/{p}/clinical") =>
+            || r.starts_with("/api/v1/projects/{p}/clinical")
+            // The cases of a run over scans are Patient IDs.
+            || r.starts_with("/api/v1/projects/{p}/workflows") =>
         {
             return Scope::Patients;
         }

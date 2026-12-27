@@ -826,6 +826,13 @@ pub trait Viewer {
         Err("agent notes are not available here".into())
     }
 
+    /// The person has finished reading the open slide of a project read
+    /// independently. Without `sure` the app asks them first.
+    fn finish_reading(&mut self, sure: bool) -> Result<Value, String> {
+        let _ = sure;
+        Err("this project isn't read independently".into())
+    }
+
     // ---- Phase 13: public datasets ----
 
     /// Go to one of the rail's places (`home`, `projects`, `viewer`,
@@ -862,6 +869,20 @@ pub trait Viewer {
     fn trident(&mut self, op: &str, args: &Value) -> Result<Value, String> {
         let _ = (op, args);
         Err("Trident folders are not available here".into())
+    }
+
+    /// Open the folder of a Xenium run: its image, with its cells and gene
+    /// counts (see `file.open-xenium`).
+    fn open_xenium(&mut self, args: &Value) -> Result<Value, String> {
+        let _ = args;
+        Err("Xenium runs are not available here".into())
+    }
+
+    /// Show single transcripts of the open Xenium run as points (see
+    /// `genes.transcripts`).
+    fn transcripts(&mut self, args: &Value) -> Result<Value, String> {
+        let _ = args;
+        Err("Xenium runs are not available here".into())
     }
 
     /// Slurm clusters reached over SSH, and what runs on them (see the

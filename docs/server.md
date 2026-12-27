@@ -118,7 +118,8 @@ nothing else of its group's. A member of the group gets whichever allows more,
 the group's level or the share.
 
 - The project's owner, a group owner or an administrator shares it, in the
-  browser with **Share** on the project's page. An agent can't.
+  browser with **Share** on the project's page, and in the Mac app with
+  **Share…** in the project's details. An agent can't.
 - People find each other by name or login. You can share with a group you are
   in, the project's own group among them: in a private group that opens one
   project to everyone.
@@ -191,6 +192,60 @@ to one class.
 
 Agents have `objects.people` and `objects.differences` for the same, and
 `view.color-by`, `view.person` and `view.differences` for the screen.
+
+### Reading independently
+
+To compare what two people outline, each should first read the slide without
+seeing the other's work. Whoever owns a project, and the owners of its group,
+turn this on under **Share**, in the browser or the Mac app. From then on:
+
+- Someone who may annotate sees only their own new outlines and notes, and
+  what was there before. The owner is no exception.
+- Once they are done with a slide they press **I've finished this slide**, in
+  **Annotate** or beside the notes. They then see the work of everyone else who has
+  finished it, and those people see theirs. This can't be taken back.
+- The project's page shows who has finished which slide.
+- People who can only view see everything, so give someone who will annotate
+  that access from the start.
+- What a dataset, slide QC or Trident outlined is always shown.
+
+The server does the hiding, so no app, script or agent is sent the hidden
+outlines or notes. It leaves them out of counts, history, mentions, exports
+of findings and what is new, too. An agent sees what the person it works for
+sees, and can neither turn this on nor finish a slide. The Mac app follows the
+same rules.
+
+This is a light form of blinding. Tags, workflow answers and detected cells
+are not hidden, and people can still change their outlines after they have
+seen the others'. For a study that needs strict blinding, use a
+[reader study](studies.md).
+
+Turning it off shows everyone everything and forgets who had finished.
+
+### On a slide together
+
+In the browser and in the Mac app, the faces of everyone else who has the slide
+on screen show at the top right. You also see where they point, each in the colour of their face.
+
+- Press the faces and then **Follow** to see what someone sees: your view
+  follows theirs until you press **Stop** or move the view yourself. It fits
+  what they see into your window, whatever its size. If they open another
+  slide, you stay on this one and following ends.
+- Turn off **Let them see where I look and point** to keep your view and
+  pointer to yourself, in this browser or in the app on this computer. Your
+  face still shows.
+- An agent that has notes open on the slide stands in the same row, marked AI.
+
+A pointer that rests for ten seconds goes, and a phone shows none. In a project
+that is read [independently](#reading-independently), you see where someone
+looks and points only once you have both finished the slide, because it says
+what they are outlining.
+
+None of this is stored or written to the access log. It needs a WebSocket
+(`/api/v1/projects/{p}/slides/{s}/here`), so a proxy in front of the server has to pass
+those on. Without one no faces show, and everything else works. Guests are not
+part of it. With slides side by side in the Mac app, your face shows but not
+where you look or point.
 
 ### Working on the same slide at once (live sync)
 
@@ -575,6 +630,7 @@ must send an `x-patina-csrf` header on anything that changes data (see
 | `GET /analysis/detectors`, `GET /analysis/models`, `POST /analysis/models/download` | detectors the server can run; models on offer; download them (administrators) |
 | `POST .../slides/{s}/analysis` | start cell detection (`kind: detect`, `detector`, `params`, and `region`, `rect`, `whole_slide` or `annotation`) or compartment measuring (`kind: measure`) as a background job |
 | `POST /patient-data/find`, `/patient-data/summary` | find and count the patients of [every project you may see](reference/clinical.md#across-projects) |
+| `POST /patient-data/export` | save those patients as CSV, with [measured numbers](reference/clinical.md#measured-numbers) |
 | `GET .../slides/{s}/detections`, `PUT`, `DELETE`, `GET .../detections/summary` | stored detections (the app's binary format), and their summary as JSON |
 | `GET /jobs?project=&slide=&active=`, `GET /jobs/{id}`, `POST /jobs/{id}/cancel` | the caller's jobs (administrators: all), one job's progress, cancel |
 | `GET /workers`, `POST /worker/claim`, `POST /worker/jobs/{id}/report`, `.../detections`, `.../fail` | workers next to the data take jobs, report progress and send results ([storage.md](storage.md#jobs-next-to-the-data)) |

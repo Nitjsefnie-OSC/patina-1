@@ -137,8 +137,10 @@ impl Ask {
 pub const EXPORTS: &[(&str, &str)] = &[
     ("anatomy.export", "the anatomy outlines"),
     ("anatomy.export-volumes", "the anatomy volumes"),
+    ("clinical.export", "the patients and their data"),
     ("detections.export-csv", "the measurements"),
     ("detections.export-geojson", "the detections"),
+    ("features.export", "the features"),
     ("figure.export", "the figure"),
     ("file.export-annotations", "the annotations"),
     ("file.export-notes", "the agent notes"),
@@ -272,8 +274,10 @@ pub fn what(
             "{} beside your slide",
             named("show", slide_name().as_deref())
         ),
-        "file.open-path" => {
-            let file = text("target").map(|t| t.trim_end_matches(['/', '\\']));
+        "file.open-path" | "file.open-xenium" => {
+            let file = text("target")
+                .or(text("path"))
+                .map(|t| t.trim_end_matches(['/', '\\']));
             named("open", file.and_then(|t| t.rsplit(['/', '\\']).next()))
         }
         "file.demo" | "file.demo-multiplex" => "open a demo slide".into(),
@@ -374,6 +378,7 @@ mod tests {
             "channels.save-view",
             "clinical.remove",
             "edit.delete",
+            "features.remove",
             "multiplex.remove-gate",
             "multiplex.remove-phenotype",
             "population.delete",

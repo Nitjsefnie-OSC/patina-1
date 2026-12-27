@@ -75,7 +75,8 @@ enum What {
         /// What the file held, or none where there was no file.
         to: Option<String>,
     },
-    /// The anatomy a model outlined on a scan, kept in a file of its own.
+    /// The anatomy a model outlined on a scan, or the features measured on
+    /// it, kept in a file of its own.
     #[cfg(not(target_arch = "wasm32"))]
     Anatomy {
         /// Series Instance UID of the scan.
@@ -316,6 +317,7 @@ impl State {
             return;
         }
         let of = args["marker"].as_str().or(args["name"].as_str());
+        let of = of.or(args["by"].as_str());
         let label = match of {
             Some(n) => format!("{label} {n}"),
             None => label.to_owned(),
@@ -560,7 +562,11 @@ impl State {
                 }
                 *to = now;
                 if let Some(v) = &mut self.series {
-                    v.outlines.keep(file, &self.ctx);
+                    if file.extension().is_some_and(|e| e == "json") {
+                        v.features.keep(file);
+                    } else {
+                        v.outlines.keep(file, &self.ctx);
+                    }
                 }
                 self.notify(done_again(&label, verb));
                 Ok(())
@@ -732,9 +738,10 @@ fn keep_swapped(steps: &mut Vec<Step>) {
     });
 }
 
-/// "1 cell", "155 cells".
+/// "1 cell", "1,155 cells".
 pub(super) fn cells(n: usize) -> String {
-    format!("{n} {}", if n == 1 { "cell" } else { "cells" })
+    let word = if n == 1 { "cell" } else { "cells" };
+    format!("{} {word}", crate::annotate::thousands(n))
 }
 
 /// The decision on a finding before a command ran.

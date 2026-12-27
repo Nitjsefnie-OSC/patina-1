@@ -1,6 +1,6 @@
 # Outlining anatomy on CT
 
-Patina outlines organs, bones, muscles and vessels on a CT series: up to 117 structures, each with its volume. It does so in the Mac app, on the open scan, or from the command line.
+Patina outlines organs, bones, muscles and vessels on a CT series: up to 117 structures, each with its volume. It does so in the Mac app, on a server for everyone in a project, or from the command line.
 
 The outlines are drawn by a model and nobody has checked them. They are for research, not for diagnosis or treatment planning.
 
@@ -25,7 +25,25 @@ The structures are then listed beside the scan, with their volumes. They start h
 
 The outlines stay with the series: they are there the next time you open it. Patina keeps them in `outlines` in its settings folder, not beside the scan, and each file names the patient as the scan does.
 
-A scan that is open from a server can't be outlined yet. Agents use `anatomy.outline`, `anatomy.status` and `anatomy.volumes`.
+To get more than the volume of a structure, see [Measuring outlines on CT](features.md).
+
+Agents use `anatomy.outline`, `anatomy.status` and `anatomy.volumes`.
+
+## On a server
+
+For CT studies in a project's [DICOM archive](dicom-server.md), the server does the work, so a laptop or a phone will do.
+
+1. Open the study in the browser. On the **Look** card, find **Outline anatomy**.
+2. Choose the detail and press **Outline anatomy**. You need the right to organise the project.
+3. Wait, or close the page: the job goes on, with **Stop** while it runs.
+
+The structures then appear under **Outlines stored with the scan**, with their volumes, for everyone in the project. They start hidden. **Save volumes** writes the same table as the Mac app, and **Remove…** takes the outlines away for everyone. A new run replaces the last one. There is no Undo here: outline the scan again to have them back.
+
+The outlines are stored in the scan's own study as a DICOM Segmentation, so 3D Slicer and other DICOMweb viewers find them too.
+
+**A whole project at once.** A [workflow](workflows.md#organ-volumes-and-features-ct) does this in the browser and has a person check each scan. An agent does it with `outline_anatomy` and no series, or a program with `POST /api/v1/projects/{p}/anatomy`. Each CT series is a job of its own. Series outlined before are left out, and so are those with fewer than 10 slices. A series that can't be outlined, such as one with a slice missing, fails with the reason and the others go on. `list_anatomy` says which are done and `anatomy_volumes` gives the volumes of one. Jobs run one after another unless the server has more [analysis workers](server.md), and each needs about 6 GB of memory.
+
+On a server where analysis is for administrators only, so is this. Public scans that are streamed from where they are published can't be outlined on the server yet: copy the study into the project first.
 
 ## From the command line
 
@@ -56,6 +74,7 @@ To see the outlines, put the file in the folder with the scan and open the folde
 | `--fast` | Use the coarse network, with voxels of 3 mm instead of 1.5 mm. Many times faster, and small structures come out rough |
 | `--series UID` | Which series, if there are several |
 | `--step F` | How far each block the network looks at is from the next, as a share of its size. The default is 0.8, as in TotalSegmentator. 0.5 is nnU-Net's own, and takes longer |
+| `--device D` | `gpu`, `cpu`, or `best`, the default: a graphics card if there is one that can, else the processor |
 | `--models DIR` | Where the networks are kept |
 
 ## The two networks
@@ -74,9 +93,24 @@ For a computer without internet access, copy the authors' file there under the n
 
 ## What it needs
 
-It runs on the processor. No graphics card and no Python are needed, and nothing about the scan leaves the computer.
+No graphics card and no Python are needed, and nothing about the scan leaves the computer.
 
-On a cloud machine with 4 cores, ten CT series took 22 to 150 seconds each with the default network, and needed up to 5.4 GB of memory. The time grows with the size of the body region, not with the number of slices.
+**On the processor.** On a cloud machine with 4 cores, ten CT series took 22 to 150 seconds each with the default network, and needed up to 5.4 GB of memory. The time grows with the size of the body region, not with the number of slices.
+
+**On a graphics card.** Patina uses one by itself if the computer has one, through Vulkan on Linux and Windows and Metal on a Mac. The same ten series took 8 to 14 seconds each on an NVIDIA L4, and up to 5 GB of the card's memory. If the card can't be used, or the scan doesn't fit in its memory, Patina works on the processor instead; `--device gpu` gives the reason as an error.
+
+Before each run Patina has the card work out two small networks and compares the numbers with the processor's. A card or driver that calculates wrongly gives no error, and wrong outlines can look right.
+
+It has been tried on one card, an NVIDIA L4. **Its speed on a Mac has not been measured.**
+
+A server or container without a display may have an NVIDIA driver that does not offer Vulkan. It did on Google Cloud after we named another of the driver's own libraries in a file, and set `VK_DRIVER_FILES` to its path:
+
+```json
+{
+  "file_format_version": "1.0.1",
+  "ICD": { "library_path": "/usr/local/nvidia/lib64/libEGL_nvidia.so.0", "api_version": "1.4.312" }
+}
+```
 
 ## How close it is to the original
 
@@ -101,6 +135,8 @@ The coarse network, checked on three of the series in the same way, differed in 
 
 This shows that Patina does what the original does. It does not show that the outlines are right: they have not yet been compared with outlines drawn by people.
 
+**On a graphics card** the numbers are kept in 16 bits, as nnU-Net does there too, so a voxel between two structures can go either way. Against Patina on the processor, at most 0.003% of voxels differed in any of the ten series.
+
 nnU-Net needed up to 14 GB for the same series. For the comparison its last step was split up to fit into 16 GB, which does not change its numbers.
 
 ## What it refuses, and what it can't do
@@ -116,3 +152,16 @@ nnU-Net needed up to 14 GB for the same series. For the comparison its last step
 The networks are 3D U-Nets of the [nnU-Net](https://github.com/MIC-DKFZ/nnUNet) family. The series is brought to the network's voxel size, the network looks at it in overlapping blocks, and each voxel of the scan goes to the structure with the highest score.
 
 Patina runs them with its own Rust code. Scores for 118 classes at every voxel would take tens of gigabytes, so they are never all kept. Blocks are joined as the network's 32 features, for one block's thickness of slices at a time, and scores are worked out for two slices at a time. This follows [Isensee et al. 2026](https://arxiv.org/abs/2611.27630) and does not change the result.
+
+On a graphics card the whole of this happens on the card: the scan goes there and only the outlines come back. The convolutions use Winograd's method, as on the processor.
+
+We also ran the 1.5 mm network with the Rust library Burn (0.22), and with PyTorch 2.7, on the same NVIDIA L4 on 27 December 2026. This is the time for one block of 192 × 192 × 192 voxels, once the program has started:
+
+| | Time |
+| --- | --- |
+| PyTorch, CUDA, 16 bits | 0.31 s |
+| PyTorch, CUDA, 32 bits | 0.57 s |
+| **Patina, Vulkan, 16 bits** | **0.65 s** |
+| Burn, CUDA, 16 bits | 3.2 s |
+
+Burn's time includes bringing the features back from the card, about 0.3 s.

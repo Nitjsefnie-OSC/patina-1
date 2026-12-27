@@ -25,6 +25,8 @@ mod dicomweb;
 mod figures;
 #[path = "findings.rs"]
 mod findings;
+#[path = "here.rs"]
+mod here;
 #[path = "images.rs"]
 mod images;
 #[path = "local.rs"]
@@ -41,6 +43,8 @@ mod phi_mode;
 mod public;
 #[path = "publish.rs"]
 mod publish;
+#[path = "reading.rs"]
+mod reading;
 #[path = "records.rs"]
 mod records;
 #[path = "review.rs"]

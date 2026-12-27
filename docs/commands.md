@@ -86,6 +86,8 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `clinical.add-published` | Add published patient data… | yes |  | desktop only | Add the patient and sample tables that the studies of this project's catalog slides published, read from the publisher now (it takes a few seconds). Their columns are already mapped to the shared fields. Each comes with its licence, citation and notes on what cannot be compared; tell the person about them. Adding one again reads it anew. Patina knows such tables for TCGA and a few other studies. |
 | `clinical.tables` | Patient data tables | yes | yes |  | The project's tables of patients and samples: where each comes from, its licence, how many rows, every column, and which columns give a shared field. |
 | `clinical.patients` | Find patients | yes | yes |  | The project's patients with their slides, scans, samples and shared values, for all studies in it. Each value has the published words beside the comparable one, and detail says what to know before comparing (pathologic or clinical, the grading system). A value of null was published but does not fit the field. |
+| `clinical.count-cells` | Count cells on slides… | yes |  |  | Put the cells already detected on the project's slides into its patient data, a row for each slide, to compare between patients: how many, the share of each class and of each positive marker, and cells per mm² where the area searched is known. Counts all cells of a slide or, with within, only those inside the outlines of one annotation class: give it to compare densities, because a whole slide has bare glass on it. The answer names the table, the slides left out and those without a density, and why: tell the person about both. Then clinical.tables lists the numbers under measured. Nobody has checked the cells of a model: say so. Counting again replaces the slides' earlier numbers. You can undo it. |
+| `clinical.export` | Save patients as a table… | yes |  |  | Save the patients who fit as a table (CSV): a column for each shared field that anyone has a value for, with how it was stated, and for each number in measured. A row for each patient or, with measured numbers, for each scan or slide they were measured on. It holds the patients' names as the project has them, so tell the person where it is. |
 | `clinical.summary` | Summarise patients | yes | yes |  | Count the project's patients by each shared field, and estimate how long they lived. Every count comes twice: of all patients, and of those who fit the filters; a field's own chart leaves out the filter on that field. Survival is the Kaplan-Meier estimate in days with a log-rank test, not adjusted for anything: say so when you report it. The person sees the same under the project's Summary tab (go.projects with tab summary). |
 | `clinical.fields` | Shared patient fields | yes | yes |  | The fields that can be compared between studies: id, what each means, its unit or its values, with NCI Thesaurus codes. |
 | `clinical.map` | Map patient data columns | yes |  |  | Set which columns of a table give a shared field, in place of those it has now. The published values do not change. Agree the mapping with the person first. |
@@ -157,6 +159,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `detections.import-geojson` | Import detections… | yes |  | desktop only | Add cells or detections from GeoJSON written by QuPath or Patina. |
 | `detections.clear` | Clear detections | yes |  |  | Delete all detections, or those inside the selected annotation. Undo brings them back until the slide closes. |
 | `detections.show-class` | Show a cell class | yes |  |  | Show or hide the cells of one class on the slide, as the layer legend does. |
+| `detections.color-by` | Colour cells by | yes |  |  | Colour the cells by a gene's transcript count or any other measurement, from dark (little) to bright (much), instead of by class. A gene becomes a measurement column, so plots, gates and exports have it too. Counts are as the instrument gave them, not normalised. The colours are kept with the project; Undo brings the old ones back. |
 
 ## `edit`
 
@@ -184,6 +187,18 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | --- | --- | --- | --- | --- | --- |
 | `explore.panel` | Explore panel |  |  |  | Show or hide the Explore panel: the cell selection, populations, linked plots, embeddings and density maps. |
 | `explore.state` | Explore state | yes | yes |  | What the Explore panel shows: selection size, populations, embeddings, open plots and density layers. |
+
+## `features`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `features.dialog` | Measure features… | yes |  |  | Open the dialog that measures a structure outlined on the CT series open. |
+| `features.measure` | Measure features | yes |  |  | Measure structures outlined on the CT series open: size, shape, attenuation (HU) and texture by the IBSI definitions. Works on outlines of any kind: Patina's anatomy, those stored with the scan and published ones. It runs in the background: ask features.status, then read features.list. The numbers are kept with the scan, and edit.undo takes them back. For research: do not call a value normal or abnormal, and say when nobody has checked the outline. |
+| `features.status` | Measuring progress | yes | yes |  | How far features.measure is, or how the last run ended. |
+| `features.cancel` | Cancel measuring features | yes |  |  | Stop features.measure. Numbers from before stay as they were. |
+| `features.list` | Measured features | yes | yes |  | The features measured on the series open, by structure and with units, with who or what drew each outline and whether a person checked it. |
+| `features.export` | Save features… | yes | yes |  | Write the features measured on the series open as CSV. |
+| `features.remove` | Remove measured features | yes |  |  | Remove the features measured on the series open. Undo brings them back. |
 
 ## `figure`
 
@@ -218,8 +233,16 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `file.open-path` | Open slide by path or URL | yes |  | desktop only | Open a slide file (SVS, NDPI, MRXS, OME-TIFF, DICOM...) or a patina-server URL. |
 | `file.import-annotations` | Import annotations… | yes |  | desktop only | Import annotations from a QuPath-compatible GeoJSON file. |
 | `file.export-annotations` | Export annotations… | yes |  | desktop only | Export annotations as QuPath-compatible GeoJSON. |
+| `file.open-xenium` | Open Xenium run… | yes |  |  | Open the output folder of a Xenium run (10x Genomics): its image with a channel for each stain, and on it the cells that the Xenium software outlined, each with its counts of transcripts of every gene. The cells are read in the background (analysis.status); Undo takes them off. Then detections.color-by colours them by a gene. |
 | `file.export-notes` | Export agent notes… | yes |  | desktop only | Export the open slide's agent notes as a markdown report or as GeoJSON. |
 | `file.import-notes` | Import agent notes… | yes |  | desktop only | Bring agent notes exported from another slide or computer into the open slide's notes; notes already here are skipped. |
+
+## `genes`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `genes.transcripts` | Show transcripts | yes |  |  | Show each transcript of up to 8 genes as a point where it was found, on the image of a Xenium run that has its cells on it, in a colour and shape for each gene. They are read in the background: call it again without arguments for the state, the colours, how many transcripts there are and how many of them are in a cell. Transcripts below quality 20 are left out, as they are from the counts of the cells. The points are not kept with the project. |
+| `genes.list` | List genes | yes | yes |  | The genes counted in the slide's cells, most found first: symbol, accession, how many cells have at least one transcript and how many transcripts there are. |
 
 ## `go`
 
@@ -448,6 +471,8 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `project.paste-display` | Paste display settings | yes |  |  | Apply copied display settings to slides, or to every slide in a dataset. Channel settings apply to slides with the same number of channels. |
 | `project.reset-display` | Reset saved display settings | yes |  |  | Go back to default display settings on slides. |
 | `project.access` | Project access | yes | yes |  | What you may do in the open project (view, annotate, edit others' annotations, organise, manage) and why not. Local projects allow everything. |
+| `project.share` | Share project… | yes |  |  | Show who can open the open project of a server, and share it with people and groups. A person only. |
+| `project.finish-reading` | I've finished this slide… | yes |  |  | In a project read independently: the person has finished the open slide, so they and everyone else who has see each other's outlines and notes. It can't be taken back. A person only. |
 
 ## `qc`
 

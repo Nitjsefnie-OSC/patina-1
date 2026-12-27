@@ -150,6 +150,8 @@ pub struct BrowserUi {
     pub csv_dialog: Option<CsvDialog>,
     #[cfg(not(target_arch = "wasm32"))]
     pub clinical_dialog: Option<crate::clinical_ui::ClinicalDialog>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub cell_count: Option<crate::slide_cells_ui::CellCount>,
     /// Relink dialog: from and to prefixes.
     pub relink_dialog: Option<(String, String)>,
     /// Slides waiting for "Remove from project" to be confirmed.
@@ -229,6 +231,8 @@ impl Default for BrowserUi {
             csv_dialog: None,
             #[cfg(not(target_arch = "wasm32"))]
             clinical_dialog: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            cell_count: None,
             relink_dialog: None,
             confirm_delete: None,
             confirm_remove: None,
@@ -279,6 +283,9 @@ pub struct Session {
     pub open: Option<OpenEntry>,
     pub ui: BrowserUi,
     pub display_clipboard: Option<DisplaySettings>,
+    /// Who else is on a server's project, and whether it is read
+    /// independently.
+    pub together: crate::together::Together,
     thumbs: HashMap<SlideId, egui::TextureHandle>,
     /// Slides that could not be read, with the reason.
     pub unreadable: HashMap<SlideId, String>,
@@ -436,6 +443,7 @@ impl Session {
             server: None,
             refreshing: None,
             thumb_loads: HashMap::new(),
+            together: Default::default(),
         };
         s.refresh();
         Ok(s)
@@ -1242,8 +1250,20 @@ pub fn is_zarr_folder(p: &std::path::Path) -> bool {
                 .any(|f| p.join(f).is_file()))
 }
 
+/// The one image of a Xenium run's folder. Its other images are the same
+/// field in other stains, which open with it, or are not to look at.
+#[cfg(not(target_arch = "wasm32"))]
+fn xenium_image(p: &std::path::Path) -> Option<String> {
+    if !patina_analysis::xenium::is_run(p) {
+        return None;
+    }
+    let image = patina_analysis::xenium::Folder::open(p).ok()?.image();
+    Some(image.ok()?.to_string_lossy().into_owned())
+}
+
 /// Files under `paths` that look like slides: files with a slide
-/// extension, and OME-Zarr folders (not looked inside). Folders are
+/// extension, OME-Zarr folders (not looked inside), and the image of each
+/// Xenium run. Folders are
 /// searched recursively. Local paths come back absolute, so the same file
 /// is always the same slide in the library.
 #[cfg(not(target_arch = "wasm32"))]
@@ -1270,6 +1290,8 @@ pub fn expand_slide_paths(paths: &[String]) -> Vec<String> {
             }
             if is_zarr_folder(&p) {
                 out.push(p.to_string_lossy().into_owned());
+            } else if let Some(image) = xenium_image(&p) {
+                out.push(image);
             } else if p.is_dir() {
                 if depth < 8 {
                     walk(&p, out, is_slide, depth + 1);
@@ -1289,7 +1311,9 @@ pub fn expand_slide_paths(paths: &[String]) -> Vec<String> {
     let mut out = Vec::new();
     for p in paths {
         let path = Path::new(p);
-        if path.is_dir() && !is_zarr_folder(path) {
+        if let Some(image) = xenium_image(path) {
+            out.push(image);
+        } else if path.is_dir() && !is_zarr_folder(path) {
             walk(path, &mut out, &is_slide, 0);
         } else {
             out.push(p.clone());

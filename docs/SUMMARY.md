@@ -21,6 +21,7 @@
 - [Cell detection and measurements](analysis.md)
 - [Your cluster over SSH](clusters.md)
 - [Trident folders](trident.md)
+- [Xenium runs: cells and genes](xenium.md)
 - [Pixel classifier](pixel-classifier.md)
 - [Multiplex](multiplex.md)
 - [Compare mode: comparing slides](compare.md)
@@ -29,6 +30,7 @@
 - [Review mode](review-mode.md)
 - [Radiology: the slice viewer](radiology.md)
 - [Outlining anatomy on CT](anatomy.md)
+- [Measuring outlines on CT](features.md)
 - [Cohort studies: tumour features and survival](cohorts.md)
 - [Adding a method](new-methods.md)
 

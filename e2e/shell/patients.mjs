@@ -11,7 +11,7 @@
 // Writes screenshots to e2e-out/patients-*.png.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
@@ -219,6 +219,101 @@ try {
   await counts(page, "60 patients");
   step("removing a table is undone");
 
+  // ---- measured numbers ----
+  // As a server keeps them: DEMO-000's scan has two series, and a person
+  // checked every third outline.
+  const scanned = patients.filter((_, i) => i % 2 === 0);
+  const liver = (p, i, series) => ({ patient: p.id, values: [`idc:${uuid(i)}`, `1.2.${series}`, "Patina's model", i % 3 ? "no" : "yes", String(1_100_000 + ((i * 370_123) % 900_000) + series * 1000.5), String(45 + (i % 20) + 0.25)] });
+  await call("PUT", `/projects/${id}/clinical/features-ct-liver`, {
+    id: "features-ct-liver", name: "Liver on CT: features", level: "patient", origin: { from: "Measured by Patina on the project's scans" },
+    headers: ["Scan", "Series", "Outlined by", "Outline checked by a person", "shape_volume", "intensity_mean"],
+    rows: [...scanned.map((p, i) => liver(p, i, 1)), liver(scanned[0], 0, 2)],
+    measured: { by: "Patina", version: "1.0", scan_column: "Scan", outlines_column: "Outlined by", checked_column: "Outline checked by a person", units: { shape_volume: "mm³", intensity_mean: "HU" } },
+  });
+  await page.goto(`${origin}/app/#/`);
+  await page.goto(`${origin}/app/${project}/summary`);
+  await page.reload();
+  await page.getByLabel("Add a measurement").selectOption({ label: "Volume, mm³" });
+  const volume = chart(page, "Volume, Liver on CT");
+  await volume.getByText("Measured by Patina 1.0 on 31 scans. Outline checked by a person: 11 of 31. 1 patient has more than one, and counts under each value.").waitFor();
+  await volume.getByRole("button", { name: "Not measured: 30 patients" }).waitFor();
+  const plot = chart(page, "Patient by patient");
+  await plot.getByText("30 patients with both. There are 31 dots, one for each scan or slide.").waitFor();
+  assert.equal(await plot.locator("svg a").count(), 31);
+  await shot(page, "measured");
+  await volume.getByRole("group").getByRole("button").first().click();
+  await page.getByRole("button", { name: /^Drop the filter Volume, Liver on CT: 1,[0-9]00,000 to under/ }).click();
+  await counts(page, "60 patients");
+  await page.getByRole("link", { name: "Patients", exact: true }).click();
+  await page.getByRole("button", { name: /^Volume, Liver on CT/, exact: false }).last().click();
+  await page.getByRole("columnheader", { name: /Volume, Liver on CT ↑/ }).waitFor();
+  await page.getByRole("cell", { name: "1,101,000, 1,102,001" }).waitFor();
+  await shot(page, "measured-table");
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Save as a table (CSV)" }).click()]);
+  const lines = readFileSync(await file.path(), "utf8").trim().split("\n");
+  assert.ok(lines[0].includes('"Volume, Liver on CT (mm³)"') && lines[0].includes("Outline checked") === false, lines[0]);
+  assert.equal(lines.length, 1 + 61, "a row for each patient, and one more for the second series");
+  await page.getByLabel("Only what a person checked").check();
+  await page.waitForFunction(() => ![...document.querySelectorAll("tbody td")].some((d) => d.innerText.includes("1,471,")));
+  await page.getByRole("button", { name: "Stop showing Volume, Liver on CT" }).click();
+  await page.getByRole("columnheader", { name: /Volume/ }).waitFor({ state: "detached" });
+  await page.goto(`${origin}/app/${project}/patients/DEMO-000?study=demo-ct`);
+  await page.getByRole("heading", { name: "Measured", exact: true }).waitFor();
+  step("measured numbers are charted, plotted, listed for each scan and saved");
+
+  // ---- the cells on the slides ----
+  // As Patina stores them (version 3): the first 40 slides have cells, 10
+  // of those no outline of the tumour.
+  const slides = await call("GET", `/projects/${id}/slides`);
+  const cells = (n) => {
+    const u32 = (v) => { const b = Buffer.alloc(4); b.writeUInt32LE(v); return b; };
+    const text = (t) => (t == null ? u32(0xffffffff) : Buffer.concat([u32(Buffer.byteLength(t)), Buffer.from(t)]));
+    const ring = (pts) => Buffer.concat([u32(pts.length), Buffer.from(new Float32Array(pts.flat()).buffer)]);
+    const one = (k) => {
+      const [x, y] = [20 + (k % 40) * 20, 20 + Math.floor(k / 40) * 20];
+      const at = Buffer.alloc(8);
+      at.writeUInt32LE(k + 1);
+      return Buffer.concat([at, text(k % 5 < 1 + (n % 4) ? "Lymphocyte" : "Tumor cell"), text(null), ring([[x, y], [x + 8, y], [x, y + 8]]), ring([])]);
+    };
+    const run = { model: "Made-up model", region: [0, 0, 4096, 1024] };
+    return Buffer.concat([Buffer.from("PDET"), u32(3), u32(0), u32(n), ...Array.from({ length: n }, (_, k) => one(k)), text(JSON.stringify([run])), text(null), text(null)]);
+  };
+  const at = (p) => slides.find((s) => s.name.startsWith(p.id));
+  await Promise.all(patients.slice(0, 40).map(async (p, i) => {
+    const path = `${origin}/api/v1/projects/${id}/slides/${at(p).id}`;
+    const auth = { authorization: `Bearer ${token}` };
+    const r = await fetch(`${path}/detections`, { method: "PUT", headers: { ...auth, "content-type": "application/octet-stream" }, body: cells(100 + ((i * 137) % 900)) });
+    assert.ok(r.ok, await r.text());
+    if (i < 10) return;
+    const outline = { type: "Feature", id: `tumour-${i}`, geometry: { type: "Polygon", coordinates: [[[0, 0], [1000, 0], [1000, 500], [0, 500], [0, 0]]] }, properties: { objectType: "annotation", classification: { name: "Tumor" } } };
+    await call("PUT", `/projects/${id}/slides/${at(p).id}/annotations`, { features: { type: "FeatureCollection", features: [outline] }, base_revision: 0 });
+  }));
+  await page.goto(`${origin}/app/${project}/summary`);
+  await page.reload();
+  await page.getByRole("button", { name: "Patient data…" }).click();
+  await box(page).getByRole("button", { name: "Count cells on slides…" }).click();
+  await box(page).getByLabel("Which cells").selectOption({ label: "Only those in outlines of Tumor" });
+  await shot(page, "cells");
+  await box(page).getByRole("button", { name: "Count", exact: true }).click();
+  await box(page).getByText("Counted the cells of 30 slides.").waitFor({ timeout: 60000 });
+  await box(page).getByText("30 slides left out").click();
+  await box(page).getByText("nothing on it is outlined as Tumor").first().waitFor();
+  await shot(page, "cells-counted");
+  await box(page).getByRole("button", { name: "Close" }).click();
+  await page.getByLabel("Measured on").selectOption({ label: "Cells in outlines of Tumor" });
+  await page.getByLabel("Add a measurement").selectOption({ label: "Lymphocyte: density, per mm²" });
+  await chart(page, "Lymphocyte: density, Cells in outlines of Tumor").getByText("on 30 slides. Cells checked by a person: 0 of 30.", { exact: false }).waitFor();
+  await page.getByLabel("Add a measurement").selectOption({ label: "Lymphocyte: share of cells, %" });
+  await page.waitForTimeout(500);
+  await fits(page, "cell numbers on the summary");
+  await shot(page, "cells-summary");
+  await page.getByRole("button", { name: "Undo", exact: true }).first().click();
+  await page.getByLabel("Measured on").waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Redo", exact: true }).click();
+  await page.getByLabel("Measured on").waitFor();
+  for (let i = 0; i < 2; i++) await page.getByRole("button", { name: /^Stop showing Lymphocyte/ }).first().click();
+  step("cells on slides are counted in outlines and charted, and that can be undone");
+
   // ---- all projects ----
   // Another study, and the first ten patients of the one above once more.
   const other = Array.from({ length: 12 }, (_, i) => ({ id: `OTHER-${pad(i)}`, age: 40 + i * 3, stage: i % 2 ? "Stage III" : "Stage I" }));
@@ -270,6 +365,10 @@ try {
   await phone.getByRole("region", { name: "Patients", exact: true }).locator("tbody tr").first().waitFor();
   await fits(phone, "the patients on a phone");
   await shot(phone, "phone-table");
+  await phone.getByLabel("Add a measurement").selectOption({ label: "Mean attenuation, HU" });
+  await phone.getByRole("columnheader", { name: /Mean attenuation/ }).waitFor();
+  await fits(phone, "a measured number on a phone");
+  await phone.getByRole("button", { name: /^Stop showing Mean/ }).tap();
   await phone.locator("tbody a").first().tap();
   await phone.getByRole("heading", { name: /slide/ }).waitFor();
   await fits(phone, "a patient on a phone");

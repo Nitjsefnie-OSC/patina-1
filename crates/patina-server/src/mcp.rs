@@ -63,7 +63,7 @@ reviewers (distribute true shares the cases out), assign_cases to move cases, wo
 progress (its grid gives each slide's state in every step); each reviewer sees their cases on My \
 work (my_work). A workflow follows a template (list_templates, get_template; check_template checks \
 TOML for a new one); only templates whose steps all exist can run. run_workflow_steps runs a \
-workflow's automatic steps (slide QC, the PHI check) where they are ready; answer_step answers \
+workflow's automatic steps (slide QC, the PHI check, outlining and measuring CT) where they are ready; answer_step answers \
 the person steps a template opens to agents (sign_off = \"any\"), never sign-offs or reviews. Public datasets: \
 catalog_search, catalog_describe and catalog_slides find them; catalog_plan shows what a load \
 would do and catalog_load loads slides (streamed, never copied) and their annotation layers into \
@@ -235,6 +235,17 @@ fn slide(args: &Value) -> Result<String, String> {
         "{}/slides/{}",
         project(args)?,
         seg(&text(args, "slide")?)
+    ))
+}
+
+/// The `anatomy` or `features` of one CT series.
+fn on_series(args: &Value, what: &str) -> Result<String, String> {
+    let (study, series) = (text(args, "study")?, text(args, "series")?);
+    Ok(format!(
+        "{}/{what}/{}/{}",
+        project(args)?,
+        seg(&study),
+        seg(&series)
     ))
 }
 
@@ -1055,10 +1066,33 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "patient_data",
         title: "Patient data of a project",
-        description: "What a project knows about its patients: its tables (source, licence, rows, columns and which give a shared field), and missing: each study whose slides have no patient data, with the study's page and citation, some of its case names, and next, what to do about it. Look here after loading or registering a study.",
+        description: "What a project knows about its patients: its tables (source, licence, rows, columns and which give a shared field), and missing: each study whose slides have no patient data, with the study's page and citation, some of its case names, and next, what to do about it. measured lists the numbers Patina measured on the scans and slides, such as the volume of an outlined organ: give a number's field to find_patients and summarise_patients. Look here after loading or registering a study.",
         schema: p_schema,
         read_only: true,
         to_request: |a| Ok(ApiCall::get(format!("{}/patient-data", project(a)?))),
+    },
+    Tool {
+        name: "count_cells",
+        title: "Count cells into the patient data",
+        description: "Put the cells already detected on the project's slides into its patient data, a row for each slide, to compare between patients: how many, the share of each class and of each positive marker, and cells per mm² where the area searched is known. Counts all cells of a slide or, with within, only those inside the outlines of one annotation class, such as Tumor: give it to compare densities, because a whole slide has bare glass on it. Returns a job; poll job_status: its result names the table, the slides left out and those without a density, and why. Tell the person about both. Then patient_data lists the numbers under measured. Nobody has checked the cells of a model: say so. Counting again replaces the slides' earlier numbers. Needs the right to organise.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "within": { "type": "string", "description": "An annotation class, exactly as it is on the slides, such as Tumor." },
+                    "slides": { "type": "array", "items": { "type": "string" }, "description": "Slide ids (default: every slide of the project)." }
+                }),
+                &["project"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            Ok(ApiCall::with(
+                Method::POST,
+                format!("{}/patient-data/cells", project(a)?),
+                rest(a, &["project"]),
+            ))
+        },
     },
     Tool {
         name: "patient_fields",
@@ -1142,14 +1176,16 @@ const TOOLS: &[Tool] = &[
                         "value": { "type": "string" }
                     } } },
                     "filters": { "type": "array", "description": "Conditions on shared fields; all must hold.", "items": { "type": "object", "required": ["field"], "properties": {
-                        "field": { "type": "string", "description": "A field's id, from patient_fields, or study (the catalog dataset; own is none)." },
+                        "field": { "type": "string", "description": "A field's id, from patient_fields; study (the catalog dataset; own is none); or a measured number's field, from patient_data." },
                         "any": { "type": "array", "items": { "type": "string" }, "description": "Any of these values. A stage takes its parts too: III finds IIIA." },
                         "from": { "type": "number", "description": "A number from here." },
                         "to": { "type": "number", "description": "And below this." },
                         "missing": { "type": "boolean", "description": "Also patients with no value stated." }
                     } } },
                     "text": { "type": "string", "description": "Part of a patient's name." },
-                    "sort": { "type": "string", "description": "A field to sort by (default: the patient's name)." },
+                    "measured": { "type": "array", "items": { "type": "string" }, "description": "Measured numbers to give with each patient, by their field from patient_data (from projects.measured without a project). One for each scan or slide, with its unit, who outlined it and whether a person checked that: never pick one or take a mean without saying so." },
+                    "checked": { "type": "boolean", "description": "Only measured numbers whose outline a person checked." },
+                    "sort": { "type": "string", "description": "A field or measured number to sort by (default: the patient's name)." },
                     "down": { "type": "boolean", "description": "Largest first." },
                     "limit": { "type": "integer", "description": "Default 50." },
                     "offset": { "type": "integer" }
@@ -1175,13 +1211,17 @@ const TOOLS: &[Tool] = &[
                 json!({
                     "project": { "type": "string", "description": "Project id, from list_projects. Leave it out to search every project the user may see: a public study's patient is then counted once, each patient lists the projects they are in, and projects says which were read." },
                     "filters": { "type": "array", "description": "Conditions on shared fields; all must hold.", "items": { "type": "object", "required": ["field"], "properties": {
-                        "field": { "type": "string", "description": "A field's id, from patient_fields, or study (the catalog dataset; own is none)." },
+                        "field": { "type": "string", "description": "A field's id, from patient_fields; study (the catalog dataset; own is none); or a measured number's field, from patient_data." },
                         "any": { "type": "array", "items": { "type": "string" }, "description": "Any of these values. A stage takes its parts too: III finds IIIA." },
                         "from": { "type": "number", "description": "A number from here." },
                         "to": { "type": "number", "description": "And below this." },
                         "missing": { "type": "boolean", "description": "Also patients with no value stated." }
                     } } },
-                    "by": { "type": "string", "description": "Split survival by this field, or group: the patients who fit against all others." }
+                    "measured": { "type": "array", "items": { "type": "string" }, "description": "Measured numbers to chart as well, by their field from patient_data. Say how many of the outlines a person checked: each chart's note has it." },
+                    "checked": { "type": "boolean", "description": "Only measured numbers whose outline a person checked." },
+                    "x": { "type": "string", "description": "With y, two number fields or measured numbers: points lists both for each patient, once for each scan that was measured." },
+                    "y": { "type": "string" },
+                    "by": { "type": "string", "description": "Split survival by this field, or group: the patients who fit against all others. A number is split at its median." }
                 }),
                 &[],
             )
@@ -1800,7 +1840,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "create_workflow",
         title: "Set up a workflow",
-        description: "Set up a workflow on a project (a PHI review unless template names another runnable template from list_templates): who reviews (logins of people who may annotate the project), which cases it covers (every case when left out; a case is the slides sharing a Case pair, and a slide without one is a case of its own), what reviewers should know (protocol) and a due date. With distribute true the cases are handed out among the reviewers straight away, evenly by slide count. Each reviewer then sees their cases on My work. Needs the right to organise.",
+        description: "Set up a workflow on a project (a PHI review unless template names another runnable template from list_templates; ct-anatomy works on every CT series of the project's DICOM archive, with its slides in what follows being those series, and takes settings structures and network): who reviews (logins of people who may annotate the project), which cases it covers (every case when left out; a case is the slides sharing a Case pair, and a slide without one is a case of its own), what reviewers should know (protocol) and a due date. With distribute true the cases are handed out among the reviewers straight away, evenly by slide count. Each reviewer then sees their cases on My work. Needs the right to organise.",
         schema: || {
             props(
                 json!({
@@ -1932,7 +1972,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "run_workflow_steps",
         title: "Run a workflow's automatic steps",
-        description: "Run a workflow's automatic steps (slide QC's tissue and metrics, the PHI check) on the slides where they are ready, in background jobs; poll them with job_status. Leave step out for every automatic step and slides out for every slide of the run. Person steps are answered with answer_step where the template opens them to agents; sign-offs and reviews (the QC check, the PHI decision sheet) are answered by people in Patina. Needs the right to annotate.",
+        description: "Run a workflow's automatic steps (slide QC's tissue and metrics, the PHI check; for a run over CT series, outlining anatomy and measuring features) on the slides or scans where they are ready, in background jobs; poll them with job_status. Leave step out for every automatic step and slides out for every slide of the run. Person steps are answered with answer_step where the template opens them to agents; sign-offs and reviews (the QC check, the PHI decision sheet) are answered by people in Patina. Needs the right to annotate.",
         schema: || {
             props(
                 json!({
@@ -2159,6 +2199,134 @@ const TOOLS: &[Tool] = &[
                 body,
             ))
         },
+    },
+    Tool {
+        name: "outline_anatomy",
+        title: "Outline anatomy on CT",
+        description: "Have a model (TotalSegmentator) outline up to 117 organs, bones, muscles and vessels on CT series of the project's scan archive, in the background: one series, every CT series of a study, or (with neither) of the whole project. Without a series, those outlined before and those under 10 slices are left out. Each series is a job of some minutes: poll job_status, then read anatomy_volumes. The outlines are stored with the scan and replace earlier ones from here. Nobody has checked them: say so whenever you report them. Needs the right to organise.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "study": { "type": "string", "description": "Study Instance UID, from list_anatomy." },
+                    "series": { "type": "string", "description": "Series Instance UID, with its study." },
+                    "fast": { "type": "boolean", "description": "The coarse network: voxels of 3 mm instead of 1.5 mm, much faster, small structures come out rough." }
+                }),
+                &["project"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            Ok(ApiCall::with(
+                Method::POST,
+                format!("{}/anatomy", project(a)?),
+                rest(a, &["project"]),
+            ))
+        },
+    },
+    Tool {
+        name: "list_anatomy",
+        title: "List CT series and their anatomy",
+        description: "The CT series in a project's scan archive: study, series, description, slices, whether anatomy is outlined on them (outline_anatomy), and the job if one is under way.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "study": { "type": "string", "description": "Only this Study Instance UID." }
+                }),
+                &["project"],
+            )
+        },
+        read_only: true,
+        to_request: |a| {
+            let mut path = format!("{}/anatomy", project(a)?);
+            if a["study"].is_string() {
+                path += &format!("?study={}", seg(&text(a, "study")?));
+            }
+            Ok(ApiCall::get(path))
+        },
+    },
+    Tool {
+        name: "anatomy_volumes",
+        title: "Volumes of the anatomy on a CT series",
+        description: "The structures a model outlined on a CT series (outline_anatomy), each with its group and volume in mL. The volume is a minimum where reaches_end_of_scan is true. Nobody has checked the outlines: say so when you report a volume, and do not call one normal or abnormal.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "study": { "type": "string", "description": "Study Instance UID." },
+                    "series": { "type": "string", "description": "Series Instance UID of the CT." }
+                }),
+                &["project", "study", "series"],
+            )
+        },
+        read_only: true,
+        to_request: |a| Ok(ApiCall::get(on_series(a, "anatomy")?)),
+    },
+    Tool {
+        name: "remove_anatomy",
+        title: "Remove the anatomy on a CT series",
+        description: "Remove the outlines that outline_anatomy made on a CT series. Outlines that came with the study stay. There is no undo: outline it again to have them back.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "study": { "type": "string", "description": "Study Instance UID." },
+                    "series": { "type": "string", "description": "Series Instance UID of the CT." }
+                }),
+                &["project", "study", "series"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            Ok(ApiCall {
+                method: Method::DELETE,
+                ..ApiCall::get(on_series(a, "anatomy")?)
+            })
+        },
+    },
+    Tool {
+        name: "measure_features",
+        title: "Measure outlined structures on CT",
+        description: "Measure structures outlined on CT series of the project's scan archive, in the background: size, shape, attenuation (HU) and texture by the IBSI definitions. Works on any outline stored with the scan (DICOM Segmentation or RT Structure Set), drawn by a person or by outline_anatomy: one series, every series of a study, or (with neither) of the whole project, leaving out those without the structure. Poll job_status, then read scan_features. The numbers also go into the project's patient data, one table for each structure. For research: do not call a value normal or abnormal, and say when nobody has checked the outline. Needs the right to organise.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "structures": { "type": "array", "items": { "type": "string" }, "description": "1 to 20 structures, by the names the outlines give them (scan_features lists them), such as Liver." },
+                    "study": { "type": "string", "description": "Study Instance UID, from list_anatomy." },
+                    "series": { "type": "string", "description": "Series Instance UID, with its study." },
+                    "outlines": { "type": "string", "description": "Where a structure is in several files: a file's SOP Instance UID from scan_features, or patina for those outline_anatomy made." },
+                    "settings": { "type": "string", "enum": ["ct", "lung-ct"], "description": "ct (the default) for any structure; lung-ct adds the filters of a published lung tumour study, slower." }
+                }),
+                &["project", "structures"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            Ok(ApiCall::with(
+                Method::POST,
+                format!("{}/features", project(a)?),
+                rest(a, &["project"]),
+            ))
+        },
+    },
+    Tool {
+        name: "scan_features",
+        title: "Features measured on a CT series",
+        description: "What measure_features measured on a CT series, by structure and with units, who or what drew each outline and whether a person checked it; and the outlines on the series with the structures that can be measured.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "study": { "type": "string", "description": "Study Instance UID." },
+                    "series": { "type": "string", "description": "Series Instance UID of the CT." }
+                }),
+                &["project", "study", "series"],
+            )
+        },
+        read_only: true,
+        to_request: |a| Ok(ApiCall::get(on_series(a, "features")?)),
     },
     Tool {
         name: "measure_cells",

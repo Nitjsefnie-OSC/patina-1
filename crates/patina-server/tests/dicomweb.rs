@@ -13,6 +13,7 @@ use patina_core::{GroupRole, PermissionLevel};
 use patina_dicom_store::{DicomStore, NativeStore};
 use patina_radiology::testing::{Phantom, write_phantom};
 use patina_remote::{ConnectOptions, ServerStore};
+use patina_server::agents::AgentPhi;
 use patina_server::docs::{Docs, Folder, memory::Memory};
 use patina_server::stores::Stores;
 use patina_server::{Background, Config, Server, auth};
@@ -48,14 +49,29 @@ fn lab_with(keep_public_studies: bool, in_database: bool) -> Lab {
     lab_in(data, keep_public_studies, in_database)
 }
 
+/// A lab whose AI agents see what the person they work for does.
+fn lab_for_agents() -> Lab {
+    let data = tempfile::tempdir().unwrap();
+    lab_open_to(data, false, false, AgentPhi::Any)
+}
+
 fn lab_in(data: tempfile::TempDir, keep_public_studies: bool, in_database: bool) -> Lab {
+    lab_open_to(data, keep_public_studies, in_database, AgentPhi::Approved)
+}
+
+fn lab_open_to(
+    data: tempfile::TempDir,
+    keep_public_studies: bool,
+    in_database: bool,
+    agents: AgentPhi,
+) -> Lab {
     let mut config = Config {
         data_dir: data.path().to_path_buf(),
         name: "Lab server".into(),
         ..Config::default()
     };
     config.dicom.keep_public_studies = keep_public_studies;
-    config.agents.phi = patina_server::agents::AgentPhi::Approved;
+    config.agents.phi = agents;
     let stores = if in_database {
         let files = Folder::new(&data.path().join("files"));
         Stores::documents(Docs::new(Memory::default(), files))
@@ -63,6 +79,7 @@ fn lab_in(data: tempfile::TempDir, keep_public_studies: bool, in_database: bool)
         Stores::sqlite(data.path())
     };
     let server = Arc::new(Server::with_stores(config, &stores).unwrap());
+    server.set_outliner(Arc::new(StandIn));
     let hash = auth::hash_password(PASSWORD).unwrap();
     let lab =
         patina_server::wait(server.db.create_group("lab", "", PermissionLevel::ReadOnly)).unwrap();
@@ -1419,4 +1436,541 @@ fn idc_search_and_pull_checks() {
         403,
         "another project holds it"
     );
+}
+
+/// Outlines the anatomy in place of the networks: the phantom's body is its
+/// liver.
+struct StandIn;
+
+impl patina_anatomy::run::Outliner for StandIn {
+    fn to_download(&self, _: bool) -> Option<u64> {
+        None
+    }
+
+    fn outline(
+        &self,
+        series: &patina_radiology::Series,
+        source: &(dyn patina_radiology::SeriesSource + Sync),
+        fast: bool,
+        _: &patina_core::Progress,
+    ) -> Result<Vec<u8>, String> {
+        use patina_radiology::SlicePixels;
+        use patina_radiology::label_map::{About, Concept, Label, label_map};
+        patina_anatomy::scan::Layout::of(series)?;
+        let name = series.series_instance_uid.clone() + if fast { ".8" } else { ".9" };
+        let about = About {
+            description: "Anatomy outlined by a model",
+            model: if fast { "Quick model" } else { "Test model" },
+            model_version: "1",
+            version: "0",
+            date: "20261226",
+            time: "120000",
+            series_uid: &name,
+            instance_uid: &format!("{name}.1"),
+        };
+        let liver = Label {
+            number: 5,
+            name: "Liver",
+            category: Concept("123037004", "Anatomical Structure"),
+            kind: Concept("10200004", "Liver"),
+            side: None,
+            lies_in: None,
+        };
+        let SlicePixels::Part10(slice) = pollster::block_on(source.pixels(series, 0)).unwrap()
+        else {
+            panic!("no file");
+        };
+        let p = Phantom::default();
+        let body = |k: usize| -> Vec<u8> {
+            let at = |i| patina_radiology::testing::phantom_hu(&p, k, i % p.size, i / p.size);
+            let px = 0..p.size * p.size;
+            px.map(|i| if at(i) > -1000 { 5 } else { 0 }).collect()
+        };
+        let drawn: Vec<Vec<u8>> = (0..series.slices.len()).map(body).collect();
+        label_map(series, &slice, &about, &[liver], |k| Some(&drawn[k][..]))
+            .map_err(|e| e.to_string())
+    }
+}
+
+/// Series A of 12 slices, B of 3, and a third with its sixth slice missing.
+fn store_for_anatomy(lab: &Lab) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut files = Vec::new();
+    for (uid, slices) in [(SERIES_A, 12), (SERIES_B, 3), (GAP, 14)] {
+        let p = Phantom {
+            slices,
+            series_uid: uid.into(),
+            description: format!("CT {slices}"),
+            ..Phantom::default()
+        };
+        let mut all = write_phantom(&dir.path().join(uid), &p).unwrap();
+        if uid == GAP {
+            all.remove(5);
+        }
+        files.extend(all.iter().map(|f| std::fs::read(f).unwrap()));
+    }
+    let all: Vec<&[u8]> = files.iter().map(Vec::as_slice).collect();
+    let studies = url(lab, &lab.project, "studies");
+    let sent = Some(multipart_body(&all));
+    let r = send("POST", &studies, Some(&bearer("alice")), None, sent);
+    assert_eq!(r.status, 200);
+}
+
+const GAP: &str = "1.2.826.0.1.3680043.10.1234.3";
+
+/// `method` on the project's anatomy as `login`.
+fn anatomy(lab: &Lab, login: &str, method: &str, rest: &str, body: Value) -> (u16, Value) {
+    let to = format!(
+        "{}/api/v1/projects/{}/anatomy{rest}",
+        lab.server.url, lab.project
+    );
+    let auth = bearer(login);
+    let mut r = if method == "POST" {
+        let q = http().post(&to).header("authorization", &auth);
+        let q = q.header("content-type", "application/json");
+        q.send(body.to_string()).unwrap()
+    } else {
+        let a = send(method, &to, Some(&auth), None, None);
+        return (a.status, a.json());
+    };
+    let bytes = r.body_mut().read_to_vec().unwrap();
+    let v = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    (r.status().as_u16(), v)
+}
+
+/// The job, once it is over.
+fn over(lab: &Lab, job: &Value) -> Value {
+    let to = format!(
+        "{}/api/v1/jobs/{}",
+        lab.server.url,
+        job["id"].as_str().unwrap()
+    );
+    for _ in 0..1000 {
+        let v = send("GET", &to, Some(&bearer("alice")), None, None).json();
+        if !matches!(v["state"].as_str(), Some("queued" | "running")) {
+            return v;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("still running: {job}");
+}
+
+/// What alice's agent gets from a tool.
+fn agent(lab: &Lab, name: &str, args: Value) -> Value {
+    let call = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+        "params": { "name": name, "arguments": args } });
+    let r = http().post(format!("{}/mcp", lab.server.url));
+    let r = r.header("authorization", &bearer("alice"));
+    let r = r.header("content-type", "application/json");
+    let mut r = r.send(call.to_string()).unwrap();
+    let bytes = r.body_mut().read_to_vec().unwrap();
+    serde_json::from_slice::<Value>(&bytes).unwrap()["result"].take()
+}
+
+#[test]
+fn an_agent_outlines_anatomy_and_reads_the_volumes() {
+    let lab = lab_for_agents();
+    store_for_anatomy(&lab);
+    let on = json!({ "project": lab.project, "study": STUDY, "series": SERIES_A });
+    let r = agent(&lab, "outline_anatomy", on.clone());
+    assert!(r["isError"].is_null(), "{r}");
+    over(&lab, &r["structuredContent"]["jobs"][0]);
+    let r = agent(&lab, "list_anatomy", json!({ "project": lab.project }));
+    assert_eq!(
+        r["structuredContent"]["series"].as_array().unwrap().len(),
+        3
+    );
+    let r = agent(&lab, "anatomy_volumes", on.clone());
+    let found = &r["structuredContent"];
+    assert_eq!(found["structures"][0]["name"], "Liver", "{r}");
+    assert_eq!(found["checked"], false);
+    let r = agent(&lab, "remove_anatomy", on.clone());
+    assert!(r["isError"].is_null(), "{r}");
+    assert_eq!(agent(&lab, "anatomy_volumes", on)["isError"], true);
+}
+
+#[test]
+fn outlines_anatomy_on_one_series_and_on_a_whole_project() {
+    let lab = lab();
+    store_for_anatomy(&lab);
+    let one = json!({ "study": STUDY, "series": SERIES_A });
+    let of_a = format!("/{STUDY}/{SERIES_A}");
+
+    // Who may: bob only reads here, and carol does not see the project.
+    assert_eq!(anatomy(&lab, "bob", "POST", "", one.clone()).0, 403);
+    assert_eq!(anatomy(&lab, "carol", "POST", "", one.clone()).0, 404);
+    let (s, r) = anatomy(&lab, "bob", "GET", "", Value::Null);
+    assert_eq!((s, &r["allowed"]), (200, &json!(false)));
+
+    // A scan with a slice missing is refused, with the reason.
+    let gap = json!({ "study": STUDY, "series": GAP });
+    let (s, r) = anatomy(&lab, "alice", "POST", "", gap);
+    assert_eq!(s, 400, "{r}");
+    assert!(r["message"].as_str().unwrap().contains("missing"), "{r}");
+    let typo = json!({ "study": STUDY, "fastt": true });
+    assert!(anatomy(&lab, "alice", "POST", "", typo).0 >= 400);
+
+    // One series.
+    assert_eq!(anatomy(&lab, "alice", "GET", &of_a, Value::Null).0, 404);
+    let mut quick = one.clone();
+    quick["fast"] = true.into();
+    let (s, r) = anatomy(&lab, "alice", "POST", "", quick);
+    assert_eq!(s, 200, "{r}");
+    let done = over(&lab, &r["jobs"][0]);
+    assert_eq!(done["state"], "done", "{done}");
+    assert_eq!(done["result"]["structures"], 1);
+    let (_, v) = anatomy(&lab, "bob", "GET", &of_a, Value::Null);
+    assert_eq!(
+        (&v["model"], &v["checked"]),
+        (&json!("Quick model"), &json!(false))
+    );
+    let liver = &v["structures"][0];
+    assert_eq!(
+        (&liver["name"], &liver["group"]),
+        (&json!("Liver"), &json!("Organs"))
+    );
+    assert_eq!(liver["reaches_end_of_scan"], true);
+    // Its pixels in each slice, 0.8 mm wide and 2.5 mm apart.
+    let p = Phantom::default();
+    let px = |k| {
+        let hu = move |i: u32| {
+            patina_radiology::testing::phantom_hu(&Phantom::default(), k, i % 64, i / 64)
+        };
+        (0..64u32 * 64).filter(|i| hu(*i) > -1000).count()
+    };
+    let ml = (0..p.slices).map(px).sum::<usize>() as f64 * 0.8 * 0.8 * 2.5 / 1000.0;
+    assert!(
+        (liver["volume_ml"].as_f64().unwrap() - ml).abs() < 1e-6,
+        "{liver} {ml}"
+    );
+
+    // The rest of the project: A is outlined, B has too few slices, and the
+    // one with a gap says why it failed.
+    let (_, r) = anatomy(&lab, "alice", "POST", "", json!({}));
+    assert_eq!(
+        (r["jobs"].as_array().unwrap().len(), &r["left_out"]),
+        (1, &json!(2)),
+        "{r}"
+    );
+    let failed = over(&lab, &r["jobs"][0]);
+    assert_eq!(failed["state"], "failed");
+    assert!(
+        failed["error"].as_str().unwrap().contains("missing"),
+        "{failed}"
+    );
+
+    // Again on A: the new outlines take the old ones' place.
+    let (_, r) = anatomy(&lab, "alice", "POST", "", one);
+    assert_eq!(over(&lab, &r["jobs"][0])["state"], "done");
+    let (_, v) = anatomy(&lab, "alice", "GET", &of_a, Value::Null);
+    assert_eq!(v["model"], "Test model");
+    let all = url(&lab, &lab.project, &format!("studies/{STUDY}/instances"));
+    let found = send("GET", &all, Some(&bearer("alice")), None, None).json();
+    let masks = found.as_array().unwrap().iter();
+    let masks =
+        masks.filter(|i| first(i, "00080060") == "SEG" || first(i, "00080016").ends_with(".66.7"));
+    assert_eq!(masks.count(), 1);
+    let (_, r) = anatomy(&lab, "bob", "GET", "", Value::Null);
+    let a = r["series"].as_array().unwrap().iter();
+    let outlined: Vec<&Value> = a.filter(|s| s["outlined"] == true).collect();
+    assert_eq!(
+        (outlined.len(), &outlined[0]["series"]),
+        (1, &json!(SERIES_A))
+    );
+
+    // An agent that is not approved sees none of it, and approved ones all.
+    let refused = agent(&lab, "list_anatomy", json!({ "project": lab.project }));
+    assert_eq!(refused["isError"], true, "{refused}");
+
+    // And gone again.
+    assert_eq!(anatomy(&lab, "bob", "DELETE", &of_a, Value::Null).0, 403);
+    assert_eq!(anatomy(&lab, "alice", "DELETE", &of_a, Value::Null).0, 204);
+    assert_eq!(anatomy(&lab, "alice", "GET", &of_a, Value::Null).0, 404);
+}
+
+/// `method` on the project's features as alice.
+fn features(lab: &Lab, login: &str, body: Value) -> (u16, Value) {
+    let to = format!(
+        "{}/api/v1/projects/{}/features",
+        lab.server.url, lab.project
+    );
+    let q = http().post(&to).header("authorization", &bearer(login));
+    let q = q.header("content-type", "application/json");
+    let mut r = q.send(body.to_string()).unwrap();
+    let bytes = r.body_mut().read_to_vec().unwrap();
+    let v = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    (r.status().as_u16(), v)
+}
+
+#[test]
+fn measures_an_outline_into_the_patient_data() {
+    let lab = lab_for_agents();
+    store_for_anatomy(&lab);
+    let on = json!({ "study": STUDY, "series": SERIES_A });
+    let ask = |extra: Value| {
+        let mut b = on.clone();
+        for (k, v) in extra.as_object().unwrap() {
+            b[k] = v.clone();
+        }
+        b
+    };
+    let liver = ask(json!({ "structures": ["liver"] }));
+
+    // Nothing is outlined yet, and bob only reads here.
+    let (s, r) = features(&lab, "alice", liver.clone());
+    assert_eq!(s, 400, "{r}");
+    assert!(
+        r["message"].as_str().unwrap().contains("not outlined"),
+        "{r}"
+    );
+    assert_eq!(features(&lab, "bob", liver.clone()).0, 403);
+    let (_, r) = anatomy(&lab, "alice", "POST", "", on.clone());
+    assert_eq!(over(&lab, &r["jobs"][0])["state"], "done");
+    let none = ask(json!({ "structures": [] }));
+    assert_eq!(features(&lab, "alice", none).0, 400);
+    let odd = ask(json!({ "structures": ["Liver"], "settings": "mr" }));
+    assert_eq!(features(&lab, "alice", odd).0, 400);
+
+    // One series, twice: its row is replaced, not doubled. A structure that
+    // is not there does not stop the others.
+    for _ in 0..2 {
+        let two = ask(json!({ "structures": ["Liver", "Spleen"], "outlines": "patina" }));
+        let (s, r) = features(&lab, "alice", two);
+        assert_eq!(s, 200, "{r}");
+        let done = over(&lab, &r["jobs"][0]);
+        assert_eq!(done["state"], "done", "{done}");
+        assert_eq!(done["result"]["failed"][0]["structure"], "Spleen", "{done}");
+    }
+    let tables = format!(
+        "{}/api/v1/projects/{}/clinical",
+        lab.server.url, lab.project
+    );
+    let got = send("GET", &tables, Some(&bearer("bob")), None, None).json();
+    let got = got.as_array().unwrap();
+    assert_eq!(got.len(), 1);
+    let t = &got[0];
+    assert_eq!(t["name"], "Liver on CT: features");
+    assert_eq!(t["measured"]["scan_column"], "Scan");
+    assert_eq!(t["measured"]["units"]["intensity_mean"], "HU");
+    let rows = t["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0]["values"][0], format!("study:{STUDY}"));
+    assert_eq!(rows[0]["values"][3], "no");
+
+    // The whole project: only A has a liver.
+    let (_, r) = features(&lab, "alice", json!({ "structures": ["Liver"] }));
+    assert_eq!(
+        (r["jobs"].as_array().unwrap().len(), &r["left_out"]),
+        (1, &json!(2)),
+        "{r}"
+    );
+    over(&lab, &r["jobs"][0]);
+
+    // An agent reads the numbers. The volume agrees with the outline's own,
+    // but for the 1 mm voxels it is measured in.
+    let of_a = json!({ "project": lab.project, "study": STUDY, "series": SERIES_A });
+    let r = agent(&lab, "scan_features", of_a.clone());
+    let found = &r["structuredContent"];
+    assert_eq!(found["outlines"][0]["structures"][0], "Liver", "{r}");
+    let all = found["measured"][0]["features"].as_array().unwrap();
+    let value = |n: &str| {
+        all.iter().find(|f| f["name"] == n).unwrap()["value"]
+            .as_f64()
+            .unwrap()
+    };
+    let v = agent(&lab, "anatomy_volumes", of_a);
+    let ml = v["structuredContent"]["structures"][0]["volume_ml"]
+        .as_f64()
+        .unwrap();
+    assert!(
+        (value("shape_volume") / 1000.0 / ml - 1.0).abs() < 0.03,
+        "{ml}"
+    );
+    assert!(value("intensity_minimum") > -1000.0);
+    assert!(value("intensity_minimum") < value("intensity_mean"));
+
+    // Beside the patients, for people and agents.
+    let data = format!(
+        "{}/api/v1/projects/{}/patient-data",
+        lab.server.url, lab.project
+    );
+    let raw = |to: &str, body: Option<&Value>| {
+        let auth = bearer("alice");
+        let r = match body {
+            Some(b) => {
+                let ask = http().post(to).header("authorization", &auth);
+                let ask = ask.header("content-type", "application/json");
+                ask.send(&b.to_string())
+            }
+            None => http().get(to).header("authorization", &auth).call(),
+        };
+        let mut r = r.unwrap();
+        let text = r.body_mut().read_to_string().unwrap();
+        assert_eq!(r.status().as_u16(), 200, "{text}");
+        text
+    };
+    let patients =
+        |to: &str, body: Option<&Value>| -> Value { serde_json::from_str(&raw(to, body)).unwrap() };
+    let about = patients(&data, None);
+    assert_eq!(about["measured"][0]["name"], "Liver on CT", "{about}");
+    let volume = about["measured"][0]["numbers"][0].clone();
+    assert_eq!(
+        (&volume["label"], &volume["unit"]),
+        (&json!("Volume"), &json!("mm³"))
+    );
+    let id = &volume["field"];
+    let found = agent(
+        &lab,
+        "find_patients",
+        json!({ "project": lab.project, "measured": [id], "filters": [{ "field": id, "from": 1 }] }),
+    );
+    let found = &found["structuredContent"];
+    assert_eq!(found["found"], 1, "{found}");
+    let one = &found["shown"][0]["measured"][0];
+    assert_eq!(one["image"], format!("study:{STUDY}"));
+    assert_eq!(one["checked"], "no");
+    let sum = agent(
+        &lab,
+        "summarise_patients",
+        json!({ "project": lab.project, "measured": [id], "x": id, "y": id }),
+    );
+    let sum = &sum["structuredContent"];
+    let chart = &sum["charts"][0];
+    assert_eq!(chart["label"], "Volume, Liver on CT", "{sum}");
+    let note = chart["note"].as_str().unwrap();
+    assert!(note.contains("checked by a person: 0 of 1"), "{note}");
+    assert_eq!(sum["points"].as_array().unwrap().len(), 1);
+    // Nobody checked the model's outline.
+    let ask = json!({ "measured": [id], "checked": true });
+    let sum = patients(&format!("{data}/summary"), Some(&ask));
+    assert!(sum["charts"].as_array().unwrap().is_empty(), "{sum}");
+    // As a file, for one project and for all.
+    for at in [data, format!("{}/api/v1/patient-data", lab.server.url)] {
+        let ask = json!({ "measured": [id] });
+        let text = raw(&format!("{at}/export"), Some(&ask));
+        let head = text.lines().next().unwrap();
+        assert!(head.contains("\"Volume, Liver on CT (mm³)\""), "{head}");
+        assert!(text.contains(&format!("study:{STUDY}")), "{text}");
+    }
+}
+
+/// `method` on the project's workflows as `login`.
+fn runs(lab: &Lab, login: &str, method: &str, at: &str, body: Value) -> (u16, Value) {
+    let to = format!(
+        "{}/api/v1/projects/{}/workflows{at}",
+        lab.server.url, lab.project
+    );
+    let auth = bearer(login);
+    let mut r = match method {
+        "GET" => http().get(&to).header("authorization", &auth).call(),
+        _ => http()
+            .post(&to)
+            .header("authorization", &auth)
+            .header("content-type", "application/json")
+            .send(body.to_string()),
+    }
+    .unwrap();
+    let bytes = r.body_mut().read_to_vec().unwrap();
+    let v = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    (r.status().as_u16(), v)
+}
+
+#[test]
+fn a_workflow_measures_only_the_outlines_a_person_accepted() {
+    // Its cases are Patient IDs: not for an agent nobody approved.
+    let shut = lab();
+    store_for_anatomy(&shut);
+    let status = json!({ "project": shut.project });
+    assert_eq!(agent(&shut, "workflow_status", status)["isError"], true);
+
+    let lab = lab_for_agents();
+    store_for_anatomy(&lab);
+    let status = agent(&lab, "workflow_status", json!({ "project": lab.project }));
+    assert!(status["isError"].is_null(), "{status}");
+    let new = |network: &str| {
+        json!({ "name": "Livers", "template": "ct-anatomy", "reviewers": ["alice"],
+            "settings": { "structures": "Liver", "network": network } })
+    };
+    let (s, r) = runs(&lab, "alice", "POST", "", new("medium"));
+    assert_eq!(s, 400, "{r}");
+    assert_eq!(runs(&lab, "bob", "POST", "", new("coarse")).0, 403);
+    let (s, r) = runs(&lab, "alice", "POST", "", new("coarse"));
+    assert_eq!(s, 200, "{r}");
+    let run = format!("/{}", r["id"].as_str().unwrap());
+    let unit = format!("study:{STUDY}/{SERIES_A}");
+    let states = || -> Value {
+        let (_, r) = runs(&lab, "alice", "GET", &run, Value::Null);
+        let slides = r["grid"]["cases"][0]["slides"].as_array().unwrap().clone();
+        let one = slides.into_iter().find(|s| s["id"] == *unit).unwrap();
+        one["states"].clone()
+    };
+    let go = || -> usize {
+        let (s, r) = runs(&lab, "alice", "POST", &format!("{run}/run"), json!({}));
+        assert_eq!(s, 200, "{r}");
+        let jobs = r["jobs"].as_array().unwrap();
+        for j in jobs {
+            over(&lab, j);
+        }
+        jobs.len()
+    };
+    let answer = |body: Value| {
+        let mut b = json!({ "slide": unit, "step": "check" });
+        for (k, v) in body.as_object().unwrap() {
+            b[k] = v.clone();
+        }
+        runs(&lab, "alice", "POST", &format!("{run}/answer"), b)
+    };
+    let table = || {
+        let to = format!(
+            "{}/api/v1/projects/{}/clinical",
+            lab.server.url, lab.project
+        );
+        send("GET", &to, Some(&bearer("alice")), None, None).json()
+    };
+
+    // The scout of 3 slices is not in it; the scan with a gap can't be
+    // outlined, and the run says why.
+    assert_eq!(states(), json!(["ready", "waiting", "waiting"]));
+    let yes = json!({ "answers": { "verdict": "accept" } });
+    assert_eq!(answer(yes.clone()).0, 400, "nothing to check yet");
+    assert_eq!(
+        runs(&lab, "bob", "POST", &format!("{run}/run"), json!({})).0,
+        403
+    );
+    assert_eq!(go(), 2);
+    let (_, r) = runs(&lab, "alice", "GET", &run, Value::Null);
+    assert_eq!(r["problems"].as_array().unwrap().len(), 1, "{r}");
+    assert_eq!(r["problems"][0]["step"], "outline");
+    assert!(r["records"].is_null());
+    assert_eq!(states(), json!(["done", "ready", "waiting"]));
+    let mine = format!("{}/api/v1/my-work", lab.server.url);
+    let mine = send("GET", &mine, Some(&bearer("alice")), None, None).json();
+    assert_eq!(mine["tasks"][0]["slide"], *unit, "{mine}");
+
+    // Only a person accepts, and nothing is measured before that.
+    let by_agent = json!({ "answers": { "verdict": "accept" }, "agent": true });
+    assert_eq!(answer(by_agent).0, 400);
+    assert_eq!(table(), json!([]));
+    let (s, r) = answer(yes.clone());
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(states(), json!(["done", "done", "ready"]));
+    go();
+    assert_eq!(states(), json!(["done", "done", "done"]));
+    let t = table();
+    assert_eq!(t[0]["rows"].as_array().unwrap().len(), 1, "{t}");
+    assert_eq!(t[0]["rows"][0]["values"][3], "yes");
+
+    // Leaving the scan out after all takes its numbers away again.
+    let (s, r) = answer(json!({ "answers": { "verdict": "leave out",
+        "reasons": ["part of the organ is missed"] } }));
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(states(), json!(["done", "done", "skipped"]));
+    assert_eq!(table(), json!([]));
+
+    // Outlines drawn again are to be checked again.
+    answer(yes);
+    let on = json!({ "study": STUDY, "series": SERIES_A });
+    let (_, r) = anatomy(&lab, "alice", "POST", "", on);
+    over(&lab, &r["jobs"][0]);
+    assert_eq!(states(), json!(["done", "stale", "waiting"]));
 }

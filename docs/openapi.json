@@ -2515,6 +2515,208 @@
         }
       }
     },
+    "/api/v1/projects/{p}/reading": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Whether a project is read independently, and who finished which slide",
+        "operationId": "state",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reading"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Read a project independently, or stop (its owner, group owners)",
+        "description": "While it is on, whoever may annotate sees others' new annotations and notes on a slide only after finishing it. Turning it off shows everyone everything and forgets who finished. Refused for agents.",
+        "operationId": "set",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetReading"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reading"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/slides/{s}/finish": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "You have finished reading this slide: see what others who finished it did",
+        "description": "Can't be taken back, because what others did has then been seen. Refused for agents, and in a project that isn't read independently.",
+        "operationId": "finish",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "s",
+            "in": "path",
+            "description": "Slide id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reading"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/jobs": {
       "get": {
         "tags": [
@@ -3059,6 +3261,455 @@
           },
           "403": {
             "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/anatomy": {
+      "get": {
+        "tags": [
+          "dicom"
+        ],
+        "summary": "The CT series of the project's archive: which have anatomy outlined, and the jobs under way",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "study",
+            "in": "query",
+            "description": "Only this study",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`allowed`: whether you may start it; `series`: one entry each",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "dicom"
+        ],
+        "summary": "Outline organs, bones, muscles and vessels on CT series of the project's archive",
+        "description": "One background job for each series. A model draws the outlines and nobody has checked them. They are kept in the scan's study as a DICOM Segmentation and replace earlier ones from here. The first run downloads the network from its authors.",
+        "operationId": "start",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Ask"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Started"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The series can't be outlined, and why",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It is being outlined already",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/anatomy/{study}/{series}": {
+      "get": {
+        "tags": [
+          "dicom"
+        ],
+        "summary": "The structures outlined on a CT series, with their volumes",
+        "description": "`volume_ml` is a minimum where `reaches_end_of_scan` is true. A model drew the outlines and nobody has checked them.",
+        "operationId": "volumes",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "study",
+            "in": "path",
+            "description": "Study Instance UID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "series",
+            "in": "path",
+            "description": "Series Instance UID of the CT",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or nothing is outlined",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "dicom"
+        ],
+        "summary": "Remove the anatomy outlined on a CT series",
+        "description": "Only outlines made here: those that came with the study stay.",
+        "operationId": "remove",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "study",
+            "in": "path",
+            "description": "Study Instance UID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "series",
+            "in": "path",
+            "description": "Series Instance UID of the CT",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or nothing is outlined",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/features": {
+      "post": {
+        "tags": [
+          "dicom"
+        ],
+        "summary": "Measure outlined structures on CT series: size, shape, attenuation and texture",
+        "description": "One background job for each series. Works on any outline stored with the scan as a DICOM Segmentation or RT Structure Set. The numbers go into the project's patient data, a table for each structure with a row for each series, and replace earlier ones of the same series.",
+        "operationId": "start",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Ask"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Started"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "What is asked can't be measured, and why",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It is being measured already",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/features/{study}/{series}": {
+      "get": {
+        "tags": [
+          "dicom"
+        ],
+        "summary": "What can be measured on a CT series, and what was",
+        "description": "`outlines`: each file of outlines on the series with its structures; `measured`: the features by structure, with their units; `job`: a run under way; `allowed`: whether you may start one.",
+        "operationId": "of_series",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "study",
+            "in": "path",
+            "description": "Study Instance UID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "series",
+            "in": "path",
+            "description": "Series Instance UID of the CT",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
             "content": {
               "application/json": {
                 "schema": {
@@ -12532,6 +13183,71 @@
         }
       }
     },
+    "/api/v1/projects/{p}/slides/{s}/here": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Who is on this slide now, and where they look and point: a WebSocket",
+        "description": "Send `{view: [x0, y0, x1, y1], pointer: [x, y], following: id}` in level-0 pixels, each optional, whenever it changes. You get `{you: id, windows: [...]}` with everyone else's. Nothing is stored. For people only.",
+        "operationId": "connect",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "s",
+            "in": "path",
+            "description": "Slide id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "101": {
+            "description": "Switching to the WebSocket"
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A guest, an agent, or another site's page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{p}/slides/{s}/annotations": {
       "get": {
         "tags": [
@@ -14332,6 +15048,7 @@
           "clinical"
         ],
         "summary": "What patient data a project has, and which studies lack it",
+        "description": "`measured`: the numbers Patina measured on the scans and slides, each with the `field` that a summary, a search or an export asks for it by. `outlined`: the classes of the annotations on the slides, in which cells can be counted (`/patient-data/cells`).",
         "operationId": "overview",
         "parameters": [
           {
@@ -14625,6 +15342,231 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SummaryAcross"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/patient-data/cells": {
+      "post": {
+        "tags": [
+          "clinical"
+        ],
+        "summary": "Count the cells of slides into the patient data",
+        "description": "A background job. Counts the cells that were detected on each slide: how many there are, the share of each class and of each positive marker, and how many there are per mm² where the area they were searched for in is known. The numbers go into the project's patient data, one table for each `within` with a row for each slide, in place of earlier rows of the same slides. The job's `result` names the table, the slides left out and those without a density, and says why.",
+        "operationId": "start",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Ask"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "They are being counted already",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/patient-data/export": {
+      "post": {
+        "tags": [
+          "clinical"
+        ],
+        "summary": "Save the patients who fit as a table (CSV)",
+        "description": "Asked like a search; `limit` and `offset` are ignored. A column for each shared field that anyone has a value for, and for each number in `measured`. A row for each patient or, with measured numbers, for each scan or slide they were measured on.",
+        "operationId": "export",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Find"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/patient-data/export": {
+      "post": {
+        "tags": [
+          "clinical"
+        ],
+        "summary": "Save the patients of all the projects you may see as a table (CSV)",
+        "description": "As for one project, with the projects each patient is in.",
+        "operationId": "export_across",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Find"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -17463,7 +18405,11 @@
             "format": "u-int64",
             "minimum": 0
           },
-          "features": {}
+          "features": {},
+          "others_hidden": {
+            "type": "boolean",
+            "description": "Others' annotations are left out until you have finished the slide:\nits project is read independently (docs/server.md)."
+          }
         }
       },
       "AnswerBody": {
@@ -17535,23 +18481,23 @@
       },
       "Ask": {
         "type": "object",
-        "description": "What to work out besides the charts.",
+        "description": "Which slides, and where on them.",
         "properties": {
-          "by": {
+          "within": {
             "type": "string",
-            "description": "Split survival by this shared field, or `group`: the patients who fit\nagainst all others. One curve when left out.",
+            "description": "Count only inside the outlines of this annotation class, such as\n`Tumor`. Without it, all the cells of a slide.",
             "default": ""
           },
-          "x": {
-            "type": "string",
-            "description": "Two number fields: also list each patient's values of both.",
-            "default": ""
-          },
-          "y": {
-            "type": "string",
-            "default": ""
+          "slides": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Slide ids (default: every slide of the project).",
+            "default": []
           }
-        }
+        },
+        "additionalProperties": false
       },
       "AssignBody": {
         "type": "object",
@@ -18356,6 +19302,10 @@
               "type": "string"
             },
             "description": "What has to be known to compare the values, when it is not the same\nfor all: pathologic or clinical, the grading system."
+          },
+          "note": {
+            "type": "string",
+            "description": "For a measured number: what measured it, on how much, and how many\noutlines a person checked."
           }
         }
       },
@@ -18395,6 +19345,15 @@
             "description": "The template as TOML."
           }
         }
+      },
+      "Checked": {
+        "type": "string",
+        "description": "Whether a person checked what was measured.",
+        "enum": [
+          "yes",
+          "no",
+          "not_stated"
+        ]
       },
       "Claim": {
         "type": "object",
@@ -18594,7 +19553,8 @@
         "required": [
           "read",
           "without",
-          "failed"
+          "failed",
+          "measured"
         ],
         "properties": {
           "read": {
@@ -18615,6 +19575,13 @@
               "type": "string"
             },
             "description": "The ids of those that could not be read, whose patients are missing\nhere."
+          },
+          "measured": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Numbers"
+            },
+            "description": "The numbers measured on their scans and slides."
           }
         }
       },
@@ -19053,6 +20020,9 @@
             "description": "Filters on shared fields, as charts use them, and part of a name."
           },
           {
+            "$ref": "#/components/schemas/Measures"
+          },
+          {
             "type": "object",
             "properties": {
               "where": {
@@ -19076,7 +20046,7 @@
               },
               "sort": {
                 "type": "string",
-                "description": "A shared field to sort by; the patients' names when left out."
+                "description": "A shared field or measured number to sort by; the patients' names when\nleft out."
               },
               "down": {
                 "type": "boolean",
@@ -19145,6 +20115,22 @@
           "can_add": {
             "type": "boolean",
             "description": "The caller may add findings here."
+          }
+        }
+      },
+      "Finished": {
+        "type": "object",
+        "description": "Someone who finished a slide.",
+        "required": [
+          "user",
+          "at"
+        ],
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "at": {
+            "type": "string"
           }
         }
       },
@@ -20187,6 +21173,131 @@
           }
         }
       },
+      "Measured": {
+        "type": "object",
+        "description": "How a table's numbers were measured, where a program did it.",
+        "required": [
+          "by",
+          "version",
+          "scan_column",
+          "outlines_column",
+          "checked_column",
+          "units"
+        ],
+        "properties": {
+          "by": {
+            "type": "string",
+            "description": "The program, and its version."
+          },
+          "version": {
+            "type": "string"
+          },
+          "scan_column": {
+            "type": "string",
+            "description": "The column that names the scan a row was measured on. A patient with\nseveral scans has a row for each."
+          },
+          "outlines_column": {
+            "type": "string",
+            "description": "The column that says who or what drew the outline, and the one that\nsays whether a person checked it (\"yes\", \"no\" or \"not stated\")."
+          },
+          "checked_column": {
+            "type": "string"
+          },
+          "units": {
+            "type": "object",
+            "description": "The unit of each measured column. Empty where the number has none.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Measurement": {
+        "type": "object",
+        "description": "One number, measured on one of a patient's scans or slides.",
+        "required": [
+          "field",
+          "label",
+          "value",
+          "shown",
+          "image",
+          "about",
+          "outlined_by",
+          "outlined",
+          "checked",
+          "checks",
+          "by"
+        ],
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "shown": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string",
+            "description": "The scan or slide, as in the patient's `scans` or `slides`."
+          },
+          "series": {
+            "type": "string",
+            "description": "Which series of the scan."
+          },
+          "about": {
+            "type": "string",
+            "description": "What was measured, as its table is called: \"Liver on CT\"."
+          },
+          "outlined_by": {
+            "type": "string",
+            "description": "Who or what drew the outline or found the cells, and which of the two,\nin the table's words: \"Outlined by\"."
+          },
+          "outlined": {
+            "type": "string"
+          },
+          "checked": {
+            "$ref": "#/components/schemas/Checked"
+          },
+          "checks": {
+            "type": "string",
+            "description": "What was checked or not, likewise: \"Cells checked by a person\"."
+          },
+          "by": {
+            "type": "string",
+            "description": "The program that measured, with its version."
+          }
+        }
+      },
+      "Measures": {
+        "type": "object",
+        "description": "The measured numbers to read.",
+        "properties": {
+          "measured": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Their ids, `measured:<table>/<column>`.",
+            "default": []
+          },
+          "checked": {
+            "type": "boolean",
+            "description": "Only numbers from outlines that a person checked.",
+            "default": false
+          }
+        }
+      },
       "Member": {
         "type": "object",
         "required": [
@@ -20694,6 +21805,49 @@
           }
         }
       },
+      "Number": {
+        "type": "object",
+        "description": "One measured column.",
+        "required": [
+          "field",
+          "label"
+        ],
+        "properties": {
+          "field": {
+            "type": "string",
+            "description": "What to ask for it by."
+          },
+          "label": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          }
+        }
+      },
+      "Numbers": {
+        "type": "object",
+        "description": "A table of measurements, and the numbers in it.",
+        "required": [
+          "table",
+          "name",
+          "numbers"
+        ],
+        "properties": {
+          "table": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "numbers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Number"
+            }
+          }
+        }
+      },
       "Op": {
         "type": "string",
         "description": "How a metadata condition compares.",
@@ -20834,6 +21988,13 @@
               "$ref": "#/components/schemas/Sample"
             },
             "description": "The samples that have slides."
+          },
+          "measured": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Measurement"
+            },
+            "description": "What Patina measured on the scans and slides, as far as it was asked\nfor ([`crate::measured::attach`])."
           },
           "projects": {
             "type": "array",
@@ -20978,6 +22139,10 @@
           "project": {
             "type": "string",
             "description": "In a search across projects, the first the patient is in."
+          },
+          "image": {
+            "type": "string",
+            "description": "The scan or slide a measured number is of. A patient with several has\na point for each."
           },
           "x": {
             "type": "number",
@@ -21134,6 +22299,10 @@
           "sample": {
             "type": "string",
             "description": "Empty in a table of patients."
+          },
+          "measured": {
+            "type": "boolean",
+            "description": "Measured by Patina on the scan or slide that `values` names, not\npublished by anyone."
           },
           "values": {
             "type": "array",
@@ -21448,6 +22617,56 @@
           "draft",
           "submitted"
         ]
+      },
+      "Reading": {
+        "type": "object",
+        "description": "Whether a project is read independently, and who finished what.",
+        "required": [
+          "on",
+          "may_change",
+          "reads",
+          "finished"
+        ],
+        "properties": {
+          "on": {
+            "type": "boolean"
+          },
+          "since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Since when; what was there before, everyone sees."
+          },
+          "by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The login of who turned it on."
+          },
+          "may_change": {
+            "type": "boolean",
+            "description": "May you turn it on and off?"
+          },
+          "reads": {
+            "type": "boolean",
+            "description": "Do you read here, so that others' work is hidden from you?"
+          },
+          "finished": {
+            "type": "object",
+            "description": "By slide id: who has finished it, the first one first.",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Finished"
+              }
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        }
       },
       "RecentSlide": {
         "type": "object",
@@ -22481,6 +23700,18 @@
           }
         }
       },
+      "SetReading": {
+        "type": "object",
+        "required": [
+          "on"
+        ],
+        "properties": {
+          "on": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
       "SetRole": {
         "type": "object",
         "required": [
@@ -23123,6 +24354,27 @@
           }
         }
       },
+      "Started": {
+        "type": "object",
+        "description": "The jobs started.",
+        "required": [
+          "jobs",
+          "left_out"
+        ],
+        "properties": {
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JobStatus"
+            }
+          },
+          "left_out": {
+            "type": "integer",
+            "description": "CT series left alone: outlined already or with too few slices, or\nwithout outlines that can be measured.",
+            "minimum": 0
+          }
+        }
+      },
       "Study": {
         "type": "object",
         "required": [
@@ -23427,6 +24679,17 @@
               "$ref": "#/components/schemas/Column"
             },
             "description": "The columns that give a shared field. A copy: a newer mapping in a\nnewer Patina changes nothing until the table is imported again."
+          },
+          "measured": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Measured",
+                "description": "Set on a table of measurements."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "created_by": {
             "type": "string"

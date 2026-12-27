@@ -133,8 +133,12 @@ pub fn rule(method: &Method, route: &str) -> Rule {
             | "/api/v1/projects/{p}/patient-data/find"
             | "/api/v1/projects/{p}/patient-data/summary"
             | "/api/v1/projects/{p}/patient-data/patient" => log("patients.data", Nothing),
+            "/api/v1/patient-data/export" | "/api/v1/projects/{p}/patient-data/export" => {
+                export(Nothing)
+            }
             // A dry run names the project's cases, and changes nothing.
             "/api/v1/projects/{p}/patient-data/import"
+            | "/api/v1/projects/{p}/patient-data/cells"
             | "/api/v1/projects/{p}/patient-data/published" => log("project.browse", Nothing),
             "/api/v1/viewers/call" => log("viewer.agent", Nothing),
             // Other changes are the audit log's.
@@ -160,6 +164,8 @@ pub fn rule(method: &Method, route: &str) -> Rule {
             | "/notes/rev"
             | "/notes/changes"
             | "/views" => log("slide.data", Param("s")),
+            // Names of people, and no more of the slide than they have open.
+            "/here" => Rule::Skip,
             _ => Rule::Unknown,
         };
     }
@@ -177,6 +183,11 @@ pub fn rule(method: &Method, route: &str) -> Rule {
         };
     }
     match route {
+        "/api/v1/projects/{p}/anatomy" | "/api/v1/projects/{p}/features" => {
+            log("dicom.search", Nothing)
+        }
+        "/api/v1/projects/{p}/anatomy/{study}/{series}"
+        | "/api/v1/projects/{p}/features/{study}/{series}" => log("dicom.view", Param("study")),
         "/api/v1/projects/{p}"
         | "/api/v1/projects/{p}/slides"
         | "/api/v1/projects/{p}/slides/query"
@@ -192,6 +203,7 @@ pub fn rule(method: &Method, route: &str) -> Rule {
         | "/api/v1/projects/{p}/findings"
         | "/api/v1/projects/{p}/figures"
         | "/api/v1/projects/{p}/shares"
+        | "/api/v1/projects/{p}/reading"
         | "/api/v1/projects/{p}/runs/{run}"
         | "/api/v1/projects/{p}/data-tags"
         | "/home/thumbnails/{p}/{s}" => log("project.browse", Nothing),

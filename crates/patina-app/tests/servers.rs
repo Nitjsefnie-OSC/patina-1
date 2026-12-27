@@ -1511,3 +1511,395 @@ fn outlines_in_the_projects_archive_show_on_their_scan() {
         assert_eq!(names, ["Body", "Box", "Mark", "Rod"], "{series:?}: {last}");
     }
 }
+
+/// Step until `what` is on screen.
+fn wait_for(h: &mut Harness<'_, ViewerApp>, what: &str) {
+    for _ in 0..500 {
+        h.step();
+        if h.query_all_by_label_contains(what).next().is_some() {
+            h.run_steps(2);
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("{what:?} never showed");
+}
+
+fn type_text(h: &mut Harness<'_, ViewerApp>, label: &str, text: &str) {
+    h.get_by_label(label).focus();
+    h.run_steps(2);
+    h.get_by_label(label).type_text(text);
+    h.run_steps(2);
+}
+
+/// A PNG to look at, where `PATINA_LOOK` names a folder.
+fn look(h: &mut Harness<'_, ViewerApp>, name: &str) {
+    if let Some(dir) = std::env::var_os("PATINA_LOOK") {
+        let path = std::path::Path::new(&dir).join(format!("{name}.png"));
+        h.render().unwrap().save(path).unwrap();
+    }
+}
+
+fn stored_notes(lab: &Lab) -> Value {
+    let json = pollster::block_on(lab.alice.load_notes(&lab.project, &lab.slide)).unwrap();
+    serde_json::from_str(&json.expect("notes")).unwrap()
+}
+
+/// In the Notes panel a person writes a note, mentions a colleague by
+/// picking them after an @, answers, and resolves it.
+#[test]
+fn people_talk_in_the_notes_panel() {
+    let lab = lab(PermissionLevel::ReadAnnotate);
+    let mut h = bob_opens(&lab);
+    run(&mut h, "project.open-slide", json!({ "slide": lab.slide }));
+    settle(&mut h);
+    run(&mut h, "notes.panel", json!({ "open": true }));
+    // Who else is on the project is known once the server has said so.
+    for _ in 0..50 {
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+
+    type_text(&mut h, "Write a note", "Look here @al");
+    h.get_by_label("alice");
+    look(&mut h, "mac-mention");
+    h.key_press(egui::Key::Enter);
+    h.run_steps(2);
+    h.get_by_label("Write a note").type_text("please");
+    h.run_steps(2);
+    h.get_by_label("Add note").click();
+    h.run_steps(4);
+    let n = &stored_notes(&lab)["notes"][0];
+    assert_eq!(n["text"], "Look here @alice please", "{n}");
+    assert_eq!(n["mentions"][0]["login"], "alice", "{n}");
+    assert!(!n["anchor"].is_null(), "{n}");
+
+    // The box is empty again, and the note can be answered and closed.
+    h.get_by_label("Reply").click();
+    h.run_steps(2);
+    type_text(&mut h, "Write a reply", "Never mind");
+    look(&mut h, "mac-reply");
+    h.get_by_label("Reply").click();
+    h.run_steps(4);
+    assert!(h.query_by_label("Write a reply").is_none());
+    assert_eq!(stored_notes(&lab)["notes"][1]["text"], "Never mind");
+    h.get_by_label("Resolve").click();
+    h.run_steps(4);
+    assert_eq!(stored_notes(&lab)["notes"][0]["resolved"]["by"], "bob");
+    h.get_by_label("Resolved by bob");
+    assert!(h.query_by_label("Reopen").is_none(), "folded away");
+    h.get_by_label("Show").click();
+    h.run_steps(2);
+    h.get_by_label("Reopen").click();
+    h.run_steps(4);
+    assert!(stored_notes(&lab)["notes"][0]["resolved"].is_null());
+}
+
+/// In a project read independently the app says that others' work is hidden,
+/// asks before the slide is finished, and then shows what others who
+/// finished it did.
+#[test]
+fn a_slide_read_independently_is_finished_in_the_app() {
+    let lab = lab(PermissionLevel::ReadAnnotate);
+    // Times are kept to the second, and what was made in the same one hides.
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    lab.alice.read_independently(&lab.project, true).unwrap();
+    alice_adds(&lab, "alice-2", 800.0);
+    lab.alice.finish_reading(&lab.project, &lab.slide).unwrap();
+
+    let mut h = bob_opens(&lab);
+    run(&mut h, "project.open-slide", json!({ "slide": lab.slide }));
+    settle(&mut h);
+    let seen = names(&mut h);
+    assert_eq!(seen, ["alice's"], "from before it was read independently");
+    run(&mut h, "notes.panel", json!({ "open": true }));
+    wait_for(&mut h, "alice has finished.");
+    look(&mut h, "mac-reading");
+    let why = refused(&mut h, "project.finish-reading", json!({ "sure": true }));
+    assert!(why.contains("only a person"), "{why}");
+
+    h.get_by_label("I've finished this slide").click();
+    wait_for(&mut h, "This can't be taken back.");
+    look(&mut h, "mac-finish");
+    h.get_by_label("Keep reading").click();
+    h.run_steps(4);
+    assert!(h.query_by_label_contains("taken back").is_none());
+    h.get_by_label("I've finished this slide").click();
+    h.run_steps(4);
+    h.get_by_label("I've finished").click();
+    wait_for(&mut h, "alice has too");
+    for _ in 0..300 {
+        h.step();
+        if names(&mut h).len() == 2 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(names(&mut h).contains(&"alice-2".to_owned()));
+}
+
+/// Step until the server has it so.
+fn until(h: &mut Harness<'_, ViewerApp>, what: &str, done: impl Fn() -> bool) {
+    for _ in 0..500 {
+        h.step();
+        if done() {
+            h.run_steps(4);
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    look(h, "never");
+    panic!("never: {what}");
+}
+
+/// The Share dialog: a project's owner finds someone by name, says what
+/// they may do, changes it, takes that back, stops sharing, and turns on
+/// independent reading. A member who doesn't own it only looks.
+#[test]
+fn a_project_is_shared_from_the_app() {
+    let lab = lab(PermissionLevel::Private);
+    let (alice, id) = (&lab.alice, &lab.project);
+    let level = || alice.sharing(id).unwrap().shares.first().map(|s| s.level);
+    let mut h = harness(StartOptions {
+        config_dir: Some(lab.config.path().to_path_buf()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    let url = &lab.server.url;
+    let sign_in = json!({ "url": url, "login": "alice", "password": PASSWORD });
+    run(&mut h, "server.sign-in", sign_in);
+    let open = json!({ "server": url, "project": "Biopsies" });
+    run(&mut h, "server.open-project", open);
+    settle(&mut h);
+    let why = refused(&mut h, "project.share", json!({}));
+    assert!(why.contains("only a person"), "{why}");
+    h.get_by_label("Share…").click();
+    wait_for(&mut h, "Who can open it");
+    h.get_by_label("alice (you)");
+    h.get_by_label("Owners of the group lab");
+
+    let field = egui::accesskit::Role::TextInput;
+    let label = "Add a person or a group";
+    h.get_by_role_and_label(field, label).focus();
+    h.run_steps(2);
+    h.get_by_role_and_label(field, label).type_text("bo");
+    wait_for(&mut h, "bob");
+    look(&mut h, "mac-share-find");
+    h.get_by_label("bob").click();
+    h.run_steps(2);
+    h.get_by_label("Share").click();
+    until(&mut h, "shared", || {
+        level() == Some(PermissionLevel::ReadAnnotate)
+    });
+    wait_for(&mut h, "bob can annotate");
+    look(&mut h, "mac-share");
+
+    h.get_by_label("What bob may do").click();
+    h.run_steps(2);
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Can edit")
+        .click();
+    until(&mut h, "edits", || {
+        level() == Some(PermissionLevel::ReadWrite)
+    });
+    wait_for(&mut h, "bob can edit");
+    h.get_by_label("Undo").click();
+    until(&mut h, "put back", || {
+        level() == Some(PermissionLevel::ReadAnnotate)
+    });
+    wait_for(&mut h, "bob can annotate");
+    h.get_by_label("Stop").click();
+    until(&mut h, "stopped", || level().is_none());
+    wait_for(&mut h, "No longer shared with bob");
+
+    h.get_by_label("People annotate without seeing each other's work")
+        .click();
+    until(&mut h, "on", || alice.reading(id).unwrap().on);
+    wait_for(&mut h, "Read independently from now on");
+    h.get_by_label("People annotate without seeing each other's work")
+        .click();
+    wait_for(&mut h, "can't be undone");
+    assert!(alice.reading(id).unwrap().on, "asks first");
+    h.get_by_label("Turn it off").click();
+    until(&mut h, "off", || !alice.reading(id).unwrap().on);
+    h.get_by_label("Close").click();
+    h.run_steps(4);
+    assert!(h.query_by_label("Who can open it").is_none());
+}
+
+/// Someone a project is shared with sees who has it, can't change that, and
+/// can leave it.
+#[test]
+fn who_a_project_is_shared_with_can_leave_it() {
+    use patina_remote::{Person, store::Who};
+    let lab = lab(PermissionLevel::Private);
+    let bob = Who::Person(Person {
+        login: "bob".into(),
+        display_name: String::new(),
+    });
+    let shared = lab
+        .alice
+        .share(&lab.project, &bob, PermissionLevel::ReadOnly);
+    shared.unwrap();
+    let mut h = bob_opens(&lab);
+    h.get_by_label("Share…").click();
+    wait_for(&mut h, "Who can open it");
+    assert!(h.query_by_label("Add a person or a group").is_none());
+    h.get_by_label("Leave…").click();
+    h.run_steps(2);
+    look(&mut h, "mac-share-leave");
+    h.get_by_label("Leave project").click();
+    until(&mut h, "left", || {
+        lab.alice.sharing(&lab.project).unwrap().shares.is_empty()
+    });
+    for _ in 0..200 {
+        h.step();
+        if h.state().state_json()["project"].is_null() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("the project never closed");
+}
+
+/// alice's window on the slide, as a browser or another Mac app holds it.
+struct Window(tungstenite::WebSocket<std::net::TcpStream>);
+
+impl Window {
+    fn open(lab: &Lab) -> Self {
+        use tungstenite::client::IntoClientRequest;
+        let at = lab.server.url.trim_start_matches("http://");
+        let path = format!(
+            "ws://{at}/api/v1/projects/{}/slides/{}/here",
+            lab.project, lab.slide
+        );
+        let mut req = path.into_client_request().unwrap();
+        let bearer = format!("Bearer {}", lab.alice.token());
+        req.headers_mut()
+            .insert("authorization", bearer.parse().unwrap());
+        let stream = std::net::TcpStream::connect(at).unwrap();
+        let (ws, _) = tungstenite::client(req, stream).unwrap();
+        let wait = std::time::Duration::from_millis(10);
+        ws.get_ref().set_read_timeout(Some(wait)).unwrap();
+        Self(ws)
+    }
+
+    fn say(&mut self, look: &Value) {
+        let text = tungstenite::Message::text(look.to_string());
+        self.0.send(text).unwrap();
+    }
+
+    /// Step the app until what the server says of bob's window is `so`.
+    fn hears(
+        &mut self,
+        h: &mut Harness<'_, ViewerApp>,
+        what: &str,
+        so: impl Fn(&Value) -> bool,
+    ) -> Value {
+        let mut last = Value::Null;
+        for _ in 0..500 {
+            h.step();
+            while let Ok(m) = self.0.read() {
+                if let tungstenite::Message::Text(t) = m {
+                    last = serde_json::from_str(t.as_str()).unwrap();
+                }
+            }
+            let windows = last["windows"].as_array();
+            let bob = windows.and_then(|w| w.iter().find(|w| w["user"]["login"] == "bob"));
+            if let Some(bob) = bob
+                && so(bob)
+            {
+                return bob.clone();
+            }
+        }
+        panic!("{what}: {last}");
+    }
+}
+
+/// Two people on one slide: the app shows who else is there and where they
+/// point, tells them where this person looks and points, follows them until
+/// the person moves the view, and stops when they leave.
+#[test]
+fn people_on_a_slide_see_and_follow_each_other() {
+    let lab = lab(PermissionLevel::ReadAnnotate);
+    let mut h = bob_opens(&lab);
+    run(&mut h, "project.open-slide", json!({ "slide": lab.slide }));
+    settle(&mut h);
+    let mut alice = Window::open(&lab);
+    alice.say(&json!({ "view": [100, 100, 900, 700], "pointer": [500, 400] }));
+    wait_for(&mut h, "Also here: alice");
+
+    // bob's view and pointer reach alice, and the pointer goes with it.
+    h.hover_at(egui::pos2(500.0, 350.0));
+    let bob = alice.hears(&mut h, "bob points", |b| !b["pointer"].is_null());
+    let (v, p) = (&bob["view"], &bob["pointer"]);
+    let f = |v: &Value| v.as_f64().unwrap();
+    assert!(f(&v[0]) < f(&p[0]) && f(&p[0]) < f(&v[2]), "{bob}");
+    assert!(f(&v[1]) < f(&p[1]) && f(&p[1]) < f(&v[3]), "{bob}");
+    look(&mut h, "mac-here-pointer");
+
+    // An agent with open notes is among them, marked as one.
+    run(
+        &mut h,
+        "notes.start",
+        json!({ "title": "Node screen", "agent": "Claude Code" }),
+    );
+    wait_for(&mut h, "Claude Code (AI)");
+
+    h.get_by_label_contains("Also here").click();
+    h.run_steps(4);
+    h.get_by_label("On this slide now");
+    look(&mut h, "mac-here-people");
+    h.get_by_label("Follow").click();
+    wait_for(&mut h, "Following alice");
+    let bob = alice.hears(&mut h, "bob follows", |b| !b["following"].is_null());
+    assert!(bob["view"].is_null(), "not while following: {bob}");
+    settle(&mut h);
+    h.run_steps(4);
+    look(&mut h, "mac-here-following");
+    let middle = |h: &Harness<'_, ViewerApp>| {
+        let c = h.state().state_json()["center"].clone();
+        [f(&c[0]), f(&c[1])]
+    };
+    let was = middle(&h);
+
+    // alice moves by 400, and so does bob's view.
+    alice.say(&json!({ "view": [500, 100, 1300, 700] }));
+    for _ in 0..300 {
+        h.step();
+        if middle(&h) != was {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let now = middle(&h);
+    assert!((now[0] - was[0] - 400.0).abs() < 1.0, "{was:?} {now:?}");
+    assert!((now[1] - was[1]).abs() < 1.0, "{was:?} {now:?}");
+
+    // Moving the view oneself ends it.
+    run(&mut h, "view.set", json!({ "center": [2000.0, 2000.0] }));
+    h.run_steps(4);
+    assert!(h.query_by_label_contains("Following alice").is_none());
+    alice.say(&json!({ "view": [100, 100, 900, 700] }));
+    alice.hears(&mut h, "bob's own view again", |b| {
+        b["following"].is_null() && !b["view"].is_null()
+    });
+    assert!((middle(&h)[0] - now[0]).abs() > 100.0, "bob stays put");
+
+    // Not wanting to be seen hides both, and alice still sees bob is there.
+    h.get_by_label_contains("Also here").click();
+    h.run_steps(4);
+    h.get_by_label("Let them see where I look and point")
+        .click();
+    alice.hears(&mut h, "bob hides", |b| {
+        b["view"].is_null() && b["pointer"].is_null()
+    });
+    if h.query_by_label("Follow").is_none() {
+        h.get_by_label_contains("Also here").click();
+        h.run_steps(4);
+    }
+    h.get_by_label("Follow").click();
+    wait_for(&mut h, "Following alice");
+    drop(alice);
+    wait_for(&mut h, "alice left this slide, so you stopped following");
+    assert!(h.query_by_label_contains("Also here").is_none());
+}
