@@ -29,6 +29,7 @@ const AT_ONCE: usize = 400;
 /// a service is asked about these alone, a file is read whole.
 pub fn fetch(p: &Published, cases: &[String]) -> Result<Csv, String> {
     match p.format {
+        Format::Parquet => parts(&p.urls(), |url| parquet(get(url)?)),
         Format::Csv => parse(&text_of(&get(&p.url)?)),
         Format::Xlsx => sheet(&get(&p.url)?, &p.sheet, p.header_row, p.first_row),
         Format::Gdc => gdc(&p.url, p.level, cases),
@@ -234,6 +235,57 @@ fn body(r: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<Vec<
 
 fn get(url: &str) -> Result<Vec<u8>, String> {
     body(download_agent().get(url).call())
+}
+
+// ---- Parquet files ----
+
+/// One table from its files, which must have the same columns.
+fn parts(urls: &[String], read: impl Fn(&str) -> Result<Csv, String>) -> Result<Csv, String> {
+    let mut all: Option<Csv> = None;
+    for url in urls {
+        let one = read(url).map_err(|e| format!("{url}: {e}"))?;
+        match &mut all {
+            None => all = Some(one),
+            Some(all) if all.headers == one.headers => all.rows.extend(one.rows),
+            Some(_) => {
+                return Err(format!(
+                    "{url} has other columns than the files before it: the publisher changed it"
+                ));
+            }
+        }
+    }
+    all.ok_or_else(|| "the table has no file".into())
+}
+
+/// Read a Parquet file of plain columns. An empty cell is empty text; a
+/// column of lists or records is refused.
+fn parquet(bytes: Vec<u8>) -> Result<Csv, String> {
+    use parquet::file::reader::{FileReader, SerializedFileReader};
+    use parquet::record::Field;
+
+    let bad = |e: parquet::errors::ParquetError| format!("not a table Patina can read: {e}");
+    let file = SerializedFileReader::new(bytes::Bytes::from(bytes)).map_err(bad)?;
+    let schema = file.metadata().file_metadata().schema_descr();
+    let columns = schema.root_schema().get_fields();
+    let headers = columns.iter().map(|f| f.name().to_owned()).collect();
+    let mut rows = Vec::new();
+    for row in file.get_row_iter(None).map_err(bad)? {
+        let row = row.map_err(bad)?;
+        let cell = |(name, f): (&String, &Field)| match f {
+            Field::Null => Ok(String::new()),
+            Field::Str(s) => Ok(s.trim().to_owned()),
+            Field::Bool(b) => Ok(b.to_string()),
+            Field::Int(n) => Ok(n.to_string()),
+            Field::Long(n) => Ok(n.to_string()),
+            Field::Float(n) => Ok(n.to_string()),
+            Field::Double(n) => Ok(n.to_string()),
+            _ => Err(format!(
+                "the values of {name} are of a kind Patina can't read"
+            )),
+        };
+        rows.push(row.get_column_iter().map(cell).collect::<Result<_, _>>()?);
+    }
+    Ok(Csv { headers, rows })
 }
 
 // ---- the Genomic Data Commons ----
@@ -566,6 +618,56 @@ mod tests {
         assert_eq!(read(b"a;b\n1;2\n", "").unwrap().headers, ["a", "b"]);
     }
 
+    /// A Parquet file with a column of text and one of whole numbers.
+    fn parquet_file(name: &str, rows: &[(Option<&str>, i64)]) -> Vec<u8> {
+        use parquet::data_type::{ByteArray, ByteArrayType, Int64Type};
+        use parquet::file::writer::SerializedFileWriter;
+        let schema = format!(
+            "message m {{ optional binary {name} (STRING); required int64 source_batch; }}"
+        );
+        let schema = parquet::schema::parser::parse_message_type(&schema).unwrap();
+        let mut out = Vec::new();
+        let mut w = SerializedFileWriter::new(&mut out, schema.into(), Default::default()).unwrap();
+        let mut g = w.next_row_group().unwrap();
+        let mut c = g.next_column().unwrap().unwrap();
+        let text: Vec<ByteArray> = rows.iter().filter_map(|r| r.0.map(Into::into)).collect();
+        let there: Vec<i16> = rows.iter().map(|r| r.0.is_some().into()).collect();
+        c.typed::<ByteArrayType>()
+            .write_batch(&text, Some(&there), None)
+            .unwrap();
+        c.close().unwrap();
+        let mut c = g.next_column().unwrap().unwrap();
+        let numbers: Vec<i64> = rows.iter().map(|r| r.1).collect();
+        c.typed::<Int64Type>()
+            .write_batch(&numbers, None, None)
+            .unwrap();
+        c.close().unwrap();
+        g.close().unwrap();
+        w.close().unwrap();
+        out
+    }
+
+    #[test]
+    fn a_table_in_several_parquet_files_is_one_table() {
+        let read = |url: &str| match url {
+            "a" => parquet(parquet_file("id", &[(Some("P1 "), 0), (None, 7)])),
+            "b" => parquet(parquet_file("id", &[(Some("P2"), 1)])),
+            "c" => parquet(parquet_file("other", &[(Some("P3"), 1)])),
+            _ => parquet(b"<html>not found</html>".to_vec()),
+        };
+        let all = |urls: &[&str]| {
+            let urls: Vec<String> = urls.iter().map(|u| (*u).to_owned()).collect();
+            parts(&urls, read)
+        };
+        let csv = all(&["a", "b"]).unwrap();
+        assert_eq!(csv.headers, ["id", "source_batch"]);
+        assert_eq!(csv.rows, [["P1", "0"], ["", "7"], ["P2", "1"]]);
+        let e = all(&["a", "c"]).unwrap_err();
+        assert!(e.contains("other columns"), "{e}");
+        let e = all(&["a", "d"]).unwrap_err();
+        assert!(e.contains("not a table Patina can read"), "{e}");
+    }
+
     #[test]
     fn the_primary_diagnosis_is_taken_and_not_a_later_event() {
         let case = json!({
@@ -724,5 +826,81 @@ mod tests {
             }
             assert!(!patients(&[table], &slides).is_empty());
         }
+    }
+
+    /// Every HTAN patient with slides in the catalog is in HTAN's tables,
+    /// and the values that would mislead are not taken. Needs the network,
+    /// as the test above.
+    #[test]
+    #[ignore = "reads from the publishers"]
+    fn the_htan_tables_have_every_patient_with_slides() {
+        use patina_core::clinical::{Patient, patients};
+        use patina_core::project::KeyValue;
+        let mut slides = Vec::new();
+        for study in &published_table("htan-patients").datasets {
+            let list = format!(
+                "{}/../../catalog/tables/{study}.tsv",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            let text = std::fs::read_to_string(list).unwrap();
+            let mut lines = text.lines().filter(|l| !l.starts_with('#'));
+            let mut names = lines.next().unwrap().split('\t');
+            let case = names.position(|n| n == "case").unwrap();
+            slides.extend(lines.map(|l| Slide {
+                id: l.split('\t').next().unwrap().to_owned(),
+                metadata: vec![KeyValue {
+                    source: format!("catalog:{study}"),
+                    key: CASE_KEY.into(),
+                    value: l.split('\t').nth(case).unwrap().to_owned(),
+                }],
+                ..Slide::default()
+            }));
+        }
+        let (told, tables) = add_published(&slides, &[]).unwrap();
+        assert_eq!((told.len(), tables.len()), (9, 9), "{told:#?}");
+        for t in told {
+            // Vanderbilt has no family history for 15, WUSTL no molecular tests.
+            let matched = match t["table"].as_str().unwrap() {
+                "htan-family-history" => 69 - 15,
+                "htan-molecular-tests" => 69 - 21,
+                "htan-vanderbilt-polyps-discovery" => 27,
+                "htan-vanderbilt-polyps-validation" => 2,
+                _ => 69,
+            };
+            let plan = &t["plan"];
+            assert_eq!(plan["matched"], matched, "{t}");
+            for c in plan["columns"].as_array().unwrap() {
+                assert_eq!(c["unfit"], 0, "{c}");
+            }
+        }
+        let all = patients(&tables, &slides);
+        assert_eq!(all.len(), 69);
+        let of = |p: &Patient, field: &str| {
+            let v = p.values.iter().find(|v| v.field == field)?;
+            assert!(v.differs.is_empty(), "{}: {v:?}", p.id);
+            v.value.clone()
+        };
+        for f in clinical::fields() {
+            let n = all.iter().filter(|p| of(p, &f.id).is_some()).count();
+            if n > 0 {
+                println!("{:<16} {n}", f.id);
+            }
+        }
+        for p in &all {
+            // Two of Vanderbilt's patients have none, and not an age of 0.
+            match of(p, "age").map(|a| a.parse::<f64>().unwrap()) {
+                Some(age) => assert!((18.0..100.0).contains(&age), "{}: {age}", p.id),
+                None => assert!(["HTA11_4781", "HTA11_4814"].contains(&&*p.id), "{}", p.id),
+            }
+            assert_eq!(of(p, "survival-days"), None);
+        }
+        let relapsed = all
+            .iter()
+            .filter(|p| p.study == "htan-wustl" && of(p, "recurrence").as_deref() == Some("yes"));
+        assert_eq!(relapsed.count(), 8);
+    }
+
+    fn published_table(id: &str) -> &'static Published {
+        published().iter().find(|p| p.id == id).unwrap()
     }
 }

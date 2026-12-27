@@ -437,6 +437,7 @@ fn identifies(csv: &Csv, i: usize) -> Option<&'static str> {
 pub enum Format {
     Csv,
     Xlsx,
+    Parquet,
     /// The Genomic Data Commons' service, asked about the project's patients.
     Gdc,
 }
@@ -452,7 +453,12 @@ pub struct Published {
     /// The catalog datasets whose patients it has.
     pub datasets: Vec<String>,
     pub format: Format,
+    /// With `parts`, `{part}` stands for each of them.
     pub url: String,
+    /// A table the publisher keeps in several files with the same columns,
+    /// one for each centre: what tells their addresses apart.
+    #[serde(default)]
+    pub parts: Vec<String>,
     pub page: String,
     pub licence: String,
     /// Where the licence of the table itself was read, and when.
@@ -487,6 +493,42 @@ const PUBLISHED: &[(&str, &str)] = &[
     (
         "duke-breast-cancer-mri.toml",
         include_str!("../../../catalog/clinical/duke-breast-cancer-mri.toml"),
+    ),
+    (
+        "htan-diagnoses.toml",
+        include_str!("../../../catalog/clinical/htan-diagnoses.toml"),
+    ),
+    (
+        "htan-exposures.toml",
+        include_str!("../../../catalog/clinical/htan-exposures.toml"),
+    ),
+    (
+        "htan-family-history.toml",
+        include_str!("../../../catalog/clinical/htan-family-history.toml"),
+    ),
+    (
+        "htan-follow-up.toml",
+        include_str!("../../../catalog/clinical/htan-follow-up.toml"),
+    ),
+    (
+        "htan-molecular-tests.toml",
+        include_str!("../../../catalog/clinical/htan-molecular-tests.toml"),
+    ),
+    (
+        "htan-patients.toml",
+        include_str!("../../../catalog/clinical/htan-patients.toml"),
+    ),
+    (
+        "htan-therapies.toml",
+        include_str!("../../../catalog/clinical/htan-therapies.toml"),
+    ),
+    (
+        "htan-vanderbilt-polyps-discovery.toml",
+        include_str!("../../../catalog/clinical/htan-vanderbilt-polyps-discovery.toml"),
+    ),
+    (
+        "htan-vanderbilt-polyps-validation.toml",
+        include_str!("../../../catalog/clinical/htan-vanderbilt-polyps-validation.toml"),
     ),
     (
         "nsclc-radiomics.toml",
@@ -536,6 +578,15 @@ pub fn published_for(slides: &[Slide]) -> Vec<&'static Published> {
 }
 
 impl Published {
+    /// The addresses of the table's files, in order.
+    pub fn urls(&self) -> Vec<String> {
+        if self.parts.is_empty() {
+            return vec![self.url.clone()];
+        }
+        let of = |p: &String| self.url.replace("{part}", p);
+        self.parts.iter().map(of).collect()
+    }
+
     pub fn reach(&self) -> Reach {
         Reach {
             catalog: self.datasets.clone(),
@@ -735,6 +786,7 @@ mod tests {
                 "{file}"
             );
             assert!(p.url.starts_with("https://") && p.page.starts_with("https://"));
+            assert_eq!(p.url.contains("{part}"), !p.parts.is_empty(), "{file}");
             assert_eq!(p.sample.is_some(), p.level == Level::Sample, "{file}");
             let sources: Vec<String> = p.columns.iter().map(|c| c.source.clone()).collect();
             clinical::check_columns(&p.columns, &sources).unwrap_or_else(|e| panic!("{file}: {e}"));
