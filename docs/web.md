@@ -44,7 +44,7 @@ A rail on the left goes between Home, Projects, Viewer, Work and Help (and
 Catalog on a site that has one), as in the Mac app; on a phone it is a bar
 along the bottom. Each place comes back as you left it: Projects at the
 open project, and Viewer at the same slide and view. **Work** lists the
-cases handed to you and opens their slides; signing them off is in the
+notes that mention you and the cases handed to you, and opens their slides; signing them off is in the
 Mac app.
 
 People who may change a project organise it on its page, as in the Mac app:
@@ -58,7 +58,8 @@ it with people and groups, answers requests for access and copies the link; over
 a slide it is in the account menu, and its link leads to the exact view
 ([Sharing one project](server.md#sharing-one-project)). Its **Summary** and
 **Patients** tabs count, filter and list its patients once it has a table about
-them ([Patient and sample data](reference/clinical.md#in-the-browser)). New projects are made under **Projects**, in the group you
+them ([Patient and sample data](reference/clinical.md#on-screen)), and **Patients in
+all projects** under **Projects** does it for every project you may see. New projects are made under **Projects**, in the group you
 choose if you are in several. Adding slides from files, and changing a
 slide's case, values or pixel size, is done in the Mac app.
 
@@ -104,7 +105,8 @@ signs in, and only Look, Cells and Compare are offered (see [A view-only
 site](view-only.md)).
 
 The Review task also holds the slide's notes. You can write one about the
-selected annotations, or about the part of the slide in view. An agent's are
+selected annotations, or about the part of the slide in view, reply to one,
+mention someone and resolve it ([how](notes.md#talking-about-a-slide)). An agent's are
 there too: what it said and found while reading the slide through Patina's MCP tools, with findings to
 accept, reject, put in your own words or make into an annotation,
 questions to answer, and Pause and Stop for a running agent. Compare

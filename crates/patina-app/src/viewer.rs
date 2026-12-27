@@ -38,6 +38,8 @@ use crate::wand::WandReader;
 mod agents;
 #[cfg(not(target_arch = "wasm32"))]
 mod alignments;
+#[cfg(not(target_arch = "wasm32"))]
+mod anatomy;
 mod asks;
 mod compare;
 #[cfg(not(target_arch = "wasm32"))]
@@ -395,7 +397,7 @@ fn merge_and_save(
     ))?;
     absorb(annotations, &open.saved_features, &fc).map_err(unread)?;
     open.revision = rev;
-    open.saved_generation = annotations.generation();
+    open.saved_generation = annotations.edits();
     open.saved_features = features_of(annotations);
     let plural = |n: usize| if n == 1 { "" } else { "s" };
     let mut note = "Annotations were also saved elsewhere; merged and saved both".to_owned();
@@ -474,6 +476,8 @@ struct OpenSlide {
     /// Explore plots and density layers (view state, not saved).
     explore: patina_core::explore::ExploreState,
     blackout: crate::blackout::Blackout,
+    /// Where two people's outlines differ, as last drawn.
+    differ: annotate::DifferCache,
     /// Agents' notes on this slide (Phase 15).
     notes: crate::notes::Notes,
     /// The mapping that knows this slide's published channel names, and
@@ -531,6 +535,7 @@ impl OpenSlide {
             detections: Detections::new(),
             explore: Default::default(),
             blackout: Default::default(),
+            differ: Default::default(),
             notes: Default::default(),
             generation: 0,
             overview_dirty: false,
@@ -907,6 +912,8 @@ pub(crate) struct State {
     put_away: Vec<Layer>,
     /// Detection sources and classes switched off in the layer list.
     det_filter: analysis::DetectionFilter,
+    /// Annotations coloured by person, and whose are hidden.
+    people: patina_core::people::PeopleView,
     /// Whether slide QC's outlines show, once someone has chosen.
     qc_outlines: Option<bool>,
     /// The layer list's detection counts, by detections generation: a
@@ -1031,6 +1038,9 @@ pub(crate) struct State {
     local_run: Option<crate::local_workflows::Job>,
     /// The detectors of the open project's server, by server URL.
     server_detectors: Option<(String, Vec<Arc<dyn Detector>>)>,
+    /// Outlining the anatomy on a scan.
+    #[cfg(not(target_arch = "wasm32"))]
+    anatomy: anatomy::Anatomy,
     /// The cell detection dialog, when open.
     analysis_dialog: Option<DetectDraft>,
     /// A detection file dialog to show (`export-csv`, ...).
@@ -1658,6 +1668,8 @@ impl State {
     fn put_series(&mut self, mut view: crate::series::SeriesView) {
         view.gestures = self.series_gestures;
         self.series_pending = None;
+        #[cfg(not(target_arch = "wasm32"))]
+        self.show_kept_anatomy(&mut view);
         self.series = Some(view);
         self.show_series_as(self.series_show);
     }
@@ -1722,7 +1734,31 @@ impl State {
         annotate::Hidden {
             classes: self.det_filter.hidden_classes.clone(),
             layers,
+            people: self.hidden_people(),
         }
+    }
+
+    /// The two people compared, where both drew on this slide.
+    fn compared(&self) -> Option<&patina_core::people::Between> {
+        let between = self.people.between.as_ref()?;
+        let people = annotate::people_of(&self.slide.as_ref()?.annotations);
+        [&between.first, &between.second]
+            .iter()
+            .all(|p| people.contains_key(p.as_str()))
+            .then_some(between)
+    }
+
+    /// Whose shapes are not drawn: everyone's but the two compared, or those
+    /// switched off.
+    fn hidden_people(&self) -> std::collections::BTreeSet<String> {
+        let (Some(b), Some(s)) = (self.compared(), &self.slide) else {
+            return self.people.hidden.clone();
+        };
+        annotate::people_of(&s.annotations)
+            .into_keys()
+            .filter(|p| *p != b.first && *p != b.second)
+            .map(str::to_owned)
+            .collect()
     }
 
     /// The open slide's measurements are still at the server: not asked
@@ -2190,7 +2226,7 @@ impl State {
             return;
         };
         let Some(s) = &mut self.slide else { return };
-        let generation = s.annotations.generation();
+        let generation = s.annotations.edits();
         let Some((seen, base)) = &self.ann_baseline else {
             self.ann_baseline = Some((generation, s.annotations.all().to_vec()));
             return;
@@ -2232,7 +2268,7 @@ impl State {
                 s.annotations.select(&selected);
                 // The baseline may hold changes not saved yet, so the
                 // next autosave writes it.
-                self.ann_baseline = Some((s.annotations.generation(), base));
+                self.ann_baseline = Some((s.annotations.edits(), base));
                 self.notice = Some(Notice::error(why));
             }
             None => self.ann_baseline = Some((generation, current.to_vec())),
@@ -2320,7 +2356,7 @@ impl State {
             if open.slide != slide || rev <= open.revision {
                 return;
             }
-            if s.annotations.generation() != open.saved_generation {
+            if s.annotations.edits() != open.saved_generation {
                 // Unsaved edits here: the save meets the conflict and merges.
                 open.retry_at = None;
                 self.project_autosave(f64::INFINITY, true);
@@ -2339,7 +2375,7 @@ impl State {
                 return;
             }
             open.revision = stored.revision;
-            open.saved_generation = s.annotations.generation();
+            open.saved_generation = s.annotations.edits();
             open.saved_features = features_of(&s.annotations);
             let after = s.annotations.all().len();
             self.ann_baseline = None;
@@ -2435,7 +2471,7 @@ impl State {
         let (p, s) = (self.project.as_ref()?, self.slide.as_ref()?);
         let open = p.open.as_ref()?;
         let conflicts = patina_core::geojson::conflicts(&s.annotations);
-        let refused = open.refused_generation == Some(s.annotations.generation());
+        let refused = open.refused_generation == Some(s.annotations.edits());
         let waiting = if open.retry_at.is_some() || refused {
             changed_count(&open.saved_features, &features_of(&s.annotations))
         } else {
@@ -2536,7 +2572,7 @@ impl State {
         if !force && open.retry_at.is_some_and(|t| clock < t) {
             return;
         }
-        let generation = s.annotations.generation();
+        let generation = s.annotations.edits();
         // What the server refused is sent again after the next change, or
         // when made to save now.
         let waits = !force && open.refused_generation == Some(generation);
@@ -3534,7 +3570,16 @@ impl Viewer for State {
         Some(self)
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    fn why_not(&self, id: &str) -> Option<String> {
+        self.why_no_anatomy(id.strip_prefix("anatomy.")?)
+    }
+
     fn series_op(&mut self, op: &str, args: &Value) -> patina_api::CommandResult {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(op) = op.strip_prefix("anatomy-") {
+            return self.anatomy_op(op, args);
+        }
         let text = |k: &str| args.get(k).and_then(Value::as_str);
         let start = args
             .get("slice")
@@ -3698,6 +3743,14 @@ impl Viewer for State {
         } else {
             self.det_filter.hidden_classes.insert(class.to_owned());
         }
+    }
+
+    fn people_view(&self) -> patina_core::people::PeopleView {
+        self.people.clone()
+    }
+
+    fn set_people_view(&mut self, view: patina_core::people::PeopleView) {
+        self.people = view;
     }
 
     fn layer_visible(&self, layer: Layer) -> bool {
@@ -4080,7 +4133,7 @@ impl Viewer for State {
             Ok(None) | Err(patina_core::PatinaError::Unsupported(_)) => {}
             Err(e) => s.notes.unsaved = Some(format!("Could not read this slide's notes: {e}")),
         }
-        let generation = s.annotations.generation();
+        let generation = s.annotations.edits();
         let saved_detections = s.detections.generation();
         s.annotations_unread = unread;
         if unread {
@@ -4271,7 +4324,7 @@ impl Viewer for State {
                 || a.id.starts_with("qc-")
                 || a.id.starts_with("wf-")
         };
-        let clean = s.annotations.generation() == open.saved_generation;
+        let clean = s.annotations.edits() == open.saved_generation;
         let old: Vec<String> = s
             .annotations
             .all()
@@ -4305,7 +4358,7 @@ impl Viewer for State {
         }
         open.revision = saved.revision;
         if clean {
-            open.saved_generation = s.annotations.generation();
+            open.saved_generation = s.annotations.edits();
         }
     }
 
@@ -5884,6 +5937,7 @@ impl ViewerApp {
                 hidden,
                 put_away: Vec::new(),
                 det_filter: Default::default(),
+                people: Default::default(),
                 qc_outlines: None,
                 det_summary: None,
                 layer_info: None,
@@ -6003,6 +6057,8 @@ impl ViewerApp {
                 #[cfg(not(target_arch = "wasm32"))]
                 local_run: None,
                 server_detectors: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                anatomy: Default::default(),
                 analysis_dialog: None,
                 analysis_file: None,
                 table: TableUi::default(),
@@ -8661,6 +8717,7 @@ impl ViewerApp {
         let (frame, screen, ppp) = (st.frame, st.screen, st.ppp);
         let clear = st.clear();
         let (hidden, read_only) = (st.hidden_shapes(), !st.may_annotate());
+        let compared = st.compared().cloned();
 
         let Some(s) = &mut st.slide else {
             self.idle_frames = self.idle_frames.saturating_add(1);
@@ -9035,11 +9092,16 @@ impl ViewerApp {
         }
         let opts = annotate::PaintOptions {
             show: !st.hidden.contains(&Layer::Annotations),
-            fill: !st.hidden.contains(&Layer::AnnotationFill),
+            // Only the differences are filled while two people are compared.
+            fill: !st.hidden.contains(&Layer::AnnotationFill) && compared.is_none(),
             names: !st.hidden.contains(&Layer::AnnotationNames),
             labels,
             hidden,
             read_only,
+            people: annotate::people_colors(
+                &s.annotations,
+                st.people.by_person || compared.is_some(),
+            ),
         };
         if !st.hidden.contains(&Layer::Detections) {
             analysis::paint(
@@ -9068,6 +9130,11 @@ impl ViewerApp {
         #[cfg(not(target_arch = "wasm32"))]
         st.trident.paint(&painter, &vp, screen);
         let hover = ctx.input(|i| i.pointer.hover_pos());
+        if let Some(between) = compared.filter(|_| opts.show) {
+            let d = s.differ.of(&s.annotations, &between);
+            let alpha = 0.55 * st.draw.opacity;
+            annotate::paint_differences(&painter, d, &between, &opts, alpha, &vp, screen);
+        }
         annotate::paint(
             &painter,
             &s.annotations,
@@ -9167,6 +9234,7 @@ impl ViewerApp {
             || self.state.guides.fetching()
             || self.state.alignments.busy()
             || self.state.local_run.is_some()
+            || self.state.anatomy.running()
         {
             return false;
         }
@@ -9336,9 +9404,26 @@ impl ViewerApp {
                 self.state.series_show == crate::series::Show::Beside && self.state.slide.is_some();
             v.insets = if self.options.shell { insets } else { [0.0; 4] };
         }
-        let close = self.state.series.as_mut().is_some_and(|v| v.ui(ui));
+        // Keep the scan and its list clear of a guided demo's card.
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.state.guides.reserved() > 0.0 {
+            egui::Panel::bottom("series-guide-room")
+                .exact_size(self.state.guides.reserved() as f32)
+                .resizable(false)
+                .show_separator_line(false)
+                .show(ui, |_| {});
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.state.anatomy.running() {
+            egui::Panel::bottom("series-status").show(ui, |ui| {
+                ui.horizontal(|ui| self.state.anatomy.progress_ui(ui, &mut self.pending));
+            });
+        }
+        let asked = self.state.series.as_mut().map(|v| v.ui(ui));
+        let asked = asked.unwrap_or_default();
+        self.pending.extend(asked.run);
         let loading = self.state.series.as_ref().is_some_and(|v| !v.done());
-        if close {
+        if asked.close {
             self.state.series = None;
         }
         // Settled (for `wait` and screenshots) once every slice has loaded.
@@ -9424,6 +9509,13 @@ impl ViewerApp {
                 "size": [sl.info().width(), sl.info().height()],
                 "mpp": sl.info().microns_per_pixel,
                 "hidden_cells": s.det_filter.hidden_classes,
+                // Annotations by person, and whose are hidden.
+                "by_person": s.people.by_person,
+                "hidden_people": s.people.hidden,
+                // The two whose differences are filled in.
+                "differ": s.compared().map(|b| serde_json::json!({
+                    "first": b.first, "second": b.second, "class": b.class,
+                })),
                 "draw_class": s.draw.picked_class,
                 "background_fill": s.background_fill().name(),
                 "scroll": match s.slide_scroll {
@@ -9757,7 +9849,8 @@ impl ViewerApp {
         let st = &mut self.state;
         let qc_shown = st.layer_visible(Layer::QcOutlines);
         let pending_values = st.measurements_pending();
-        let Some(s) = &st.slide else { return };
+        let compared = st.compared().cloned();
+        let Some(s) = &mut st.slide else { return };
         let generation = (s.detections.generation(), s.detections.len());
         if st.det_summary.as_ref().map(|d| d.0) != Some(generation) {
             let layers = analysis::detection_layers(&s.detections, s.annotations.classes());
@@ -9786,10 +9879,17 @@ impl ViewerApp {
             }
             st.layer_info.as_ref().map(|l| l.1.clone())
         });
+        let mpp = s.info().microns_per_pixel;
+        let differ = compared.map(|b| {
+            let d = s.differ.of(&s.annotations, &b);
+            annotate::differences_text(d, &b, mpp)
+        });
         let mut layers = annotate::LayerList {
             qc_shown,
             hidden: &mut st.hidden,
             filter: &mut st.det_filter,
+            people: &mut st.people,
+            differ,
             detections,
             has_measurements: !s.detections.columns().is_empty() || pending_values,
             info,
@@ -9864,6 +9964,8 @@ impl ViewerApp {
             self.state.models_dialog = keep;
             self.pending.extend(run);
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        self.pending.extend(self.state.anatomy_dialogs(ctx));
         if let Some(d) = self.state.measure_dialog.take() {
             let cells = self.state.slide.as_ref().map_or(0, |s| s.detections.len());
             let channels = self.state.channel_names().len().max(2);
@@ -12348,6 +12450,8 @@ impl eframe::App for ViewerApp {
         self.state.poll_server_job();
         #[cfg(not(target_arch = "wasm32"))]
         self.state.poll_local_run();
+        #[cfg(not(target_arch = "wasm32"))]
+        self.state.poll_anatomy();
         self.state.poll_embed();
         #[cfg(target_arch = "wasm32")]
         self.state.poll_detections();

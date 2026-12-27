@@ -1,11 +1,14 @@
 // Hash routes, so the server needs no rewrite rules:
 //   #/                                  Home
 //   #/projects                          every project
+//   #/patients[/list]                   what is known of the patients of all
+//                                       projects, or a row for each
 //   #/projects/P                        a project's slides
 //   #/projects/P/summary                what is known of its patients
 //   #/projects/P/patients[/ID[?study=D]] the patients, or one of them; D is
 //                                       the catalog dataset, if there is one
 //   #/projects/P/slides/S[?view=x,y,z]  the viewer
+//          [?note=ID]                 with this note shown
 //          [?with=SCAN]               with a scan beside it: study:ST or
 //                                       idc:UUID, as below
 //   #/projects/P/studies/ST[?series=SE] the slice viewer, on a study in the
@@ -29,6 +32,8 @@ export const route = $state({
   project: null,
   slide: null,
   view: null,
+  /// The note asked for, on the slide.
+  note: null,
   /// The scan shown, alone or beside the slide: study:<UID> in the
   /// project's archive, or idc:<CRDC series UUID> (or idc-nc:, idc-2:).
   scan: null,
@@ -48,6 +53,9 @@ export const route = $state({
   /// The catalog's query, as written.
   query: "",
 });
+
+/// In place of a project: all that the person may see.
+export const ALL = "*";
 
 /// Where each place was left, for the rail to go back to: the addresses of
 /// the open project, the open image (with its view) and the catalog's page.
@@ -90,7 +98,7 @@ function parse() {
     const q = new URLSearchParams(location.hash.slice(1));
     route.scan = q.get("radiology");
     sliceOf(q);
-    route.project = route.slide = route.series = route.view = null;
+    route.project = route.slide = route.series = route.view = route.note = null;
     route.name = "viewer";
     return;
   }
@@ -105,7 +113,7 @@ function parse() {
     route.page = asked?.page ?? Math.max(1, Math.trunc(Number(q.get("page"))) || 1);
     route.query = query ?? "";
     if (!route.dataset) datasetFilters = route.query;
-    route.project = route.slide = route.scan = route.series = route.view = null;
+    route.project = route.slide = route.scan = route.series = route.view = route.note = null;
     route.name = "catalog";
     return;
   }
@@ -117,16 +125,17 @@ function parse() {
     parts[2] === "studies" && parts[3] ? `study:${parts[3]}`
     : parts[2] === "scans" && parts[3] ? (parts[3].includes(":") ? parts[3] : `idc:${parts[3]}`)
     : route.slide ? q.get("with") : null;
-  route.tab = ["summary", "patients"].includes(parts[2]) ? parts[2] : "images";
+  route.tab = parts[0] === "patients" ? (parts[1] === "list" ? "patients" : "summary") : ["summary", "patients"].includes(parts[2]) ? parts[2] : "images";
   route.patient = parts[2] === "patients" ? parts[3] ?? null : null;
   route.study = route.patient ? q.get("study") ?? "" : "";
   // A demo's slides are a project too, whose page is the demo.
   route.tour = parts[0] === "tours" ? (parts[1] ?? null) : route.project && !parts[2] ? (route.project.match(/^guide\.(.+)$/)?.[1] ?? null) : null;
+  route.note = route.slide ? q.get("note") : null;
   route.series = route.slide ? null : q.get("series");
   sliceOf(q);
   const group = parts[0] === "people" ? Number(parts[1]) : NaN;
   route.group = Number.isInteger(group) ? group : null;
-  route.name = route.slide || route.scan ? "viewer" : route.tour ? "tour" : route.project ? "project" : ["projects", "work", "people"].includes(parts[0]) ? parts[0] : "home";
+  route.name = route.slide || route.scan ? "viewer" : route.tour ? "tour" : route.project ? "project" : ["projects", "patients", "work", "people"].includes(parts[0]) ? parts[0] : "home";
 }
 
 /// The dataset and page (from 1) behind a catalog project's id, else null.
@@ -148,9 +157,11 @@ export const href = {
     const c = catalogPage(p);
     return c ? href.catalog(c.dataset, c.page) : `#/projects/${encodeURIComponent(p)}`;
   },
-  tab: (p, tab) => (tab === "images" ? href.project(p) : `#/projects/${encodeURIComponent(p)}/${tab}`),
+  tab: (p, tab) => (p === ALL ? `#/patients${tab === "patients" ? "/list" : ""}` : tab === "images" ? href.project(p) : `#/projects/${encodeURIComponent(p)}/${tab}`),
+  /// A patient's page, in the project `p`.
   patient: (p, { id, study }) => `${href.tab(p, "patients")}/${encodeURIComponent(id)}${study ? `?study=${encodeURIComponent(study)}` : ""}`,
   slide: (p, s) => `#/projects/${encodeURIComponent(p)}/slides/${encodeURIComponent(s)}`,
+  note: (p, s, n) => `${href.slide(p, s)}?note=${encodeURIComponent(n)}`,
   /// A scan by its key: study:<UID>, idc:<UUID>, or idc-nc: and idc-2: for
   /// the Imaging Data Commons' other buckets.
   scan: (p, key) => {

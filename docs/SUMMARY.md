@@ -28,7 +28,9 @@
 - [Figure mode](figures.md)
 - [Review mode](review-mode.md)
 - [Radiology: the slice viewer](radiology.md)
+- [Outlining anatomy on CT](anatomy.md)
 - [Cohort studies: tumour features and survival](cohorts.md)
+- [Adding a method](new-methods.md)
 
 # Work and review
 
@@ -63,7 +65,7 @@
 - [Driving Patina from an AI agent (MCP)](mcp.md)
 - [Which AI may see patient data](ai-approval.md)
 - [PHI mode](phi-mode.md)
-- [Agent notes](notes.md)
+- [Notes](notes.md)
 - [Claude Code](claude-code.md)
 
 # Reference

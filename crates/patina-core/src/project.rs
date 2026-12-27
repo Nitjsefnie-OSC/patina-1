@@ -12,7 +12,7 @@ use std::sync::Mutex;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
-use crate::clinical::Table;
+use crate::clinical::{Patient, Place, Table};
 use crate::scans::ScanSet;
 use crate::{MaybeSendSync, PatinaError, Result};
 
@@ -720,6 +720,10 @@ pub struct SlideFilter {
     /// Only slides with agent findings to review or questions to answer.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub notes_to_review: bool,
+    /// Only slides whose notes wait for this login: a mention, or an agent's
+    /// finding or question when the agent acted for them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes_for: Option<String>,
 }
 
 impl SlideFilter {
@@ -741,6 +745,7 @@ impl SlideFilter {
                 .all(|t| s.tags.iter().any(|x| x.eq_ignore_ascii_case(t)))
             && self.metadata.iter().all(|c| c.matches(s))
             && (!self.notes_to_review || s.notes.to_review())
+            && self.notes_for.as_ref().is_none_or(|l| s.notes.waits_for(l))
     }
 
     /// True when nothing narrows the scope's slides.
@@ -748,7 +753,12 @@ impl SlideFilter {
         self.name.as_ref().is_none_or(String::is_empty)
             && self.tags.is_empty()
             && self.metadata.is_empty()
-            && !self.notes_to_review
+            && !self.about_notes()
+    }
+
+    /// Only slides with notes can pass, so a store need not read the others.
+    pub fn about_notes(&self) -> bool {
+        self.notes_to_review || self.notes_for.is_some()
     }
 }
 
@@ -1500,6 +1510,33 @@ pub trait ProjectStore: MaybeSendSync {
     /// The project's tables of patients and samples, the oldest first.
     async fn list_clinical(&self, _project: &ProjectId) -> Result<Vec<Table>> {
         Ok(Vec::new())
+    }
+
+    /// Its patients: of its slides and of every scan it has, with what the
+    /// tables say about them.
+    async fn list_patients(&self, project: &ProjectId) -> Result<Vec<Patient>> {
+        let mut images = self.query_slides(project, &SlideQuery::default()).await?;
+        images.extend(crate::scans::as_images(&self.list_scans(project).await?));
+        let tables = self.list_clinical(project).await?;
+        Ok(crate::clinical::patients(&tables, &images))
+    }
+
+    /// The patients of every project here that has patient data, as one list
+    /// ([`crate::clinical::across`]), and those projects.
+    async fn patients_across(&self) -> Result<(Vec<Patient>, Vec<Place>)> {
+        let (mut all, mut places) = (Vec::new(), Vec::new());
+        for p in self.list_projects().await? {
+            if self.list_clinical(&p.id).await?.is_empty() {
+                continue;
+            }
+            let place = Place {
+                id: p.id.to_string(),
+                name: p.name,
+            };
+            all.push((place.clone(), self.list_patients(&p.id).await?));
+            places.push(place);
+        }
+        Ok((crate::clinical::across(all, true), places))
     }
 
     /// Add a table, or replace the one with its id. Returns it as stored,

@@ -18,6 +18,7 @@
   import { hf, loadAccount, closed } from "../lib/huggingface.svelte.js";
   import { pts, filtering as choosing, loadTables, loadSummary, loadList, question, order } from "../lib/patients.svelte.js";
   import { sharing, sharingOn, loadSharing, faces } from "../lib/sharing.svelte.js";
+  import { newFrom, newWords } from "../lib/news.svelte.js";
   import AskAccess from "../parts/AskAccess.svelte";
   import Face from "../parts/Face.svelte";
   import Icon from "../parts/Icon.svelte";
@@ -190,7 +191,7 @@
     <a class={["tile", i.kind]} href={linkTo(id, i)}>
       <Picture image={i} />
       {#if scans}<span class="kind">{i.label}</span>{/if}
-      <span class="name">{i.name}{#if i.detail}<small>{i.detail}</small>{/if}{#if i.tags?.length}<small>{i.tags.join(", ")}</small>{/if}</span>
+      <span class="name">{i.name}{#if i.detail}<small>{i.detail}</small>{/if}{#if i.tags?.length}<small>{i.tags.join(", ")}</small>{/if}{#if i.kind === "slide" && newFrom(id, i.id).length}<small class="new">{newWords(newFrom(id, i.id))}</small>{/if}</span>
     </a>
     {#if canOrganise && i.kind === "slide"}<label class="tick"><input type="checkbox" aria-label="Tick {i.name}" checked={ticked.includes(i.id)} onchange={() => tick(i)} /></label>{/if}
   </li>
@@ -372,10 +373,6 @@
 <style>
   .own { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; background: var(--panel); border: 1px solid var(--accent); border-radius: 10px; padding: 10px 14px; }
   .own .grow { flex: 1 1 16rem; } .own button { min-height: 44px; }
-  .tabs { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--line); margin: 4px 0 16px; overflow-x: auto; }
-  .tabs a { text-decoration: none; padding: 9px 14px; color: var(--muted); border-bottom: 2px solid transparent; }
-  .tabs a:hover { color: var(--text); } .tabs a[aria-current] { color: var(--text); border-color: #00a888; }
-  .tabs button { margin-left: auto; border-color: transparent; }
   .offered { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin: 0 0 14px; }
   .title { display: flex; align-items: flex-start; gap: 12px; }
   .title + p { margin-top: 0; } .title { margin-bottom: 10px; } .title h1 { margin: 0; flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -384,6 +381,7 @@
   .more { font-size: 12px; color: var(--muted); padding-left: 12px; }
   .share em { min-width: 18px; padding: 0 5px; border-radius: 9px; background: #6ea8fe; color: #0b1626; font: 650 12px/18px system-ui; }
   @media (max-width: 720px), (max-width: 960px) and (max-height: 500px) { .share { min-height: 44px; } .faces > :global(:nth-child(n + 3)) { display: none; } }
+  .new { color: #6ea8fe; font-weight: 600; }
   .tick { position: absolute; left: 0; top: 0; padding: 10px; cursor: pointer; }
   .tick input { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
   .grid li { position: relative; }
@@ -405,7 +403,6 @@
   .said { position: fixed; z-index: 31; left: calc(50% + var(--rail) / 2); transform: translateX(-50%); bottom: calc(var(--tabs) + 16px); width: max-content; max-width: min(520px, calc(100vw - var(--rail) - 24px)); display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 16px; background: var(--raised); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 24px #000a; }
   .said .grow { overflow-wrap: anywhere; } .said .ghost { border-color: transparent; display: grid; place-items: center; }
   @media (min-width: 900px) { .sided { display: grid; grid-template-columns: 210px minmax(0, 1fr); column-gap: 28px; } }
-  @media (max-width: 720px), (max-width: 960px) and (max-height: 500px) { .tabs { gap: 0; } .tabs a, .tabs button { min-height: 44px; display: flex; align-items: center; padding: 9px 10px; white-space: nowrap; } }
   @media (max-width: 899px) {
     .side { margin-bottom: 14px; }
     .show { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; text-align: left; }

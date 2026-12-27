@@ -7,7 +7,7 @@ import { session, publicSite } from "./session.svelte.js";
 import { catalog } from "./catalog.svelte.js";
 import { api } from "./api.js";
 
-/// The cases handed to the person: GET /api/v1/my-work.
+/// What waits for the person: GET /api/v1/my-work.
 export const work = $state({ mine: null, error: null });
 
 /// A public site hands out no cases.
@@ -26,7 +26,7 @@ export async function loadWork() {
 /// `{ id, name, icon, about, to, now, count }`: `to` is null while there is
 /// nothing to go to, and `about` then says why.
 export function places() {
-  const at = route.name === "project" ? "projects" : route.name;
+  const at = ["project", "patients"].includes(route.name) ? "projects" : route.name;
   const place = (id, name, icon, about, to, count = 0) => ({ id, name, icon, about, to, count, now: at === id });
   return [
     place("home", "Home", "home", "Carry on where you left off, projects and recent slides", href.home()),
@@ -34,6 +34,6 @@ export function places() {
     place("projects", "Projects", "folders", "The open project, or all projects", at === "projects" ? href.projects() : (left.project ?? href.projects())),
     place("viewer", "Viewer", "scope", left.viewer ? "The open slide" : "Open a slide first", left.viewer),
     ...(catalog.data ? [place("catalog", "Catalog", "data", "Slides from public datasets", at === "catalog" ? href.catalog() : (left.catalog ?? href.catalog()))] : []),
-    ...(hasWork() ? [place("work", "Work", "work", "Cases handed to you", href.work(), work.mine?.counts?.open_cases ?? 0)] : []),
+    ...(hasWork() ? [place("work", "Work", "work", "Cases handed to you, and notes that mention you", href.work(), (work.mine?.counts?.open_cases ?? 0) + (work.mine?.mentions?.length ?? 0))] : []),
   ];
 }
