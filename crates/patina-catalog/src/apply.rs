@@ -322,6 +322,13 @@ fn detection_layer_slide(
     if !check.is_empty() {
         run["check"] = json!(check);
     }
+    // Where cells were looked for, as Patina's own runs say it.
+    if let Some(searched) = layer.searched(&row.slide) {
+        run["region"] = json!(searched);
+    }
+    if layer.rejected(&row.slide) {
+        run["rejected"] = json!(true);
+    }
     run["detections"] = json!(n);
     run["time"] = json!(crate::resolve::now_rfc3339());
     dets.runs.push(run);
