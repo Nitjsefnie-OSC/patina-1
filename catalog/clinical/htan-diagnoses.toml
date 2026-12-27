@@ -1,0 +1,74 @@
+# Checked 2026-12-27 against the five files of IDC release 26. They have the
+# same columns; a new release has another address.
+schema = 1
+id = "htan-diagnoses"
+name = "HTAN: diagnoses"
+datasets = ["htan-hms", "htan-ohsu", "htan-tnp-sardana", "htan-vanderbilt", "htan-wustl"]
+format = "parquet"
+url = "https://idc-open-metadata.s3.amazonaws.com/bigquery_export/idc_v26_clinical/{part}/000000000000.parquet"
+parts = ["htan_hms_diagnosis", "htan_ohsu_diagnosis", "htan_tnp_sardana_diagnosis", "htan_vanderbilt_diagnosis", "htan_wustl_diagnosis"]
+page = "https://learn.canceridc.dev/data/organization-of-data/clinical"
+licence = "Open data, no licence stated for the tables. The collections' images are CC BY 4.0"
+licence_seen = "HTAN's documentation lists de-identified clinical data as open access, and IDC says all its data is public; neither names a licence for these tables, 2026-12-27"
+citation = "Rozenblatt-Rosen et al. 2020, https://doi.org/10.1016/j.cell.2020.03.053; tables: NCI Imaging Data Commons, release 26"
+patient = "dicom_patient_id"
+notes = [
+    "Vanderbilt gives no diagnosis, age, stage or grade: nearly every value is Not Reported, and its age of 0 days is read as not stated. The polyp tables of its paper have the age of 28 of the 30.",
+    "Days_to_Last_Follow_up is 6573 for every patient of the other four centres, so it is no real follow-up time.",
+    "Progression_or_Recurrence here is not compared. For WUSTL it says No for all 21 patients, while its follow-up table says Yes for 8 of them.",
+    "The grading system is not stated. HMS gives low or high grade, WUSTL and SARDANA G1 to G4.",
+    "WUSTL and SARDANA give T, N and M but no stage group.",
+]
+
+[[columns]]
+source = "Age_at_Diagnosis"
+field = "age"
+detail = "at diagnosis"
+scale = 0.0027378507871321013
+values = { "0" = "" }
+
+[[columns]]
+source = "Primary_Diagnosis"
+field = "diagnosis"
+
+[[columns]]
+source = "Tissue_or_Organ_of_Origin"
+field = "site"
+
+[[columns]]
+source = "AJCC_Pathologic_Stage"
+field = "stage"
+detail = "pathologic"
+
+[[columns]]
+source = "AJCC_Pathologic_T"
+field = "t"
+detail = "pathologic"
+
+[[columns]]
+source = "AJCC_Pathologic_N"
+field = "n"
+detail = "pathologic"
+
+[[columns]]
+source = "AJCC_Pathologic_M"
+field = "m"
+detail = "pathologic"
+
+[[columns]]
+source = "AJCC_Clinical_M"
+field = "m"
+detail = "clinical"
+
+[[columns]]
+source = "AJCC_Staging_System_Edition"
+field = "stage-edition"
+
+[[columns]]
+source = "Tumor_Grade"
+field = "grade"
+detail = "system not stated"
+
+[[columns]]
+source = "Prior_Treatment"
+field = "prior-treatment"

@@ -33,6 +33,9 @@ Protecting patient data is a plan of its own:
 Tried on a public study of 80 patients with 3.9 million published nuclei: the
 totals, survival curves and saved table matched independent counts.
 
+The five HTAN studies in the catalog got their tables on 2026-12-27: all 69
+patients with slides are in them.
+
 ## Next
 
 - A clinician looks over the [shared fields](../docs/reference/clinical.md#where-the-files-are)

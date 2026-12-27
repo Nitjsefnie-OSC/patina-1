@@ -24,6 +24,9 @@ flate2 = "1"
 # Spreadsheets of clinical data are zip files.
 zip = { version = "9", default-features = false, features = ["deflate"] }
 base64 = "0.22"
+# The clinical tables of the Imaging Data Commons.
+bytes = "1"
+parquet = { version = "60", default-features = false, features = ["snap", "zstd"] }
 # Some Xenium runs are published as tar archives.
 tar = { version = "0.4", default-features = false }
 

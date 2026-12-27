@@ -32,11 +32,20 @@ and citation.
 | --- | --- | --- |
 | TCGA, all studies in the catalog | Patients and samples, from the Genomic Data Commons | Open data; don't try to identify anyone |
 | SurGen, SR386 and SR1482 | Patients, from BioStudies | CC BY 4.0 |
+| HTAN, the five studies in the catalog | Patients, diagnoses, follow-up, treatments, molecular tests, exposures and family history, from the Imaging Data Commons | Open data, no licence stated for the tables |
+| HTAN Vanderbilt | Specimens of colorectal polyps with the patients' ages, from the supplement of Chen et al. 2021 | CC BY-NC-ND 4.0 |
 | Duke breast MRI | Patients, from TCIA | CC BY-NC 4.0 |
 | NSCLC-Radiomics | Patients, from TCIA | CC BY-NC 3.0 |
 
 The last two are studies of scans. See [Scans in a project](#scans-in-a-project)
 for how their patients join.
+
+HTAN's tables differ in how much they say. Vanderbilt's 30 patients have sex and
+vital status there, but no age, diagnosis, stage or grade. The study's paper gives
+the age of 28 of them. No centre gives survival
+time in a form that can be compared, so there is no survival curve for HTAN. The
+results of molecular tests are on each patient's page, but you can't filter by a
+gene.
 
 ## The format of a published table
 
@@ -45,7 +54,7 @@ schema = 1
 id = "nsclc-radiomics"             # fixed: a stored table has it
 name = "NSCLC-Radiomics: clinical data"
 datasets = ["nsclc-radiomics"]     # catalog ids whose patients it has
-format = "csv"                     # csv, xlsx or gdc
+format = "csv"                     # csv, xlsx, parquet or gdc
 url = "https://..."                # the table itself
 page = "https://..."               # the publisher's page about it
 licence = "CC-BY-NC-3.0"
@@ -70,7 +79,9 @@ text means "not stated", and `*` is every value not named. `scale` turns a
 number into the field's unit. `before` is put in front of the patient's number
 where the slides' cases have more than the table does. A table of samples has
 `level = "sample"` and names its `sample` column. A spreadsheet has a `sheet`,
-a `header_row` and a `first_row`.
+a `header_row` and a `first_row`. A table kept in several files with the same
+columns, such as one for each centre, lists what tells them apart in `parts`,
+and its `url` has `{part}` in that place.
 
 ## Tables that Patina measured
 
@@ -139,7 +150,9 @@ app. A filter set in one stays on in the other and in the project's images
   each patient. Click a dot to open its patient.
 - **Patients** is a table that sorts by any shared field. A patient's page has
   their scans and slides together, the shared fields, and every column of every
-  table as published.
+  table as published. Where a table has several rows for the patient, such as
+  one for each test, they are one entry: first what is the same in all rows,
+  then a line for each with the columns that differ.
 - **Save as a table** on the Patients tab saves the patients who fit as CSV: a
   column for each shared field, with how it was stated where that is known, and
   for each measured number shown. The file has the patients' names as the

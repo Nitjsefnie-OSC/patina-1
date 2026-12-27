@@ -1,0 +1,25 @@
+# Checked 2026-12-27 against the five files of IDC release 26. They have the
+# same columns; a new release has another address.
+schema = 1
+id = "htan-patients"
+name = "HTAN: patients"
+datasets = ["htan-hms", "htan-ohsu", "htan-tnp-sardana", "htan-vanderbilt", "htan-wustl"]
+format = "parquet"
+url = "https://idc-open-metadata.s3.amazonaws.com/bigquery_export/idc_v26_clinical/{part}/000000000000.parquet"
+parts = ["htan_hms_demographics", "htan_ohsu_demographics", "htan_tnp_sardana_demographics", "htan_vanderbilt_demographics", "htan_wustl_demographics"]
+page = "https://learn.canceridc.dev/data/organization-of-data/clinical"
+licence = "Open data, no licence stated for the tables. The collections' images are CC BY 4.0"
+licence_seen = "HTAN's documentation lists de-identified clinical data as open access, and IDC says all its data is public; neither names a licence for these tables, 2026-12-27"
+citation = "Rozenblatt-Rosen et al. 2020, https://doi.org/10.1016/j.cell.2020.03.053; tables: NCI Imaging Data Commons, release 26"
+patient = "dicom_patient_id"
+notes = [
+    "Survival time is not compared: the tables give no days from diagnosis to death or last contact. Which day the numbers of days are counted from differs between the centres and is not stated in the table. Those in the thousands fit counting from birth.",
+]
+
+[[columns]]
+source = "Gender"
+field = "sex"
+
+[[columns]]
+source = "Vital_Status"
+field = "vital-status"

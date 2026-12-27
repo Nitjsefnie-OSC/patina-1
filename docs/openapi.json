@@ -22282,7 +22282,7 @@
       },
       "Published": {
         "type": "object",
-        "description": "A row of a table, as it was published.",
+        "description": "What a table says about a patient or a sample, as it was published.",
         "required": [
           "table",
           "origin",
@@ -22318,7 +22318,23 @@
                 }
               ]
             },
-            "description": "Column and value, without the empty ones."
+            "description": "Column and value, without the empty ones. Of several rows, those that\nare the same in all."
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Where the table has several rows, such as one for each test: the\ncolumns in which they differ, and each row's values for those."
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
           }
         }
       },

@@ -79,7 +79,7 @@
 </script>
 
 {#snippet wrong()}{#if failed}<p class="error" role="alert">{failed}</p>{/if}{/snippet}
-{#snippet origin(o)}<small>{o.licence || "Licence not stated"}{#if safe(o.page)} · <a href={o.page} target="_blank" rel="noopener">Source</a>{/if}</small>{/snippet}
+{#snippet origin(o)}<small>{o.licence || "Licence not stated"}{#if safe(o.page)}{" · "}<a href={o.page} target="_blank" rel="noopener">Source</a>{/if}</small>{/snippet}
 
 {#if step === "published"}
   <Dialog title="Add published patient data" wide action={offers?.some((o) => o.plan) ? "Add" : null} cancel={offers?.some((o) => o.plan) ? "Cancel" : "Close"} ready={picked.length > 0} onsubmit={() => went(d.addPublished($state.snapshot(picked)))} {onclose}>

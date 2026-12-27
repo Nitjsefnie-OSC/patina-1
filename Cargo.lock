@@ -6328,8 +6328,10 @@ name = "patina-catalog"
 version = "0.2.2"
 dependencies = [
  "base64 0.22.1",
+ "bytes",
  "flate2",
  "md-5 0.10.6",
+ "parquet",
  "patina-core",
  "patina-slide",
  "pollster",
