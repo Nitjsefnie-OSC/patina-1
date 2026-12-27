@@ -90,9 +90,7 @@ fn run(args: &mut Vec<String>) -> Result<(), String> {
         .find(|e| e.id == *id)
         .ok_or_else(|| format!("no dataset {id:?} in the catalog (`patina catalog list`)"))?;
     let store = connect(&url, config.as_deref())?;
-    if !store.own_accounts()
-        && let Some(why) = entry.server_refusal()
-    {
+    if let Some(why) = entry.server_refusal(store.own_accounts()) {
         return Err(why);
     }
 

@@ -2,6 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
+use patina_slide::accounts::Access;
+
 use crate::{Entry, Lock, all, fetch, find, resolve};
 
 pub const USAGE: &str = "Usage: patina catalog <command> [options]
@@ -680,23 +682,25 @@ fn access(e: &Entry) -> Result<(), String> {
         println!("{}: open to anyone", e.id);
         return Ok(());
     }
-    let repo = e
-        .account_repo()
+    let (site, what) = e
+        .account()
         .ok_or_else(|| format!("{}: Patina cannot sign in to its source yet", e.id))?;
-    let token = patina_slide::hf::token();
+    let token = site.token();
     let access = match &token {
-        None => patina_slide::hf::Access::NoToken,
-        Some(t) => patina_slide::hf::check_access(repo, Some(t)),
+        None => Access::NoToken,
+        Some(t) => site.check_access(&what, Some(t)),
     };
-    if access == patina_slide::hf::Access::Granted {
-        println!("{}: {}", e.id, access.message());
+    let says = site.message(&access);
+    if access == Access::Granted {
+        println!("{}: {says}", e.id);
         return Ok(());
     }
-    let mut why = format!("{}: {}\nterms: {}", e.id, access.message(), e.terms_url());
+    let mut why = format!("{}: {says}\nterms: {}", e.id, e.terms_url());
     if token.is_none() {
         why.push_str(&format!(
-            "\nnew token: {}\nor set HF_TOKEN",
-            patina_slide::hf::NEW_TOKEN_PAGE
+            "\nnew token: {}\nor set {}",
+            site.new_token_page(),
+            site.variable()
         ));
     }
     Err(why)
@@ -711,10 +715,7 @@ fn show(e: &Entry) {
     }
     println!("terms      {}", e.terms);
     if e.needs_account() {
-        println!(
-            "access     your own account, once you accept the terms: {}",
-            e.terms_url()
-        );
+        println!("access     {}: {}", e.access_note(), e.terms_url());
     }
     println!("homepage   {}", e.homepage);
     println!("citation   {}", e.citation);

@@ -27,6 +27,7 @@ use std::sync::Arc;
 
 use patina_core::{PatinaError, Result, TileSource};
 
+pub mod accounts;
 pub mod copies;
 mod dicom;
 pub mod hf;
@@ -38,6 +39,7 @@ mod ome_zarr;
 pub mod sigv4;
 pub mod source;
 pub mod stream;
+pub mod synapse;
 mod tiff;
 mod wsi;
 
@@ -93,8 +95,8 @@ pub fn open(path: impl AsRef<Path>) -> Result<Arc<dyn TileSource>> {
         }
         return Ok(Arc::new(ome));
     }
-    // wsi-rs can't decode these.
-    if ome_tiff::lacks_huffman_tables(path)
+    // wsi-rs can't decode the first, and shows the second with no levels.
+    if (ome_tiff::lacks_huffman_tables(path) || ome_tiff::is_one_image(path))
         && let Ok(slide) = OmeTiffSlide::open(path)
     {
         return Ok(Arc::new(slide));
@@ -126,7 +128,7 @@ fn damaged(path: &Path, e: PatinaError) -> PatinaError {
 /// Stream a slide that needs a person's own account ([`is_account_url`]) with
 /// that person's token, for programs that serve several people. Nothing of it
 /// is kept on disk. Whoever gets what this reads must have access themselves
-/// ([`hf::check_access`]).
+/// ([`accounts::Site::check_access`]).
 pub fn open_as(url: &str, account: hf::Account) -> Result<Arc<dyn TileSource>> {
     open_source(Arc::new(HttpSource::open_as(url, account)?))
 }

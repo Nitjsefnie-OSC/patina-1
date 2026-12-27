@@ -241,7 +241,7 @@ pub fn parse_checksums(text: &str) -> HashMap<String, String> {
 /// Ask the entry's source for its files and build the lock.
 pub fn resolve(entry: &Entry) -> Result<Lock, String> {
     let s = &entry.source;
-    if ["idc", "aspera", "xenium"].contains(&s.adapter.as_str()) {
+    if ["idc", "aspera", "xenium", "synapse"].contains(&s.adapter.as_str()) {
         return crate::table::resolve_table(entry);
     }
     if s.adapter == "zenodo" {
@@ -679,7 +679,7 @@ mod tests {
     #[test]
     fn a_hugging_face_dataset_lists_its_slides() {
         let entry = Entry::parse(include_str!("../../../catalog/hest-1k.toml")).unwrap();
-        assert!(entry.needs_account() && entry.server_refusal().is_some());
+        assert!(entry.needs_account() && entry.server_refusal(false).is_some());
         let file = |path: &str, sum: Option<&str>| patina_slide::hf::Listed {
             path: path.into(),
             size: 10,

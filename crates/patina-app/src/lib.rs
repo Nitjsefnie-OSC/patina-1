@@ -43,8 +43,6 @@ mod guide;
 mod help;
 #[cfg(not(target_arch = "wasm32"))]
 mod here;
-#[cfg(not(target_arch = "wasm32"))]
-pub mod hf_account;
 mod home_ui;
 mod icons;
 mod in_page;
@@ -67,6 +65,8 @@ mod notes;
 mod objects;
 mod outlines;
 mod overview;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod own_account;
 mod palette;
 pub(crate) mod patients_ui;
 #[cfg(not(target_arch = "wasm32"))]

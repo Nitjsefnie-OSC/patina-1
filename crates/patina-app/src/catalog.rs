@@ -80,7 +80,7 @@ impl CatalogPanel {
     pub fn new(config: Option<&std::path::Path>) -> Self {
         // The keychain only with the person's own settings folder, like the
         // server tokens. Before the copies, which may need the account.
-        crate::hf_account::start(
+        crate::own_account::start(
             config.is_some()
                 && config.map(std::path::Path::to_path_buf) == crate::default_config_dir(),
         );
@@ -415,7 +415,7 @@ fn keep_copy<H: CatalogHost>(
     config: Option<&std::path::Path>,
 ) -> Result<Value, String> {
     let (entry, lock, picked) = chosen_rows(h, args, config)?;
-    access::need_access(&entry, false)?;
+    access::need_access(&entry, None)?;
     let layers = pick_layers(&entry, args)?;
     let copies = copies_of(h.catalog_panel())?;
     let folder = args["folder"]
@@ -654,7 +654,8 @@ fn add_to_project<H: CatalogHost>(
     let (listed, lock, picked) = chosen_rows(h, args, config)?;
     access::need_access(
         &listed,
-        h.project_server_url().is_some() && !h.project_server_own_accounts(),
+        h.project_server_url()
+            .map(|_| h.project_server_own_accounts()),
     )?;
     let picked: Vec<&patina_catalog::LockRow> = picked.iter().collect();
     let (rows, skipped): (Vec<_>, Vec<_>) = picked
@@ -2372,11 +2373,7 @@ fn preview(ui: &mut egui::Ui, panel: &mut CatalogPanel, e: &Entry) {
             row(ui, "Size", gb(e.size_bytes));
             row(ui, "Licence", e.licence.clone());
             if e.needs_account() {
-                row(
-                    ui,
-                    "Access",
-                    "your own account, once you accept the terms".into(),
-                );
+                row(ui, "Access", e.access_note().into());
             }
             if !e.organs.is_empty() {
                 row(ui, "Organ", e.organs.join(", "));
@@ -2527,7 +2524,7 @@ fn dataset_page(
                 e.source_url(),
                 e.licence,
                 if e.needs_account() {
-                    "terms to accept first".to_owned()
+                    format!("needs {}", e.access_note())
                 } else {
                     format!("terms: {}", e.terms)
                 }
@@ -3059,13 +3056,14 @@ fn action_bar(
     let busy = panel.browse.job.is_some();
     // Slides that need the person's own access go only on servers that take
     // each person's own account.
-    let own = e.server_refusal().is_some();
+    let own = e.server_refusal(false).is_some();
+    let refuses = |own_accounts| e.server_refusal(own_accounts).is_some();
     let servers: Vec<&ServerChoice> = targets
         .servers
         .iter()
-        .filter(|s| !own || s.own_accounts)
+        .filter(|s| !refuses(s.own_accounts))
         .collect();
-    let to_server = own && targets.project_server.is_some() && !targets.project_own_accounts;
+    let to_server = targets.project_server.is_some() && refuses(targets.project_own_accounts);
     let ready = !chosen.is_empty() && !busy && !to_server && panel.access.granted(e);
     let ticked = if panel.browse.ticked.is_empty() {
         ""
@@ -3182,7 +3180,10 @@ fn action_bar(
                 } else {
                     ""
                 },
-                if own && (to_server || servers.is_empty()) && !targets.project_own_accounts {
+                if refuses(true) {
+                    " Servers do not take them yet."
+                } else if own && (to_server || servers.is_empty()) && !targets.project_own_accounts
+                {
                     " They can go only on a server where each person connects their own account."
                 } else if own {
                     " On a server, each person connects their own account to see them."

@@ -1,0 +1,31 @@
+# Read from Synapse with the person's own account. The files, one row each in
+# tables/htan-em-overviews.tsv, are those HTAN's portal listed on Synapse on
+# 2026-12-27; sizes and MD5 are Synapse's. One more, HTA9_8_29_maps.ome.tif
+# (syn64662714), is cut short at the source and left out.
+schema = 1
+id = "htan-em-overviews"
+version = "2026-12-27"
+title = "HTAN OHSU: electron microscopy overviews of breast cancer"
+homepage = "https://humantumoratlas.org/explore"
+citation = "Rozenblatt-Rosen et al. 2020, https://doi.org/10.1016/j.cell.2020.03.053; HTAN OHSU"
+licence = "NOASSERTION"
+licence_note = "HTAN lists these files as open access on Synapse and names no licence for them. Its images at the Imaging Data Commons are CC BY 4.0."
+terms = "login"
+modalities = ["electron microscopy"]
+stains = ["Electron microscopy"]
+slides = 21
+size_bytes = 462663198123
+description = "21 large stitched electron microscopy images of breast cancer samples from 10 patients of the HTAN OHSU atlas, most at 4 nm per pixel. Each shows a wide area of one thin section, so single cells can be followed down to their organelles. The stacks of sections made from the same samples are not listed here. You need your own Synapse account, which is free."
+organs = ["breast"]
+contents = ["slides"]
+
+[source]
+adapter = "synapse"
+record = "syn31805074.1/HTA9_1_119_FULLmap.ome.tif"
+table = "htan-em-overviews.tsv"
+anonymous = false
+
+[[files]]
+match = "{name}"
+role = "slide"
+action = "stream"

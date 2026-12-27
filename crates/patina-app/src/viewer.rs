@@ -6878,9 +6878,7 @@ impl ViewerApp {
                     Some(Err(format!("{} is not listed yet", req.id)));
                 return;
             };
-            if !store.own_accounts()
-                && let Some(why) = entry.server_refusal()
-            {
+            if let Some(why) = entry.server_refusal(store.own_accounts()) {
                 self.state.catalog.browse.message = Some(Err(why));
                 return;
             }

@@ -31,6 +31,7 @@ use axum::{Json, Router};
 use patina_catalog::{Ctl, Entry, Lock, LockRow, api, layers_onto, views_onto};
 use patina_core::setup::RegisterRequest;
 use patina_core::{Action, JobStatus, Progress};
+use patina_slide::accounts::Site;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -89,7 +90,7 @@ impl Server {
     /// [`Self::entry_and_lock`] for a dataset whose slides may be on a
     /// server: not one that each person needs their own access to.
     async fn loadable(self: &Arc<Self>, id: &str) -> ApiResult<(Entry, Lock)> {
-        if let Some(why) = self.catalog_entry(id)?.server_refusal() {
+        if let Some(why) = self.catalog_entry(id)?.server_refusal(false) {
             return Err(ApiError::forbidden(why));
         }
         self.entry_and_lock(id).await
@@ -100,7 +101,7 @@ impl Server {
     /// those ([`crate::personal`]).
     async fn loadable_by(self: &Arc<Self>, user: &User, id: &str) -> ApiResult<(Entry, Lock)> {
         let entry = self.catalog_entry(id)?;
-        if self.personal.is_none() || entry.account_repo().is_none() {
+        if self.personal.is_none() || !matches!(entry.account(), Some((Site::HuggingFace, _))) {
             return self.loadable(id).await;
         }
         let (entry, lock) = self.entry_and_lock(id).await?;
@@ -356,7 +357,7 @@ async fn chosen(
     body: &LoadBody,
 ) -> ApiResult<(Entry, Lock, Vec<LockRow>, Vec<patina_catalog::Layer>)> {
     let (entry, lock) = st.loadable_by(user, id).await?;
-    if body.phi_check && entry.account_repo().is_some() {
+    if body.phi_check && entry.account().is_some() {
         return Err(ApiError::bad(format!(
             "{id}: each person reads these slides with their own account, so the server cannot check them for PHI. Load them without phi_check"
         )));

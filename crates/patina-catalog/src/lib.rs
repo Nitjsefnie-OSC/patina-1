@@ -19,6 +19,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use patina_slide::accounts::Site;
 use serde::{Deserialize, Serialize};
 
 pub mod api;
@@ -153,8 +154,9 @@ pub struct Views {
 pub struct Source {
     /// `s3`, `idc` (Imaging Data Commons DICOM series, from a slide table)
     /// `zenodo` (the files of one record), `biostudies` (a study in the
-    /// BioImage Archive), `huggingface` (a dataset repository), `zip` (files
-    /// inside archives) or `aspera` (packages of the Cancer Imaging Archive,
+    /// BioImage Archive), `huggingface` (a dataset repository), `synapse`
+    /// (files on Synapse, from a slide table), `zip` (files inside archives)
+    /// or `aspera` (packages of the Cancer Imaging Archive,
     /// from a slide table). `gcs`, `https-list`, `gdc` and
     /// the rest of the design are later steps.
     pub adapter: String,
@@ -180,7 +182,9 @@ pub struct Source {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub collection: String,
     /// For `zenodo`: the record's number, such as `7418555`. For
-    /// `biostudies`: the study's accession, such as `S-BIAD1285`.
+    /// `biostudies`: the study's accession, such as `S-BIAD1285`. For
+    /// `synapse`: the file that is asked about to see whether a person has
+    /// access, as `syn<number>.<version>/<name>`.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub record: String,
     /// For `biostudies`: the study's list of the files wanted, a JSON file
@@ -344,6 +348,7 @@ impl Entry {
             "zip",
             "aspera",
             "xenium",
+            "synapse",
         ]
         .contains(&self.source.adapter.as_str())
         {
@@ -419,6 +424,18 @@ impl Entry {
         if self.source.adapter == "xenium" && self.source.table.is_empty() {
             return Err(format!("{}: a xenium source needs a table", self.id));
         }
+        if self.source.adapter == "synapse"
+            && (self.source.table.is_empty()
+                || self.source.anonymous
+                || !self.needs_account()
+                || patina_slide::synapse::SynapseFile::parse(&format!("synapse://{record}"))
+                    .is_err())
+        {
+            return Err(format!(
+                "{}: a synapse source needs a table, terms = \"login\", anonymous = false, and one of its files as record",
+                self.id
+            ));
+        }
         let mut seen = std::collections::BTreeSet::new();
         for l in &self.layers {
             l.check(&self.id)?;
@@ -435,25 +452,55 @@ impl Entry {
         self.terms != "none"
     }
 
-    /// The Hugging Face repository to ask whether a person has access, for
-    /// a dataset that needs it. Patina can sign in nowhere else yet.
-    pub fn account_repo(&self) -> Option<&str> {
-        (self.needs_account() && self.source.adapter == "huggingface")
-            .then_some(self.source.repo.as_str())
+    /// For a dataset that needs an account: where, and what to ask there to
+    /// see whether a person has access ([`Site::check_access`]). `None` when
+    /// Patina cannot sign in to its source.
+    pub fn account(&self) -> Option<(Site, String)> {
+        if !self.needs_account() {
+            return None;
+        }
+        match self.source.adapter.as_str() {
+            "huggingface" => Some((Site::HuggingFace, self.source.repo.clone())),
+            "synapse" => Some((Site::Synapse, format!("synapse://{}", self.source.record))),
+            _ => None,
+        }
     }
 
-    /// The page where a person reads and accepts the dataset's terms.
+    /// What a person needs to read a dataset that is not open to anyone.
+    pub fn access_note(&self) -> &'static str {
+        match self.source.adapter.as_str() {
+            "synapse" => "your own Synapse account, which is free",
+            _ => "your own account, once you accept the terms",
+        }
+    }
+
+    /// The page where a person reads and accepts the dataset's terms. On
+    /// Synapse, where terms belong to files, the page of one of them.
     pub fn terms_url(&self) -> String {
         match self.source.adapter.as_str() {
+            "synapse" => patina_slide::synapse::SynapseFile::parse(&format!(
+                "synapse://{}",
+                self.source.record
+            ))
+            .map_or_else(|_| self.homepage.clone(), |f| f.web_url()),
             "huggingface" => patina_slide::hf::dataset_page(&self.source.repo),
             _ => self.homepage.clone(),
         }
     }
 
-    /// Why this dataset cannot go on a server, if it cannot: one that does
-    /// not let each person connect their own account (`[slides]
-    /// own_accounts`).
-    pub fn server_refusal(&self) -> Option<String> {
+    /// Why this dataset cannot go on a server, if it cannot. `own_accounts`:
+    /// whether the server lets each person connect their own Hugging Face
+    /// account (`[slides] own_accounts`).
+    pub fn server_refusal(&self, own_accounts: bool) -> Option<String> {
+        if self.source.adapter == "synapse" {
+            return Some(format!(
+                "{}: servers do not read datasets from Synapse yet. Use it in the desktop app, in a project on your own computer",
+                self.id
+            ));
+        }
+        if own_accounts {
+            return None;
+        }
         let why = if self.needs_account() {
             "each person needs their own access to this dataset, and slides on this server are open to everyone in the project"
         } else if self.source.adapter == "huggingface" {
@@ -500,7 +547,7 @@ impl Entry {
                 .first()
                 .and_then(|a| a.rsplit_once('/'))
                 .map_or_else(String::new, |(folder, _)| format!("{folder}/")),
-            "aspera" | "xenium" => self.homepage.clone(),
+            "aspera" | "xenium" | "synapse" => self.homepage.clone(),
             a => format!("{a}:{}", self.source.prefix),
         }
     }

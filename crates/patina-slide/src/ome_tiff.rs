@@ -30,6 +30,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -47,6 +48,8 @@ use crate::wsi::TILE_SIZE;
 const CHUNK_CACHE_BYTES: usize = 256 << 20;
 /// Tiles of the averaged levels.
 const VIRTUAL_CACHE_BYTES: usize = 256 << 20;
+/// Most that the averaged levels made by [`OmeTiffSlide::swept`] may hold.
+const SWEPT_BYTES: u64 = 128 << 20;
 
 fn bad(msg: impl Into<String>) -> PatinaError {
     PatinaError::Backend(format!("OME-TIFF: {}", msg.into()))
@@ -123,7 +126,15 @@ pub struct OmeTiffSlide {
     /// By file, IFD offset and chunk.
     chunks: Mutex<LruCache<(usize, u64, usize), Bytes>>,
     virtual_tiles: Mutex<LruCache<(TileKey, usize), Bytes>>,
+    /// For an image in strips and with no levels of its own: the first level
+    /// that [`Self::swept`] makes.
+    sweep_from: Option<u32>,
+    /// By channel, what it made.
+    swept: Vec<Mutex<Option<Swept>>>,
 }
+
+/// Tiles of the averaged levels from [`OmeTiffSlide::sweep_from`] up.
+type Swept = Arc<HashMap<TileKey, Arc<Vec<u8>>>>;
 
 impl std::fmt::Debug for OmeTiffSlide {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -151,6 +162,24 @@ pub fn lacks_huffman_tables(path: &Path) -> bool {
         ifds.iter()
             .filter_map(|&off| t.image(off).ok())
             .any(|img| t.tiles_lack_huffman_tables(&img))
+    })
+}
+
+/// A TIFF that is one 8-bit image with no smaller copies, as image editors
+/// and some scanners' exports write it. wsi-rs shows it with no levels to
+/// zoom out to, and refuses LZW strips that hold a few bytes too many, which
+/// other readers take.
+pub fn is_one_image(path: &Path) -> bool {
+    let Ok(t) = Tiff::open(path) else {
+        return false;
+    };
+    t.ifd_offsets().is_ok_and(|ifds| {
+        let [only] = ifds[..] else { return false };
+        t.image(only).is_ok_and(|img| {
+            img.sample == SampleKind::U8
+                && img.sub_ifds.is_empty()
+                && [1, 5, 7, 8, 32773, 32946].contains(&img.compression)
+        })
     })
 }
 
@@ -376,7 +405,21 @@ impl OmeTiffSlide {
             associated: associated_names,
             channels,
         };
+        let sweep_from = (stored_levels == 1 && !base0.tiled && !ndpi).then(|| {
+            // The levels from `l` up together hold a third more than `l`.
+            let held = |l: &LevelInfo| {
+                l.width * l.height * (kind.bytes() * if rgb { 3 } else { 1 }) as u64 * 4 / 3
+            };
+            let l = info
+                .levels
+                .iter()
+                .skip(2)
+                .position(|l| held(l) <= SWEPT_BYTES);
+            l.map_or(info.levels.len(), |l| l + 2) as u32
+        });
         Ok(Self {
+            sweep_from,
+            swept: planes.iter().map(|_| Mutex::new(None)).collect(),
             level0_tiled: base0.tiled,
             level0_jp2k: base0.compression == 34712,
             files,
@@ -583,6 +626,136 @@ impl OmeTiffSlide {
         Ok(out)
     }
 
+    /// A region of a level the file holds: `(x, y)`, `(width, height)`.
+    fn stored_region(
+        &self,
+        channel: usize,
+        level: usize,
+        (x, y): (u64, u64),
+        (w, h): (u64, u64),
+    ) -> Result<Vec<u8>> {
+        let img = self.image(channel, level)?;
+        let p = self.planes[channel];
+        if self.rgb && img.planar_config == 2 {
+            // RGB stored as three separate sample planes: interleave.
+            let parts = (0..3)
+                .map(|s| self.read_region(p.file, &img, s, 1, x, y, w, h))
+                .collect::<Result<Vec<_>>>()?;
+            let mut out = Vec::with_capacity(parts[0].len() * 3);
+            for i in 0..parts[0].len() {
+                out.extend([parts[0][i], parts[1][i], parts[2][i]]);
+            }
+            return Ok(out);
+        }
+        self.read_region(p.file, &img, p.sample, self.samples(), x, y, w, h)
+    }
+
+    /// The averaged tiles of `channel`, made the first time they are wanted.
+    fn swept(&self, channel: usize) -> Result<Swept> {
+        let mut held = self.swept[channel]
+            .lock()
+            .map_err(|_| bad("lock poisoned"))?;
+        if let Some(s) = &*held {
+            return Ok(s.clone());
+        }
+        let top = self.info.levels.len() as u32 - 1;
+        let from = self.sweep_from.unwrap_or(top).min(top);
+        let rows = |level| self.info.tile_grid(level).map_or(0, |(_, rows)| rows);
+        // The first level's rows don't need each other, so a few threads
+        // share them. Each holds two rows of full-size tiles.
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
+        let next = AtomicU64::new(0);
+        let work = || -> Result<Vec<_>> {
+            let mut done = Vec::new();
+            loop {
+                let row = next.fetch_add(1, Ordering::Relaxed);
+                if row >= rows(from) {
+                    return Ok(done);
+                }
+                done.push((row, self.averaged_row(channel, from, row)?));
+            }
+        };
+        let mut made: HashMap<u64, Vec<u8>> = std::thread::scope(|s| {
+            let all: Vec<_> = (0..threads).map(|_| s.spawn(work)).collect();
+            all.into_iter()
+                .map(|t| t.join().map_err(|_| bad("averaging stopped"))?)
+                .collect::<Result<Vec<_>>>()
+        })?
+        .into_iter()
+        .flatten()
+        .collect();
+        let mut out = HashMap::new();
+        for level in from..=top {
+            for (&row, image) in &made {
+                self.cut(level, row, image, &mut out);
+            }
+            if level < top {
+                made = (0..rows(level + 1))
+                    .map(|row| {
+                        let mut src = made.remove(&(2 * row)).unwrap_or_default();
+                        src.extend(made.remove(&(2 * row + 1)).unwrap_or_default());
+                        (row, self.halve(level + 1, row, &src))
+                    })
+                    .collect();
+            }
+        }
+        let made = Arc::new(out);
+        *held = Some(made.clone());
+        Ok(made)
+    }
+
+    /// One row of tiles of `level`, as one image as wide as the level.
+    ///
+    /// A strip runs the whole width of the image, so making averaged tiles
+    /// one by one decodes each strip again for every tile across. This goes
+    /// down the image once.
+    fn averaged_row(&self, channel: usize, level: u32, row: u64) -> Result<Vec<u8>> {
+        let ts = u64::from(TILE_SIZE);
+        if level == 0 {
+            let l = &self.info.levels[0];
+            let h = (l.height - row * ts).min(ts);
+            return self.stored_region(channel, 0, (0, row * ts), (l.width, h));
+        }
+        let mut src = self.averaged_row(channel, level - 1, 2 * row)?;
+        if (2 * row + 1) * ts < self.info.levels[level as usize - 1].height {
+            src.extend(self.averaged_row(channel, level - 1, 2 * row + 1)?);
+        }
+        Ok(self.halve(level, row, &src))
+    }
+
+    /// Row `row` of `level`, from the two rows of the level below it.
+    fn halve(&self, level: u32, row: u64, src: &[u8]) -> Vec<u8> {
+        let ts = u64::from(TILE_SIZE);
+        let here = &self.info.levels[level as usize];
+        let below = self.info.levels[level as usize - 1].width as usize;
+        let ns = self.samples();
+        downsample2(
+            src,
+            below,
+            src.len() / (below * ns * self.kind.bytes()),
+            here.width as usize,
+            (here.height - row * ts).min(ts) as usize,
+            ns,
+            self.kind,
+        )
+    }
+
+    /// Cuts a row made by [`Self::averaged_row`] into tiles.
+    fn cut(&self, level: u32, row: u64, image: &[u8], out: &mut HashMap<TileKey, Arc<Vec<u8>>>) {
+        let ts = u64::from(TILE_SIZE);
+        let width = self.info.levels[level as usize].width;
+        let px = self.samples() * self.kind.bytes();
+        for (col, x) in (0..width).step_by(ts as usize).enumerate() {
+            let n = (width - x).min(ts) as usize * px;
+            let tile = image
+                .chunks_exact(width as usize * px)
+                .flat_map(|r| &r[x as usize * px..][..n])
+                .copied()
+                .collect();
+            out.insert(TileKey::new(level, col as u64, row), Arc::new(tile));
+        }
+    }
+
     /// One channel of one display tile, in the file's sample kind.
     fn plane_tile(&self, key: TileKey, channel: usize) -> Result<Arc<Vec<u8>>> {
         let (x, y, w, h) = self
@@ -595,30 +768,19 @@ impl OmeTiffSlide {
             })?;
         let level = key.level as usize;
         if level < self.stored_levels {
-            let img = self.image(channel, level)?;
-            let p = self.planes[channel];
-            let (w, h) = (u64::from(w), u64::from(h));
-            if self.rgb && img.planar_config == 2 {
-                // RGB stored as three separate sample planes: interleave.
-                let parts = (0..3)
-                    .map(|s| self.read_region(p.file, &img, s, 1, x, y, w, h))
-                    .collect::<Result<Vec<_>>>()?;
-                let mut out = Vec::with_capacity(parts[0].len() * 3);
-                for i in 0..parts[0].len() {
-                    out.extend([parts[0][i], parts[1][i], parts[2][i]]);
-                }
-                return Ok(Arc::new(out));
-            }
-            return Ok(Arc::new(self.read_region(
-                p.file,
-                &img,
-                p.sample,
-                self.samples(),
-                x,
-                y,
-                w,
-                h,
+            return Ok(Arc::new(self.stored_region(
+                channel,
+                level,
+                (x, y),
+                (u64::from(w), u64::from(h)),
             )?));
+        }
+        if self.sweep_from.is_some_and(|from| key.level >= from) {
+            let swept = self.swept(channel)?;
+            return swept
+                .get(&key)
+                .cloned()
+                .ok_or_else(|| bad("an averaged tile was not made"));
         }
         let ck = (key, channel);
         if let Some(d) = self
@@ -1627,5 +1789,102 @@ mod tests {
         let raw: Vec<u8> = (-5i16).to_le_bytes().to_vec();
         let out = convert(&raw, SampleKind::I16, PixelType::F32);
         assert_eq!(f32::from_le_bytes(out[..4].try_into().unwrap()), -5.0);
+    }
+
+    /// A little-endian TIFF with one RGB image in LZW strips, each decoding
+    /// to `extra` bytes more than it should.
+    fn lzw_strips(pixels: &[u8], width: usize, rows: usize, extra: usize) -> Vec<u8> {
+        let height = pixels.len() / (width * 3);
+        let mut out = b"II*\0\0\0\0\0".to_vec();
+        let (mut offsets, mut counts) = (Vec::new(), Vec::new());
+        for strip in pixels.chunks(rows * width * 3) {
+            let strip = [strip, &vec![7; extra]].concat();
+            let packed = weezl::encode::Encoder::with_tiff_size_switch(weezl::BitOrder::Msb, 8)
+                .encode(&strip)
+                .unwrap();
+            offsets.push(out.len() as u32);
+            counts.push(packed.len() as u32);
+            out.extend(packed);
+        }
+        let mut list = |v: &[u32]| {
+            let at = out.len() as u32;
+            out.extend(v.iter().flat_map(|v| v.to_le_bytes()));
+            at
+        };
+        let (offsets_at, counts_at) = (list(&offsets), list(&counts));
+        // Bits per sample: three shorts of 8.
+        let bits_at = list(&[8 | 8 << 16, 8]);
+        let n = offsets.len() as u32;
+        let ifd = out.len() as u32;
+        out[4..8].copy_from_slice(&ifd.to_le_bytes());
+        let tags: [(u16, u16, u32, u32); 10] = [
+            (256, 4, 1, width as u32),
+            (257, 4, 1, height as u32),
+            (258, 3, 3, bits_at),
+            (259, 3, 1, 5),
+            (262, 3, 1, 2),
+            (273, 4, n, offsets_at),
+            (277, 3, 1, 3),
+            (278, 4, 1, rows as u32),
+            (279, 4, n, counts_at),
+            (284, 3, 1, 1),
+        ];
+        out.extend((tags.len() as u16).to_le_bytes());
+        for (tag, kind, count, value) in tags {
+            out.extend(tag.to_le_bytes());
+            out.extend(kind.to_le_bytes());
+            out.extend(count.to_le_bytes());
+            out.extend(value.to_le_bytes());
+        }
+        out.extend([0; 4]);
+        out
+    }
+
+    /// Issue 655: strips two bytes too long lost their tiles, and there was
+    /// nothing to zoom out to.
+    #[test]
+    fn one_image_in_long_lzw_strips_opens_whole_and_zooms_out() {
+        let (w, h) = (2700usize, 2100usize);
+        let pixels: Vec<u8> = (0..w * h)
+            .flat_map(|i| {
+                let (x, y) = (i % w, i / w);
+                [(x / 11) as u8, (y / 9) as u8, (x * y / 997) as u8]
+            })
+            .collect();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("strips.tif");
+        std::fs::write(&path, lzw_strips(&pixels, w, 77, 2)).unwrap();
+        assert!(is_one_image(&path));
+
+        let slide = crate::open(&path).unwrap();
+        let levels = slide.info().levels.clone();
+        assert_eq!(levels.len(), 4, "zooms out until it fits in one tile");
+
+        let (mut image, mut iw, mut ih) = (pixels, w, h);
+        for (l, level) in levels.iter().enumerate() {
+            let (lw, lh) = (level.width as usize, level.height as usize);
+            if l > 0 {
+                image = downsample2(&image, iw, ih, lw, lh, 3, SampleKind::U8);
+                (iw, ih) = (lw, lh);
+            }
+            let ts = TILE_SIZE as usize;
+            for (row, y) in (0..lh).step_by(ts).enumerate() {
+                for (col, x) in (0..lw).step_by(ts).enumerate() {
+                    let key = TileKey::new(l as u32, col as u64, row as u64);
+                    let tile = pollster::block_on(slide.tile(key)).unwrap();
+                    let TileData::Rgba8(data) = &tile.data else {
+                        panic!("a colour tile")
+                    };
+                    let mut at = 0;
+                    for yy in y..(y + ts).min(lh) {
+                        for xx in x..(x + ts).min(lw) {
+                            let i = (yy * iw + xx) * 3;
+                            assert_eq!(data[at..at + 3], image[i..i + 3], "{l} {xx} {yy}");
+                            at += 4;
+                        }
+                    }
+                }
+            }
+        }
     }
 }
