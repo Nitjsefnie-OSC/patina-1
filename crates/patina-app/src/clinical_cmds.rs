@@ -9,6 +9,10 @@ use patina_core::clinical::{self, Column, Patient, Place, Table};
 use patina_core::clinical_stats::{self, Ask, Who};
 use patina_core::measured::{self, Measures};
 use patina_core::project::KvCondition;
+#[cfg(not(target_arch = "wasm32"))]
+use patina_core::project::{Slide, SlideQuery};
+#[cfg(not(target_arch = "wasm32"))]
+use patina_core::slide_cells::{self, Report, Work};
 
 use crate::loader::block_on;
 use crate::project_cmds::{Ctx, changed, e, obj, opt_str, project, remember};
@@ -88,7 +92,6 @@ mod import {
     use patina_catalog::clinical as published;
     use patina_core::clinical::{Origin, Reach};
     use patina_core::clinical_import::{Wish, published_for};
-    use patina_core::project::{Slide, SlideQuery};
 
     use super::*;
     use crate::project_cmds::str_list;
@@ -360,6 +363,42 @@ fn export(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     Ok(json!({ "path": path, "patients": f.found.len(), "rows": text.lines().count() - 1 }))
 }
 
+/// Store what was counted, with one step of undo.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn keep_cells(v: &mut dyn Viewer, work: Work) -> Result<Report, String> {
+    let ctx = project(v)?;
+    let (t, report) = work.table(&tables(&ctx)?)?;
+    store(v, &ctx, "Count cells".into(), &[t])?;
+    v.project_changed();
+    Ok(report)
+}
+
+/// Count the cells of slides into the patient data.
+#[cfg(not(target_arch = "wasm32"))]
+fn count_cells(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
+    let ctx = project(v)?;
+    let asked = args.as_object().is_some_and(|a| !a.is_empty());
+    if v.by_person() && !asked {
+        v.request_project_dialog("count-cells");
+        return Ok(Value::Null);
+    }
+    // The open slide's last cells and outlines count too.
+    v.save_open_annotations();
+    let mut slides = block_on(ctx.0.query_slides(&ctx.1, &SlideQuery::default())).map_err(e)?;
+    let ids = crate::project_cmds::str_list(&args["slides"]);
+    if !ids.is_empty() {
+        slides.retain(|s| ids.contains(&s.id));
+        if slides.len() < ids.len() {
+            return Err("some of these slides are not in the project".into());
+        }
+    }
+    let within = opt_str(args, "within").unwrap_or_default();
+    let read = |s: &Slide| crate::slide_cells_ui::read(ctx.0.as_ref(), &ctx.1, s);
+    let work = slide_cells::run(&slides, within.trim(), read, |_| Ok(()))?;
+    let report = keep_cells(v, work)?;
+    serde_json::to_value(report).map_err(|err| err.to_string())
+}
+
 fn patients(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     let ctx = project(v)?;
     let Found {
@@ -482,6 +521,26 @@ impl Extension for ClinicalCommands {
             .hidden()
             .needs_project()
             .describe("The project's patients with their slides, scans, samples and shared values, for all studies in it. Each value has the published words beside the comparable one, and detail says what to know before comparing (pathologic or clinical, the grading system). A value of null was published but does not fit the field."),
+        );
+        #[cfg(not(target_arch = "wasm32"))]
+        r.add(
+            Command::with_args(
+                "clinical.count-cells",
+                "Count cells on slides…",
+                Menu::File,
+                obj(
+                    json!({
+                        "within": {"type": "string", "description": "Count only inside the outlines of this annotation class, exactly as it is on the slides, such as Tumor"},
+                        "slides": {"type": "array", "items": {"type": "string"}, "description": "Slide ids (default: every slide of the project)"}
+                    }),
+                    &[],
+                ),
+                count_cells,
+            )
+            .hidden()
+            .needs_project()
+            .requires(Permission::Organise)
+            .describe("Put the cells already detected on the project's slides into its patient data, a row for each slide, to compare between patients: how many, the share of each class and of each positive marker, and cells per mm² where the area searched is known. Counts all cells of a slide or, with within, only those inside the outlines of one annotation class: give it to compare densities, because a whole slide has bare glass on it. The answer names the table, the slides left out and those without a density, and why: tell the person about both. Then clinical.tables lists the numbers under measured. Nobody has checked the cells of a model: say so. Counting again replaces the slides' earlier numbers. You can undo it."),
         );
         #[cfg(not(target_arch = "wasm32"))]
         r.add(

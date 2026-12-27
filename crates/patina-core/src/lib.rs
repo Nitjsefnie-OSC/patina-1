@@ -52,6 +52,7 @@ pub mod review_triage;
 pub mod saved_panel;
 pub mod scans;
 pub mod setup;
+pub mod slide_cells;
 pub mod source;
 pub mod study;
 pub mod study_results;

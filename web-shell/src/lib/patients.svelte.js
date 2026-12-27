@@ -12,6 +12,8 @@ const fresh = () => ({
   /// The tables, without their rows, and what each study still lacks.
   tables: null,
   missing: [],
+  /// The annotation classes that cells can be counted in.
+  outlined: [],
   /// { field, any: [value], from, to, missing }: all of them hold.
   filters: [],
   /// Part of a patient's name.
@@ -68,8 +70,8 @@ export const searchAll = () => turnTo(ALL);
 export async function loadTables(project) {
   turnTo(project);
   try {
-    const { tables, missing, measured: numbers } = await api(at(project));
-    if (pts.project === project) Object.assign(pts, { tables, missing, numbers, error: null });
+    const { tables, missing, outlined, measured: numbers } = await api(at(project));
+    if (pts.project === project) Object.assign(pts, { tables, missing, outlined, numbers, error: null });
   } catch (e) {
     if (pts.project === project) Object.assign(pts, { tables: [], error: e.message });
   }
@@ -252,5 +254,20 @@ let sharedFields;
 export const readFields = () => (sharedFields ??= api("/patient-fields").catch((e) => ((sharedFields = null), Promise.reject(e))));
 export const planImport = (what) => ask(pts.project, "/import", { ...what, dry_run: true });
 export const importTable = (what) => edit(`Import ${what.name}`, `Imported ${what.name}`, (p) => ask(p, "/import", what));
+/// Count the cells that were detected on the slides, inside the outlines of a
+/// class or all of them, as a job. `told` gets the job each time it is asked
+/// after; `done` gets what came of it.
+export const countCells = (within, told, done) =>
+  edit("Count cells", "Counted the cells on the slides", async (p) => {
+    let job = await ask(p, "/cells", { within });
+    while (["queued", "running", "cancelling"].includes(job.state)) {
+      told(job);
+      await new Promise((go) => setTimeout(go, 500));
+      job = await api(`/jobs/${job.id}`);
+    }
+    if (job.state !== "done") throw new Error(job.state === "cancelled" ? "Stopped. Nothing was changed." : `The cells could not be counted: ${job.error}`);
+    done(job.result);
+  });
+export const stopCounting = (job) => api(`/jobs/${job.id}/cancel`, { method: "POST" });
 export const removeTable = (t) =>
   edit(`Remove ${t.name}`, `Removed ${t.name}; the slides and scans stay`, (p) => api(table(p, t.id), { method: "DELETE" }));

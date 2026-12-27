@@ -23,7 +23,7 @@
     {#each pts.measured as field (field)}
       <button class="chip" aria-label="Stop showing {nameOf(field)}" onclick={() => dropNumber(field)}><span>{nameOf(field)}</span><Icon name="close" size={14} /></button>
     {/each}
-    {#if pts.measured.length}<label class="only"><input type="checkbox" bind:checked={pts.checked} /> Only outlines a person checked</label>{/if}
+    {#if pts.measured.length}<label class="only"><input type="checkbox" bind:checked={pts.checked} /> Only what a person checked</label>{/if}
   </div>
 {/if}
 

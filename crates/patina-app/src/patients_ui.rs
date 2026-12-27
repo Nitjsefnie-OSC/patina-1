@@ -387,10 +387,7 @@ fn measured_line(ui: &mut Ui, u: &mut PatientsUi) {
             }
         }
         if !shown.is_empty() {
-            ui.checkbox(
-                &mut u.ask.measures.checked,
-                "Only outlines a person checked",
-            );
+            ui.checkbox(&mut u.ask.measures.checked, "Only what a person checked");
         }
     });
     if let Some(f) = add {
@@ -428,6 +425,7 @@ fn add_buttons(ui: &mut Ui, p: &Session, pending: &mut Vec<Edit>) {
         if !patina_core::clinical_import::published_for(&p.slides).is_empty() {
             button(ui, "Add published patient data…", "clinical.add-published");
         }
+        button(ui, "Count cells on slides…", "clinical.count-cells");
     }
 }
 

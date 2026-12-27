@@ -253,13 +253,66 @@ try {
   const lines = readFileSync(await file.path(), "utf8").trim().split("\n");
   assert.ok(lines[0].includes('"Volume, Liver on CT (mm³)"') && lines[0].includes("Outline checked") === false, lines[0]);
   assert.equal(lines.length, 1 + 61, "a row for each patient, and one more for the second series");
-  await page.getByLabel("Only outlines a person checked").check();
+  await page.getByLabel("Only what a person checked").check();
   await page.waitForFunction(() => ![...document.querySelectorAll("tbody td")].some((d) => d.innerText.includes("1,471,")));
   await page.getByRole("button", { name: "Stop showing Volume, Liver on CT" }).click();
   await page.getByRole("columnheader", { name: /Volume/ }).waitFor({ state: "detached" });
   await page.goto(`${origin}/app/${project}/patients/DEMO-000?study=demo-ct`);
   await page.getByRole("heading", { name: "Measured", exact: true }).waitFor();
   step("measured numbers are charted, plotted, listed for each scan and saved");
+
+  // ---- the cells on the slides ----
+  // As Patina stores them (version 3): the first 40 slides have cells, 10
+  // of those no outline of the tumour.
+  const slides = await call("GET", `/projects/${id}/slides`);
+  const cells = (n) => {
+    const u32 = (v) => { const b = Buffer.alloc(4); b.writeUInt32LE(v); return b; };
+    const text = (t) => (t == null ? u32(0xffffffff) : Buffer.concat([u32(Buffer.byteLength(t)), Buffer.from(t)]));
+    const ring = (pts) => Buffer.concat([u32(pts.length), Buffer.from(new Float32Array(pts.flat()).buffer)]);
+    const one = (k) => {
+      const [x, y] = [20 + (k % 40) * 20, 20 + Math.floor(k / 40) * 20];
+      const at = Buffer.alloc(8);
+      at.writeUInt32LE(k + 1);
+      return Buffer.concat([at, text(k % 5 < 1 + (n % 4) ? "Lymphocyte" : "Tumor cell"), text(null), ring([[x, y], [x + 8, y], [x, y + 8]]), ring([])]);
+    };
+    const run = { model: "Made-up model", region: [0, 0, 4096, 1024] };
+    return Buffer.concat([Buffer.from("PDET"), u32(3), u32(0), u32(n), ...Array.from({ length: n }, (_, k) => one(k)), text(JSON.stringify([run])), text(null), text(null)]);
+  };
+  const at = (p) => slides.find((s) => s.name.startsWith(p.id));
+  await Promise.all(patients.slice(0, 40).map(async (p, i) => {
+    const path = `${origin}/api/v1/projects/${id}/slides/${at(p).id}`;
+    const auth = { authorization: `Bearer ${token}` };
+    const r = await fetch(`${path}/detections`, { method: "PUT", headers: { ...auth, "content-type": "application/octet-stream" }, body: cells(100 + ((i * 137) % 900)) });
+    assert.ok(r.ok, await r.text());
+    if (i < 10) return;
+    const outline = { type: "Feature", id: `tumour-${i}`, geometry: { type: "Polygon", coordinates: [[[0, 0], [1000, 0], [1000, 500], [0, 500], [0, 0]]] }, properties: { objectType: "annotation", classification: { name: "Tumor" } } };
+    await call("PUT", `/projects/${id}/slides/${at(p).id}/annotations`, { features: { type: "FeatureCollection", features: [outline] }, base_revision: 0 });
+  }));
+  await page.goto(`${origin}/app/${project}/summary`);
+  await page.reload();
+  await page.getByRole("button", { name: "Patient data…" }).click();
+  await box(page).getByRole("button", { name: "Count cells on slides…" }).click();
+  await box(page).getByLabel("Which cells").selectOption({ label: "Only those in outlines of Tumor" });
+  await shot(page, "cells");
+  await box(page).getByRole("button", { name: "Count", exact: true }).click();
+  await box(page).getByText("Counted the cells of 30 slides.").waitFor({ timeout: 60000 });
+  await box(page).getByText("30 slides left out").click();
+  await box(page).getByText("nothing on it is outlined as Tumor").first().waitFor();
+  await shot(page, "cells-counted");
+  await box(page).getByRole("button", { name: "Close" }).click();
+  await page.getByLabel("Measured on").selectOption({ label: "Cells in outlines of Tumor" });
+  await page.getByLabel("Add a measurement").selectOption({ label: "Lymphocyte: density, per mm²" });
+  await chart(page, "Lymphocyte: density, Cells in outlines of Tumor").getByText("on 30 slides. Cells checked by a person: 0 of 30.", { exact: false }).waitFor();
+  await page.getByLabel("Add a measurement").selectOption({ label: "Lymphocyte: share of cells, %" });
+  await page.waitForTimeout(500);
+  await fits(page, "cell numbers on the summary");
+  await shot(page, "cells-summary");
+  await page.getByRole("button", { name: "Undo", exact: true }).first().click();
+  await page.getByLabel("Measured on").waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Redo", exact: true }).click();
+  await page.getByLabel("Measured on").waitFor();
+  for (let i = 0; i < 2; i++) await page.getByRole("button", { name: /^Stop showing Lymphocyte/ }).first().click();
+  step("cells on slides are counted in outlines and charted, and that can be undone");
 
   // ---- all projects ----
   // Another study, and the first ten patients of the one above once more.

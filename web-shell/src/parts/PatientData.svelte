@@ -62,6 +62,19 @@
   }
   const column = ({ source, field, detail, values, scale }) => ({ source, field, detail, values, scale });
   const send = () => d.importTable({ name: name.trim(), text: file, columns: fields.filter((f) => f.on).map(column) });
+
+  // ---- the cells on the slides ----
+  let within = $state("");
+  let job = $state(null);
+  let counted = $state(null);
+  async function count() {
+    failed = null;
+    const ok = await went(d.countCells(within, (j) => (job = j), (r) => (counted = r)));
+    job = null;
+    if (ok) step = "counted";
+    // What came of it is still to be read.
+    return false;
+  }
   const went = async (work) => (await work) || ((failed = org.error), (org.error = null), false);
 </script>
 
@@ -106,6 +119,25 @@
     {/if}
     {@render wrong()}
   </Dialog>
+{:else if step === "cells"}
+  <Dialog title="Count cells on slides" wide action="Count" cancel={job ? "Close" : "Cancel"} onsubmit={count} {onclose}>
+    <p class="muted">Puts the cells already detected on each slide beside its patient's data: how many there are, the share of each class, and how many per mm². It detects no new cells.</p>
+    <label>Which cells<select bind:value={within} disabled={!!job}><option value="">All detected cells of a slide</option>{#each pts.outlined ?? [] as c (c)}<option value={c}>Only those in outlines of {c}</option>{/each}</select></label>
+    <p class="muted small">{within ? "Overlapping outlines are counted once. There is no number per mm² where the cells were not searched for in all of the outlines." : "A slide searched as a whole has bare glass on it, so it gets no number per mm². Choose a class of outline to compare densities."}</p>
+    {#if job}<p role="status">{job.state === "queued" ? "Waiting for another job on the server to end…" : `Counting: ${job.done} of ${many(job.total, "slide")}`} <button type="button" onclick={() => d.stopCounting(job).catch((e) => (failed = e.message))}>Stop</button></p>{/if}
+    {@render wrong()}
+  </Dialog>
+{:else if step === "counted"}
+  <Dialog title={counted.name} wide cancel="Close" {onclose}>
+    <p>Counted the cells of <strong>{many(counted.slides, "slide")}</strong>. Choose the numbers to show next to <em>Measured</em>, above the charts. No one has checked these cells.</p>
+    {#each [[counted.left_out, counted.left_out_count, "left out"], [counted.no_density, counted.no_density_count, "without a number per mm²"]] as [list, n, what] (what)}
+      {#if n}
+        <details><summary>{many(n, "slide")} {what}</summary>
+          <ul>{#each list as l (l.slide)}<li>{l.name}: {l.why}</li>{/each}{#if n > list.length}<li>and {n - list.length} more</li>{/if}</ul>
+        </details>
+      {/if}
+    {/each}
+  </Dialog>
 {:else}
   <Dialog title="Patient data in this project" wide cancel="Close" {onclose}>
     {#each pts.tables ?? [] as t (t.id)}
@@ -115,7 +147,7 @@
       </div>
     {:else}<p class="muted">No tables yet.</p>{/each}
     {#if may}
-      <p class="add"><button type="button" onclick={look}>Add published data…</button><button type="button" onclick={() => ([step, failed] = ["file", null])}>Import a file…</button></p>
+      <p class="add"><button type="button" onclick={look}>Add published data…</button><button type="button" onclick={() => ([step, failed] = ["file", null])}>Import a file…</button><button type="button" onclick={() => ([step, failed] = ["cells", null])}>Count cells on slides…</button></p>
     {/if}
     {@render wrong()}
   </Dialog>
@@ -123,10 +155,10 @@
 
 <style>
   .offer { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 10px; } .row { display: flex; align-items: center; gap: 12px; }
-  .offer ul { margin: 0 0 8px; padding-left: 20px; font-size: 14px; } .grow { overflow-wrap: anywhere; }
+  .offer ul { margin: 0 0 8px; padding-left: 20px; font-size: 14px; } .grow { overflow-wrap: anywhere; } details { margin-bottom: 8px; } summary { cursor: pointer; } details ul { padding-left: 20px; font-size: 14px; overflow-wrap: anywhere; }
   .pick { flex-direction: row; align-items: flex-start; gap: 10px; color: var(--text); font-size: 15px; min-height: 32px; margin: 0 0 6px; } .pick input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; accent-color: var(--accent); } .pick span { overflow-wrap: anywhere; min-width: 0; }
   small { display: block; color: var(--muted); font-size: 13px; } h3 { font-size: 15px; margin: 16px 0 4px; }
   .match { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-top: 10px; } .match label { margin: 0; flex: 1; min-width: 140px; } .match select { width: 100%; }
   .warn { border-left: 3px solid #d28e05; padding-left: 10px; } .add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-  @media (max-width: 720px), (max-width: 960px) and (max-height: 500px) { button { min-height: 44px; } .pick { min-height: 44px; } }
+  @media (max-width: 720px), (max-width: 960px) and (max-height: 500px) { button { min-height: 44px; } summary { padding: 12px 0; } .pick { min-height: 44px; } }
 </style>

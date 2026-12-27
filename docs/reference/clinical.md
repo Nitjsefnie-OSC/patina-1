@@ -147,7 +147,8 @@ app. A filter set in one stays on in the other and in the project's images
 
 ### Measured numbers
 
-Once Patina has [measured outlines](../features.md), **Add a measurement** in
+Once Patina has [measured outlines](../features.md) or [counted the cells on
+slides](#cells-on-slides), **Add a measurement** in
 the Summary and Patients tabs puts a number, such as the volume of the liver, beside
 the patients' own: a chart to filter by, a number for the plot, a field to compare
 survival by (split at the median), and a column to sort by and save.
@@ -158,14 +159,51 @@ survival by (split at the median), and a column to sort by and save.
   comparison such a patient is in no group, unless both values are the same.
 - **Two measured numbers** are set against each other when they are of the same
   scan, or when the patient has only one of each.
-- **Who drew the outline matters.** Each chart says how many of its outlines a
-  person checked, and **Only outlines a person checked** leaves out the others.
+- **Who drew the outline matters.** Each chart says how many of its outlines, or
+  of the slides whose cells were counted, a person checked, and **Only what a person checked** leaves out the others.
   The saved table says it in every row.
 - **Look before you test.** With hundreds of numbers for each organ, some will
   split survival by chance. A small log-rank p for a number that you picked
   because it looked good is not evidence.
 
 View-only sites have no patient data.
+
+### Cells on slides
+
+**Count cells on slides…** puts the cells that were [detected](../analysis.md)
+on the project's slides beside the patients. In the browser it is under
+**Patient data…**, in the Mac app under **Where the values come from** at the
+end of the Summary tab. It detects no new cells. Each slide gets a row with:
+
+- how many cells were counted, and what found them;
+- the share of each cell class, and of the cells positive for each marker that
+  has a [threshold](../multiplex.md), in % of all the cells counted;
+- how many cells there are per mm², in all and of each class, where the area is
+  known.
+
+**Which cells** says where to count: all detected cells of a slide, or only
+those in the outlines of one annotation class, such as `Tumor`. Each choice has
+a table of its own, and counting again replaces the rows of the same slides.
+You can undo it in the window in which you did it, and remove the table later.
+
+- **A density needs an area.** Without a class of outline there is one only for
+  slides whose cells were detected inside outlines, because a whole slide has
+  bare glass on it. With a class, there is none on a slide where the cells were
+  searched for in only part of the outlines, or where nothing says where they
+  were searched for, as with cells that came with a dataset. The report lists
+  those slides, and the ones left out: without a case, without cells or without
+  such an outline.
+- **Overlapping outlines are counted once.** A cell is in an outline if its
+  centre is.
+- **An empty value is not zero.** A slide without any cell of a class gets 0 if
+  the same model gave classes to its other cells and found that class on another
+  slide. Otherwise the value is empty: nobody looked for it.
+- **Nobody has checked the cells.** The numbers are as good as the detection
+  and the outlines. Look at some slides first, and compare only slides on which
+  cells were found in the same way: **Cells found by** in the saved table says
+  how.
+- In a project that is [read independently](../server.md), only outlines that
+  you may see are counted.
 
 ## Across projects
 
@@ -226,6 +264,7 @@ patient data for them, these replies say so under `patient_data_missing` (or
 | Find patients | `clinical_patients` | `find_patients` |
 | Count patients and compare their survival | `clinical_summary` | `summarise_patients` |
 | Measured numbers, in either | `measured`, with ids made from `clinical_tables` | `measured`, with the `field`s in `patient_data` |
+| Count the cells on slides into the patient data | `clinical_count_cells` | `count_cells` |
 | Save the patients as CSV | `clinical_export` | |
 | Do either for all projects | `all: true` | leave out `project` |
 

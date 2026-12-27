@@ -9491,6 +9491,7 @@ impl ViewerApp {
             || self.state.local_run.is_some()
             || self.state.anatomy.running()
             || self.state.features.running()
+            || (self.state.series.as_ref()).is_some_and(|v| v.outlines.reading_kept())
         {
             return false;
         }
@@ -11624,6 +11625,13 @@ impl ViewerApp {
                     self.preview_patients(&path);
                 }
             }
+            "count-cells" => {
+                // The open slide's last cells and outlines count too.
+                self.state.project_autosave(f64::INFINITY, true);
+                if let Some(p) = &mut self.state.project {
+                    p.ui.cell_count.get_or_insert_default();
+                }
+            }
             "published-clinical" => self.plan_clinical(ClinicalDialog::new(None)),
             "import-qupath" => {
                 if let Some(qp) = rfd::FileDialog::new()
@@ -11686,6 +11694,27 @@ impl ViewerApp {
         d.answer(self.invoke(id, &args, Source::User));
         if let Some(p) = &mut self.state.project {
             p.ui.clinical_dialog = Some(d);
+        }
+    }
+
+    /// The window that counts cells, and storing what it counted.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn count_cells(&mut self, ctx: &egui::Context) {
+        let Some(p) = &mut self.state.project else {
+            return;
+        };
+        crate::slide_cells_ui::dialog(ctx, p);
+        let Some(work) = p.ui.cell_count.as_mut().and_then(|c| c.finished()) else {
+            return;
+        };
+        let outcome = crate::clinical_cmds::keep_cells(&mut self.state, work);
+        if let Some(c) = self
+            .state
+            .project
+            .as_mut()
+            .and_then(|p| p.ui.cell_count.as_mut())
+        {
+            c.end(outcome);
         }
     }
 
@@ -12803,6 +12832,8 @@ impl eframe::App for ViewerApp {
         {
             self.plan_clinical(d);
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        self.count_cells(&ctx);
         #[cfg(not(target_arch = "wasm32"))]
         self.guide_frame(&ctx);
         // Keyboard shortcuts after the canvas and dialogs, so a polygon being

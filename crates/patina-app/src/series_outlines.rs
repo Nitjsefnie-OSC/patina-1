@@ -276,6 +276,13 @@ impl Outlines {
         }
     }
 
+    /// The outlines that Patina keeps are still being read.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn reading_kept(&self) -> bool {
+        let mut kept = self.list.iter().filter(|m| m.kept);
+        kept.any(|m| matches!(m.state, State::Loading(_)))
+    }
+
     /// The anatomy on `on` in the file Patina keeps for it, and the model
     /// that drew it.
     #[cfg(not(target_arch = "wasm32"))]

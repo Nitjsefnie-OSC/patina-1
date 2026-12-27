@@ -150,6 +150,8 @@ pub struct BrowserUi {
     pub csv_dialog: Option<CsvDialog>,
     #[cfg(not(target_arch = "wasm32"))]
     pub clinical_dialog: Option<crate::clinical_ui::ClinicalDialog>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub cell_count: Option<crate::slide_cells_ui::CellCount>,
     /// Relink dialog: from and to prefixes.
     pub relink_dialog: Option<(String, String)>,
     /// Slides waiting for "Remove from project" to be confirmed.
@@ -229,6 +231,8 @@ impl Default for BrowserUi {
             csv_dialog: None,
             #[cfg(not(target_arch = "wasm32"))]
             clinical_dialog: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            cell_count: None,
             relink_dialog: None,
             confirm_delete: None,
             confirm_remove: None,

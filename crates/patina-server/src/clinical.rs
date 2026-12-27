@@ -5,6 +5,8 @@
 //! that may identify a person is always left out here: only a person can
 //! keep one, in the app.
 
+use std::collections::BTreeSet;
+
 use axum::Json;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::header;
@@ -52,7 +54,7 @@ pub(crate) async fn fields(_c: Caller) -> Json<&'static [Field]> {
     path = "/api/v1/projects/{p}/patient-data",
     tag = "clinical",
     summary = "What patient data a project has, and which studies lack it",
-    description = "`measured`: the numbers Patina measured on the scans and slides, each with the `field` that a summary, a search or an export asks for it by.",
+    description = "`measured`: the numbers Patina measured on the scans and slides, each with the `field` that a summary, a search or an export asks for it by. `outlined`: the classes of the annotations on the slides, in which cells can be counted (`/patient-data/cells`).",
     params(("p" = String, Path, description = "Project id")),
     responses((status = 200, body = Object), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
 )]
@@ -61,9 +63,12 @@ pub(crate) async fn overview(
     c: Caller,
     UrlPath(p): UrlPath<String>,
 ) -> ApiResult<Json<Value>> {
-    let (_, _, h) = st.visible(&c.user, &p).await?;
+    let (_, access, h) = st.visible(&c.user, &p).await?;
     let tables = h.store.list_clinical(&p_id(&h)).await?;
-    let slides = images_of(&st, &h, &p).await?;
+    let mut slides = images_of(&st, &h, &p).await?;
+    st.uncounted(&c.user, &access, &p, &mut slides).await?;
+    let outlined = slides.iter().flat_map(|s| s.annotation_counts.keys());
+    let outlined: BTreeSet<&String> = outlined.filter(|k| !k.is_empty()).collect();
     let about: Vec<Value> = tables
         .iter()
         .map(|t| {
@@ -77,6 +82,7 @@ pub(crate) async fn overview(
         "tables": about,
         "missing": missing,
         "measured": measured::numbers(&tables),
+        "outlined": outlined,
     })))
 }
 
