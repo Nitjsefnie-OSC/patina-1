@@ -18,6 +18,7 @@
   import { pts, filtering as choosing, loadTables, loadSummary, loadList, question, order } from "../lib/patients.svelte.js";
   import { sharing, sharingOn, loadSharing, faces } from "../lib/sharing.svelte.js";
   import { newFrom, newWords } from "../lib/news.svelte.js";
+  import { finishedBy, independent, loadReading } from "../lib/reading.svelte.js";
   import AskAccess from "../parts/AskAccess.svelte";
   import Face from "../parts/Face.svelte";
   import Icon from "../parts/Icon.svelte";
@@ -28,6 +29,7 @@
   import PatientSummary from "../parts/PatientSummary.svelte";
   import PatientTable from "../parts/PatientTable.svelte";
   import Picture from "../parts/Picture.svelte";
+  import ScanRuns from "../parts/ScanRuns.svelte";
   import Share from "../parts/Share.svelte";
   import Patient from "./Patient.svelte";
 
@@ -127,7 +129,7 @@
   const mine = $derived(hasOwn() && session.own.includes(id));
   let sharingNow = $state(false);
   $effect(() => {
-    if (project && sharingOn()) untrack(() => loadSharing(id));
+    if (project && sharingOn()) untrack(() => (loadSharing(id), loadReading(id)));
   });
   /// Deleting the project is asked twice.
   let sure = $state(false);
@@ -186,7 +188,7 @@
     <a class={["tile", i.kind]} href={linkTo(id, i)}>
       <Picture image={i} />
       {#if scans}<span class="kind">{i.label}</span>{/if}
-      <span class="name">{i.name}{#if i.detail}<small>{i.detail}</small>{/if}{#if i.tags?.length}<small>{i.tags.join(", ")}</small>{/if}{#if i.kind === "slide" && newFrom(id, i.id).length}<small class="new">{newWords(newFrom(id, i.id))}</small>{/if}</span>
+      <span class="name">{i.name}{#if i.detail}<small>{i.detail}</small>{/if}{#if i.tags?.length}<small>{i.tags.join(", ")}</small>{/if}{#if i.kind === "slide" && newFrom(id, i.id).length}<small class="new">{newWords(newFrom(id, i.id))}</small>{/if}{#if i.kind === "slide" && independent(id) && finishedBy(i.id)}<small>Finished: {finishedBy(i.id)}</small>{/if}</span>
     </a>
     {#if canOrganise && i.kind === "slide"}<label class="tick"><input type="checkbox" aria-label="Tick {i.name}" checked={ticked.includes(i.id)} onchange={() => tick(i)} /></label>{/if}
   </li>
@@ -212,6 +214,7 @@
     {/if}
   </div>
   {#if project?.description}<p class="muted">{project.description}</p>{/if}
+  {#if independent(id)}<p class="muted">Read independently: on each slide, people who annotate see each other's outlines and notes once they have finished it.</p>{/if}
 
   {#if canOrganise}
     <div class="bar">
@@ -274,6 +277,7 @@
     </nav>
   {/if}
   <div class="main">
+  {#if !publicSite() && images.project === id && images.scans.some((s) => s.key.startsWith("study:"))}{#key id}<ScanRuns project={id} may={canOrganise} />{/key}{/if}
   {#if dataset || tag}
     {@const [kind, thing] = dataset ? ["dataset", dataset] : ["tag", tag]}
     <div class="bar here">

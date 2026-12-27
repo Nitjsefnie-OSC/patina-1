@@ -6234,6 +6234,8 @@ version = "0.2.2"
 dependencies = [
  "candle-core",
  "getrandom 0.3.4",
+ "half",
+ "log",
  "patina-analysis",
  "patina-core",
  "patina-radiology",
@@ -6241,6 +6243,7 @@ dependencies = [
  "pulp",
  "rayon",
  "tempfile",
+ "wgpu",
  "zip",
 ]
 
