@@ -133,8 +133,12 @@ pub fn rule(method: &Method, route: &str) -> Rule {
             | "/api/v1/projects/{p}/patient-data/find"
             | "/api/v1/projects/{p}/patient-data/summary"
             | "/api/v1/projects/{p}/patient-data/patient" => log("patients.data", Nothing),
+            "/api/v1/patient-data/export" | "/api/v1/projects/{p}/patient-data/export" => {
+                export(Nothing)
+            }
             // A dry run names the project's cases, and changes nothing.
             "/api/v1/projects/{p}/patient-data/import"
+            | "/api/v1/projects/{p}/patient-data/cells"
             | "/api/v1/projects/{p}/patient-data/published" => log("project.browse", Nothing),
             "/api/v1/viewers/call" => log("viewer.agent", Nothing),
             // Other changes are the audit log's.

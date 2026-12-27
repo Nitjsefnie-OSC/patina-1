@@ -2374,6 +2374,9 @@ impl State {
                 _ => {}
             }
         }
+        if let Some(p) = &mut self.project {
+            crate::together::sync(p, &self.ctx, self.ann_pushed || self.notes_pushed);
+        }
         if let Some(job) = &mut self.ann_poll {
             let Some(found) = job.take() else { return };
             self.ann_poll = None;
@@ -4315,14 +4318,14 @@ impl Viewer for State {
         let generation = s.annotations.edits();
         let saved_detections = s.detections.generation();
         s.annotations_unread = unread;
-        // The browser says it beside the button to finish.
+        // The page around the browser build says it beside its own button.
         #[cfg(not(target_arch = "wasm32"))]
         if saved.others_hidden {
             let now = self.ctx.input(|i| i.time);
             self.toasts.push(
                 Notice::news(
                     "This project is read independently: others' annotations and notes on this \
-                     slide are hidden until you finish it. Say that you have in the browser.",
+                     slide are hidden until you finish it. Say that you have under Annotate or in Notes.",
                 ),
                 now,
             );
@@ -4646,6 +4649,20 @@ impl Viewer for State {
 
     fn notes(&mut self, op: &str, args: &Value) -> Result<Value, String> {
         crate::notes::run(self, op, args)
+    }
+
+    fn finish_reading(&mut self, sure: bool) -> Result<Value, String> {
+        if !self.by_person() {
+            return Err("only a person says that they have finished a slide".into());
+        }
+        let p = self.project.as_mut().ok_or("no project is open")?;
+        let done = crate::together::finish(p, sure)?;
+        if done {
+            // What the others did is there to read now.
+            self.ann_pushed = true;
+            self.notes_pushed = true;
+        }
+        Ok(serde_json::json!({ "finished": done }))
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -9491,6 +9508,7 @@ impl ViewerApp {
             || self.state.local_run.is_some()
             || self.state.anatomy.running()
             || self.state.features.running()
+            || (self.state.series.as_ref()).is_some_and(|v| v.outlines.reading_kept())
         {
             return false;
         }
@@ -11601,12 +11619,34 @@ impl ViewerApp {
                     self.preview_csv(path, None);
                 }
             }
+            "export-clinical" => {
+                let Some(p) = self.state.project.as_ref() else {
+                    return;
+                };
+                let mut args = p.ui.patients.listed();
+                if let Some(path) = rfd::FileDialog::new()
+                    .add_filter("CSV", &["csv"])
+                    .set_title("Save patients as a table")
+                    .set_file_name("patients.csv")
+                    .save_file()
+                {
+                    args["path"] = path.to_string_lossy().into();
+                    self.invoke_ui("clinical.export", &args);
+                }
+            }
             "import-clinical" => {
                 if let Some(path) = rfd::FileDialog::new()
                     .add_filter("Table", &["csv", "tsv", "txt", "xlsx"])
                     .pick_file()
                 {
                     self.preview_patients(&path);
+                }
+            }
+            "count-cells" => {
+                // The open slide's last cells and outlines count too.
+                self.state.project_autosave(f64::INFINITY, true);
+                if let Some(p) = &mut self.state.project {
+                    p.ui.cell_count.get_or_insert_default();
                 }
             }
             "published-clinical" => self.plan_clinical(ClinicalDialog::new(None)),
@@ -11671,6 +11711,27 @@ impl ViewerApp {
         d.answer(self.invoke(id, &args, Source::User));
         if let Some(p) = &mut self.state.project {
             p.ui.clinical_dialog = Some(d);
+        }
+    }
+
+    /// The window that counts cells, and storing what it counted.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn count_cells(&mut self, ctx: &egui::Context) {
+        let Some(p) = &mut self.state.project else {
+            return;
+        };
+        crate::slide_cells_ui::dialog(ctx, p);
+        let Some(work) = p.ui.cell_count.as_mut().and_then(|c| c.finished()) else {
+            return;
+        };
+        let outcome = crate::clinical_cmds::keep_cells(&mut self.state, work);
+        if let Some(c) = self
+            .state
+            .project
+            .as_mut()
+            .and_then(|p| p.ui.cell_count.as_mut())
+        {
+            c.end(outcome);
         }
     }
 
@@ -12513,6 +12574,12 @@ impl eframe::App for ViewerApp {
                 if let Some(p) = &mut self.state.project {
                     p.read_trash();
                 }
+            } else if kind == "share" {
+                if let Some(p) = &mut self.state.project
+                    && let Err(e) = crate::share_ui::open(p, &ctx)
+                {
+                    self.state.notice = Some(Notice::error(e));
+                }
             } else {
                 self.project_dialog(&kind);
             }
@@ -12775,6 +12842,8 @@ impl eframe::App for ViewerApp {
         self.analysis_dialogs(&ctx);
         if let Some(p) = &mut self.state.project {
             crate::project_ui::dialogs(&ctx, p, &mut self.pending);
+            crate::together::dialog(&ctx, p, &mut self.pending);
+            crate::share_ui::dialog(&ctx, p, &mut self.pending);
             #[cfg(not(target_arch = "wasm32"))]
             crate::clinical_ui::dialogs(&ctx, p, &mut self.pending);
             if let Some(d) = p.ui.csv_dialog.as_ref().filter(|d| d.refresh) {
@@ -12788,6 +12857,8 @@ impl eframe::App for ViewerApp {
         {
             self.plan_clinical(d);
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        self.count_cells(&ctx);
         #[cfg(not(target_arch = "wasm32"))]
         self.guide_frame(&ctx);
         // Keyboard shortcuts after the canvas and dialogs, so a polygon being

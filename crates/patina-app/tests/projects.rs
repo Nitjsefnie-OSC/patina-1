@@ -1093,3 +1093,231 @@ fn the_library_shows_the_patients_of_every_project() {
     h.get_by_label("12 of 25");
     std::fs::remove_dir_all(dir).ok();
 }
+
+/// What Patina measured on the slides stands beside the patients' own
+/// numbers: as a chart, in the plot, as a column and in the saved table. Two
+/// slides of one patient stay two numbers.
+#[test]
+fn cells_on_slides_are_counted_into_the_patient_data() {
+    use patina_core::detection::{Detection, Detections};
+    use patina_core::project::{ProjectStore, SlideQuery, SlideUpdate};
+    let dir = temp_dir("patient-cells");
+    let mut h = with_patients(&dir);
+    let store = patina_project::LocalStore::open_library(dir.join("library.db"), "me").unwrap();
+    let infos = pollster::block_on(store.list_projects()).unwrap();
+    let lung = infos.iter().find(|p| p.name == "Lung study").unwrap();
+    let slides = pollster::block_on(store.query_slides(&lung.id, &SlideQuery::default())).unwrap();
+    // Cells on all but one slide, a tumour outlined on all but two of them.
+    for (i, s) in slides.iter().enumerate().skip(1) {
+        let size = SlideUpdate {
+            pixel_size: Some(Some([1.0, 1.0])),
+            ..SlideUpdate::default()
+        };
+        pollster::block_on(store.update_slide(&lung.id, &s.id, size)).unwrap();
+        let mut cells = Detections::new();
+        let at = |k: usize| (100.0 + 20.0 * k as f32, 100.0);
+        let rows = (0..4 + i).map(|k| {
+            let (x, y) = at(k);
+            let class = if k % 2 == 0 { "Tumor" } else { "Immune cells" };
+            let d = Detection {
+                nucleus: vec![[x - 4.0, y - 4.0], [x + 4.0, y - 4.0], [x, y + 4.0]],
+                class: Some(class.into()),
+                ..Detection::default()
+            };
+            (d, vec![])
+        });
+        cells.append(&[], rows.collect());
+        cells
+            .runs
+            .push(json!({ "model": "A model", "region": [0.0, 0.0, 512.0, 512.0] }));
+        let p = &lung.id;
+        pollster::block_on(store.save_detections(p, &s.id, Some(cells.encode()))).unwrap();
+        if i > 2 {
+            let ring = [[0, 0], [500, 0], [500, 500], [0, 500], [0, 0]];
+            let outline = json!({ "type": "FeatureCollection", "features": [{
+                "type": "Feature", "id": format!("tumour-{i}"),
+                "geometry": { "type": "Polygon", "coordinates": [ring] },
+                "properties": { "objectType": "annotation", "classification": { "name": "Tumor" } },
+            }] });
+            pollster::block_on(store.save_annotations(p, &s.id, outline, 0)).unwrap();
+        }
+    }
+    let n = slides.len();
+
+    // An agent.
+    let r = run(&mut h, "clinical.count-cells", json!({ "within": "Tumor" }));
+    assert_eq!(r["slides"], n - 3, "{r}");
+    assert_eq!(r["left_out_count"], 3, "{r}");
+    let why = r["left_out"].to_string();
+    assert!(
+        why.contains("no cells") && why.contains("outlined as Tumor"),
+        "{why}"
+    );
+    assert_eq!(r["no_density_count"], 0, "{r}");
+    let t = run(&mut h, "clinical.tables", json!({}));
+    let units = &t.as_array().unwrap().last().unwrap()["measured"]["units"];
+    assert_eq!(units["All cells: density"], "per mm²", "{t}");
+    run(&mut h, "edit.undo", json!({}));
+    let t = run(&mut h, "clinical.tables", json!({}));
+    assert!(!t.to_string().contains("cells-in-Tumor"), "undone: {t}");
+
+    // A person.
+    run(&mut h, "go.projects", json!({ "tab": "summary" }));
+    settle(&mut h);
+    h.get_by_label_contains("Where the values come from")
+        .scroll_to_me();
+    settle(&mut h);
+    h.get_by_label_contains("Where the values come from")
+        .click();
+    settle(&mut h);
+    h.get_by_role_and_label(Role::Button, "Count cells on slides…")
+        .scroll_to_me();
+    settle(&mut h);
+    h.get_by_role_and_label(Role::Button, "Count cells on slides…")
+        .click();
+    settle(&mut h);
+    h.get_by_role_and_label(Role::ComboBox, "Which cells")
+        .click();
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Button, "Only those in outlines of Tumor")
+        .click();
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Button, "Count").click();
+    let done = format!("Counted the cells of {} slides.", n - 3);
+    for _ in 0..200 {
+        h.run_steps(1);
+        if h.query_by_label(&done).is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    h.get_by_label(&done);
+    settle(&mut h);
+    snapshot(&mut h, "patients_count_cells");
+    h.get_by_role_and_label(Role::Button, "Close").click();
+    settle(&mut h);
+    let t = run(&mut h, "clinical.tables", json!({}));
+    assert!(t.to_string().contains("cells-in-Tumor"), "{t}");
+}
+
+#[test]
+fn measured_numbers_are_charted_plotted_and_saved() {
+    use patina_core::clinical::{Measured, Row, Table};
+    use patina_core::project::{ProjectStore, SlideQuery};
+    const CHECKED: &str = "Outline checked by a person";
+    let dir = temp_dir("patient-measured");
+    let mut h = with_patients(&dir);
+    run(
+        &mut h,
+        "project.register-slides",
+        json!({ "slides": [{ "path": "patina:synthetic?size=4096x512", "name": "P0 second", "case": "P0" }] }),
+    );
+    let store = patina_project::LocalStore::open_library(dir.join("library.db"), "me").unwrap();
+    let infos = pollster::block_on(store.list_projects()).unwrap();
+    let lung = infos.iter().find(|p| p.name == "Lung study").unwrap();
+    let slides = pollster::block_on(store.query_slides(&lung.id, &SlideQuery::default())).unwrap();
+    let row = |(i, s): (usize, &patina_core::project::Slide)| Row {
+        patient: s.value("Case").unwrap().into(),
+        sample: String::new(),
+        values: vec![
+            s.id.to_string(),
+            "A model".into(),
+            if i % 2 == 0 { "yes" } else { "no" }.into(),
+            format!("{}", 900 + (i * 733) % 4000),
+        ],
+    };
+    let table = Table {
+        id: "cells".into(),
+        name: "Tumour on H&E".into(),
+        headers: ["Slide", "Outlined by", CHECKED, "Cell density"]
+            .map(String::from)
+            .to_vec(),
+        // Not the last three.
+        rows: slides.iter().enumerate().skip(3).map(row).collect(),
+        measured: Some(Measured {
+            by: "Patina".into(),
+            version: "1.0".into(),
+            scan_column: "Slide".into(),
+            outlines_column: "Outlined by".into(),
+            checked_column: CHECKED.into(),
+            units: [("Cell density".to_owned(), "per mm²".to_owned())].into(),
+        }),
+        ..Table::default()
+    };
+    pollster::block_on(store.save_clinical(&lung.id, &table)).unwrap();
+
+    run(&mut h, "go.projects", json!({ "tab": "summary" }));
+    settle(&mut h);
+    // Age is the only number, so there is nothing to set it against.
+    assert!(h.query_by_label("Patient by patient").is_none());
+    h.get_by_role_and_label(Role::ComboBox, "Add a measurement")
+        .click();
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Button, "Cell density, per mm²")
+        .click();
+    settle(&mut h);
+    h.get_by_label_contains("Measured by Patina 1.0 on 22 slides.");
+    h.get_by_label_contains("Cell density, Tumour on H&E, per mm² against");
+    snapshot(&mut h, "patients_measured");
+    h.get_by_label_contains("Cell density, Tumour on H&E, per mm² against")
+        .scroll_to_me();
+    settle(&mut h);
+    snapshot(&mut h, "patients_plot");
+    // Somewhere in the plot there is a dot, and it opens its patient.
+    let plot = h
+        .get_by_label_contains("Cell density, Tumour on H&E, per mm² against")
+        .rect();
+    let spots = (0..12).flat_map(|y| (0..30).map(move |x| (x, y)));
+    for (x, y) in spots {
+        let at = plot.min + egui::vec2(50.0 + 20.0 * x as f32, 10.0 + 20.0 * y as f32);
+        h.hover_at(at);
+        h.run_steps(1);
+        let said = |i| h.query_by_label_contains(&format!("P{i}: ")).is_some();
+        if (0..24).any(said) {
+            h.drag_at(at);
+            h.run_steps(1);
+            h.drop_at(at);
+            break;
+        }
+    }
+    settle(&mut h);
+    h.get_by_label("Previous");
+    h.get_by_label("Measured");
+    h.get_by_label("All patients").click();
+    settle(&mut h);
+
+    run(&mut h, "go.projects", json!({ "tab": "patients" }));
+    settle(&mut h);
+    h.get_by_label("Cell density, Tumour on H&E (per mm²)");
+    h.get_by_role_and_label(Role::CheckBox, "Only what a person checked")
+        .click();
+    settle(&mut h);
+    h.get_by_label("Stop showing Cell density, Tumour on H&E")
+        .click();
+    settle(&mut h);
+    assert!(h.query_by_label_contains("Cell density").is_none());
+
+    // The same as a file, for an agent that says where.
+    let density = "measured:cells/Cell density";
+    let file = dir.join("patients.csv");
+    let saved = run(
+        &mut h,
+        "clinical.export",
+        json!({ "path": file, "measured": [density], "sort": density, "down": true }),
+    );
+    assert_eq!(saved["patients"], 24, "{saved}");
+    let text = std::fs::read_to_string(&file).unwrap();
+    let head = text.lines().next().unwrap();
+    assert!(
+        head.contains("\"Cell density, Tumour on H&E (per mm²)\""),
+        "{head}"
+    );
+    assert!(head.starts_with("\u{feff}Patient,"), "{head}");
+    let sum = run(
+        &mut h,
+        "clinical.summary",
+        json!({ "measured": [density], "x": "age", "y": density, "checked": true }),
+    );
+    assert_eq!(sum["points"].as_array().unwrap().len(), 11, "{sum}");
+    std::fs::remove_dir_all(dir).ok();
+}

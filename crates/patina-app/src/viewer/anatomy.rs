@@ -192,10 +192,12 @@ impl State {
                 let Some(view) = &self.series else {
                     return Some("Open a CT scan first".into());
                 };
-                view.outlines
-                    .anatomy(view.series())
-                    .is_none()
-                    .then(|| "Patina has not outlined the anatomy on this series".into())
+                view.outlines.anatomy(view.series()).is_none().then(|| {
+                    match view.outlines.reading_kept() {
+                        true => "The outlines are still being read".into(),
+                        false => "Patina has not outlined the anatomy on this series".into(),
+                    }
+                })
             }
             _ => None,
         }

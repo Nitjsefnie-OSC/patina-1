@@ -14897,6 +14897,7 @@
           "clinical"
         ],
         "summary": "What patient data a project has, and which studies lack it",
+        "description": "`measured`: the numbers Patina measured on the scans and slides, each with the `field` that a summary, a search or an export asks for it by. `outlined`: the classes of the annotations on the slides, in which cells can be counted (`/patient-data/cells`).",
         "operationId": "overview",
         "parameters": [
           {
@@ -15190,6 +15191,231 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SummaryAcross"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/patient-data/cells": {
+      "post": {
+        "tags": [
+          "clinical"
+        ],
+        "summary": "Count the cells of slides into the patient data",
+        "description": "A background job. Counts the cells that were detected on each slide: how many there are, the share of each class and of each positive marker, and how many there are per mm² where the area they were searched for in is known. The numbers go into the project's patient data, one table for each `within` with a row for each slide, in place of earlier rows of the same slides. The job's `result` names the table, the slides left out and those without a density, and says why.",
+        "operationId": "start",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Ask"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "They are being counted already",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/patient-data/export": {
+      "post": {
+        "tags": [
+          "clinical"
+        ],
+        "summary": "Save the patients who fit as a table (CSV)",
+        "description": "Asked like a search; `limit` and `offset` are ignored. A column for each shared field that anyone has a value for, and for each number in `measured`. A row for each patient or, with measured numbers, for each scan or slide they were measured on.",
+        "operationId": "export",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Find"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/patient-data/export": {
+      "post": {
+        "tags": [
+          "clinical"
+        ],
+        "summary": "Save the patients of all the projects you may see as a table (CSV)",
+        "description": "As for one project, with the projects each patient is in.",
+        "operationId": "export_across",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Find"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -18067,23 +18293,23 @@
       },
       "Ask": {
         "type": "object",
-        "description": "What to work out besides the charts.",
+        "description": "Which slides, and where on them.",
         "properties": {
-          "by": {
+          "within": {
             "type": "string",
-            "description": "Split survival by this shared field, or `group`: the patients who fit\nagainst all others. One curve when left out.",
+            "description": "Count only inside the outlines of this annotation class, such as\n`Tumor`. Without it, all the cells of a slide.",
             "default": ""
           },
-          "x": {
-            "type": "string",
-            "description": "Two number fields: also list each patient's values of both.",
-            "default": ""
-          },
-          "y": {
-            "type": "string",
-            "default": ""
+          "slides": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Slide ids (default: every slide of the project).",
+            "default": []
           }
-        }
+        },
+        "additionalProperties": false
       },
       "AssignBody": {
         "type": "object",
@@ -18888,6 +19114,10 @@
               "type": "string"
             },
             "description": "What has to be known to compare the values, when it is not the same\nfor all: pathologic or clinical, the grading system."
+          },
+          "note": {
+            "type": "string",
+            "description": "For a measured number: what measured it, on how much, and how many\noutlines a person checked."
           }
         }
       },
@@ -18927,6 +19157,15 @@
             "description": "The template as TOML."
           }
         }
+      },
+      "Checked": {
+        "type": "string",
+        "description": "Whether a person checked what was measured.",
+        "enum": [
+          "yes",
+          "no",
+          "not_stated"
+        ]
       },
       "Claim": {
         "type": "object",
@@ -19114,7 +19353,8 @@
         "required": [
           "read",
           "without",
-          "failed"
+          "failed",
+          "measured"
         ],
         "properties": {
           "read": {
@@ -19135,6 +19375,13 @@
               "type": "string"
             },
             "description": "The ids of those that could not be read, whose patients are missing\nhere."
+          },
+          "measured": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Numbers"
+            },
+            "description": "The numbers measured on their scans and slides."
           }
         }
       },
@@ -19545,6 +19792,9 @@
             "description": "Filters on shared fields, as charts use them, and part of a name."
           },
           {
+            "$ref": "#/components/schemas/Measures"
+          },
+          {
             "type": "object",
             "properties": {
               "where": {
@@ -19568,7 +19818,7 @@
               },
               "sort": {
                 "type": "string",
-                "description": "A shared field to sort by; the patients' names when left out."
+                "description": "A shared field or measured number to sort by; the patients' names when\nleft out."
               },
               "down": {
                 "type": "boolean",
@@ -20737,6 +20987,89 @@
           }
         }
       },
+      "Measurement": {
+        "type": "object",
+        "description": "One number, measured on one of a patient's scans or slides.",
+        "required": [
+          "field",
+          "label",
+          "value",
+          "shown",
+          "image",
+          "about",
+          "outlined_by",
+          "outlined",
+          "checked",
+          "checks",
+          "by"
+        ],
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "shown": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string",
+            "description": "The scan or slide, as in the patient's `scans` or `slides`."
+          },
+          "series": {
+            "type": "string",
+            "description": "Which series of the scan."
+          },
+          "about": {
+            "type": "string",
+            "description": "What was measured, as its table is called: \"Liver on CT\"."
+          },
+          "outlined_by": {
+            "type": "string",
+            "description": "Who or what drew the outline or found the cells, and which of the two,\nin the table's words: \"Outlined by\"."
+          },
+          "outlined": {
+            "type": "string"
+          },
+          "checked": {
+            "$ref": "#/components/schemas/Checked"
+          },
+          "checks": {
+            "type": "string",
+            "description": "What was checked or not, likewise: \"Cells checked by a person\"."
+          },
+          "by": {
+            "type": "string",
+            "description": "The program that measured, with its version."
+          }
+        }
+      },
+      "Measures": {
+        "type": "object",
+        "description": "The measured numbers to read.",
+        "properties": {
+          "measured": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Their ids, `measured:<table>/<column>`.",
+            "default": []
+          },
+          "checked": {
+            "type": "boolean",
+            "description": "Only numbers from outlines that a person checked.",
+            "default": false
+          }
+        }
+      },
       "Member": {
         "type": "object",
         "required": [
@@ -21244,6 +21577,49 @@
           }
         }
       },
+      "Number": {
+        "type": "object",
+        "description": "One measured column.",
+        "required": [
+          "field",
+          "label"
+        ],
+        "properties": {
+          "field": {
+            "type": "string",
+            "description": "What to ask for it by."
+          },
+          "label": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          }
+        }
+      },
+      "Numbers": {
+        "type": "object",
+        "description": "A table of measurements, and the numbers in it.",
+        "required": [
+          "table",
+          "name",
+          "numbers"
+        ],
+        "properties": {
+          "table": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "numbers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Number"
+            }
+          }
+        }
+      },
       "Op": {
         "type": "string",
         "description": "How a metadata condition compares.",
@@ -21384,6 +21760,13 @@
               "$ref": "#/components/schemas/Sample"
             },
             "description": "The samples that have slides."
+          },
+          "measured": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Measurement"
+            },
+            "description": "What Patina measured on the scans and slides, as far as it was asked\nfor ([`crate::measured::attach`])."
           },
           "projects": {
             "type": "array",
@@ -21528,6 +21911,10 @@
           "project": {
             "type": "string",
             "description": "In a search across projects, the first the patient is in."
+          },
+          "image": {
+            "type": "string",
+            "description": "The scan or slide a measured number is of. A patient with several has\na point for each."
           },
           "x": {
             "type": "number",
@@ -21684,6 +22071,10 @@
           "sample": {
             "type": "string",
             "description": "Empty in a table of patients."
+          },
+          "measured": {
+            "type": "boolean",
+            "description": "Measured by Patina on the scan or slide that `values` names, not\npublished by anyone."
           },
           "values": {
             "type": "array",
