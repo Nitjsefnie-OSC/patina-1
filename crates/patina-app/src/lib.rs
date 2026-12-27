@@ -59,8 +59,8 @@ mod objects;
 mod outlines;
 mod overview;
 mod palette;
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod patients_ui;
+#[cfg(not(target_arch = "wasm32"))]
 mod phi;
 #[cfg(not(target_arch = "wasm32"))]
 mod pixels;

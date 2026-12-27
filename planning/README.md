@@ -21,10 +21,11 @@ ready for patient data.
 | [Guided demos](../docs/guided-demos.md) | A new user can learn the main workflows inside the app | Eight demos: alignment, slide QC and PHI review; the first also runs in the browser on patina.bio | Choose which workflows get a demo next |
 | [Slide QC and tissue maps](slide-qc-and-tissue.md) | Results have been compared with people's judgement | Built, waiting for reviewers | [Review of 96 slides (#280)](https://github.com/jim-bo/patina/issues/280) |
 | [Scans and slides together](scans-and-slides.md) | You can move between a patient's CT and slide as one case | All three steps done, in the browser | [Decide whether the desktop app gets them too](scans-and-slides.md#not-agreed) |
+| [Outlining anatomy on scans](scan-segmentation.md) | Organs and bones are outlined on a CT inside the app, as well as the original tool does it | The engine is built and runs from the command line | [Graphics cards](scan-segmentation.md#steps) |
 | [Patient and sample data](../docs/reference/clinical.md) | You can see, compare and search the patients of several studies, with simple statistics | The browser and the Mac app have a summary with survival, a patient list and a patient page, for slides and scans | Search across projects |
 | [Google Cloud](google-cloud.md) | Patina runs on Google Cloud and costs little when idle | Design agreed and the first test passed; a whole server passed trials on Cloud Run with its records in Firestore, as one copy and as three; a script sets up a server for anyone to try, and ran once | [Settle what is left before real use](google-cloud.md#the-database) |
 | [On premise](on-premise.md) | An institution can run all of Patina on its own hardware, GPUs included | One site runs with Docker Compose, signs people in through Keycloak, and can keep its records in PostgreSQL | [A GPU image](on-premise.md#steps) |
-| [Working together](collaboration.md) | People share a project, talk on the slide and see whose work is whose, without an administrator's help | Sharing is built, in the browser | [Replies and mentions on the slide](collaboration.md#steps) |
+| [Working together](collaboration.md) | People share a project, talk on the slide and see whose work is whose, without an administrator's help | Sharing, replies and mentions are built, in the browser | [Whose work is whose](collaboration.md#steps) |
 | [Shared clusters](shared-clusters.md) | A server run by IT submits Slurm jobs that belong to the person who asked | A plan only. From your own computer it works, over SSH | [Ask one site's IT](shared-clusters.md#what-to-ask-it) |
 
 Work that belongs to no goal is in the
@@ -50,7 +51,7 @@ Work that belongs to no goal is in the
 | Area | What there is |
 | --- | --- |
 | Viewer | Slides, multiplex images, and CT, MRI and PET series |
-| Annotation and analysis | QuPath's tools and format, cell detection, tissue classes, gating, linked plots |
+| Annotation and analysis | QuPath's tools and format, cell detection, tissue classes, gating, linked plots; [anatomy on CT](../docs/anatomy.md), from the command line |
 | Compare | Linked panes, automatic registration, overlay and lens |
 | Projects and data | Local and server projects, and a catalog of public slides and scans |
 | Review | Reader studies, PHI review, figures, and six more [workflows](../docs/workflows.md#templates), slide QC among them |
