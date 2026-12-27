@@ -1,0 +1,9 @@
+series	case	slide	dataset	stain	organ	size	url
+GSM8453748	Patient 1	PM1	iCMS3	DAPI	peritoneum	9726576073	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM8453nnn/GSM8453748/suppl/GSM8453748_output-XETG00248_0014434_26471_20240514_213114.tar.gz#{}
+GSM8453749	Patient 2	PM2	iCMS3	DAPI	peritoneum	7859530826	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM8453nnn/GSM8453749/suppl/GSM8453749_output-XETG00248_0014434_32217_20240514_213114.tar.gz#{}
+GSM8453750	Patient 3	PM3	iCMS3	DAPI	peritoneum	8534094726	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM8453nnn/GSM8453750/suppl/GSM8453750_output-XETG00248_0014434_32476_20240514_213114.tar.gz#{}
+GSM8453751	Patient 4	PM4	iCMS3	DAPI	peritoneum	6082878906	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM8453nnn/GSM8453751/suppl/GSM8453751_output-XETG00248_0014436_43167_20240514_213114.tar.gz#{}
+GSM8453752	Patient 5	PM5	iCMS3	DAPI	peritoneum	6705114524	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM8453nnn/GSM8453752/suppl/GSM8453752_output-XETG00248_0014436_45959_20240514_213114.tar.gz#{}
+GSM8453753	Patient 6	PM6	iCMS2	DAPI	peritoneum	11861437259	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM8453nnn/GSM8453753/suppl/GSM8453753_output-XETG00248_0014434_38320_20240514_213114.tar.gz#{}
+GSM8453754	Patient 7	PM7	iCMS2	DAPI	peritoneum	8516399681	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM8453nnn/GSM8453754/suppl/GSM8453754_output-XETG00248_0014436_47169_20240514_213114.tar.gz#{}
+GSM8453755	Patient 8	PM8	PM-adjacent tissue	DAPI	peritoneum	6288890833	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM8453nnn/GSM8453755/suppl/GSM8453755_output-XETG00248_0014436_43757_20240514_213114.tar.gz#{}

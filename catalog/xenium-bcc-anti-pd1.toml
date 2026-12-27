@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-bcc-anti-pd1.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-bcc-anti-pd1"
+version = "2026-12-27"
+title = "Xenium: basal cell carcinoma before and after PD-1 blockade"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE291246"
+citation = "Che et al. 2025, https://doi.org/10.1073/pnas.2501269122"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 17
+size_bytes = 46417966757
+description = "17 runs from six patients with advanced basal cell carcinoma: tumours before and after treatment with an antibody to PD-1, and draining lymph nodes. Two runs are whole slides that hold ten samples of one patient. No cells were published, so Patina draws each cell as a spot in the middle of its transcripts."
+organs = ["skin", "lymph node"]
+contents = ["slides", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-bcc-anti-pd1.tsv"

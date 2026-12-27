@@ -1,0 +1,22 @@
+# Xenium runs, one row each in tables/xenium-melanoma-electrochemotherapy.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-melanoma-electrochemotherapy"
+version = "2026-12-27"
+title = "Xenium: skin metastases of melanoma, before and after electrochemotherapy"
+homepage = "https://zenodo.org/records/23335611"
+citation = "Kos et al. 2026, https://doi.org/10.5281/zenodo.23335611"
+licence = "CC-BY-4.0"
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 1
+size_bytes = 13048807931
+description = "One slide with 16 samples of 12 skin metastases of melanoma. Xenium Prime 5K panel. The publisher left the cell outlines out, so Patina draws each cell as a circle of its size."
+organs = ["skin"]
+contents = ["slides", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-melanoma-electrochemotherapy.tsv"

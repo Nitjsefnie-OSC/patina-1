@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-panin-pancreas.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-panin-pancreas"
+version = "2026-12-27"
+title = "Xenium: pancreatic intraepithelial neoplasia (PanIN)"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE267680"
+citation = "GEO series GSE267680 (2024)"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 5
+size_bytes = 29470058789
+description = "Five sections with low-grade (LG) and high-grade (HG) pancreatic intraepithelial neoplasia, from pancreases resected for ductal adenocarcinoma."
+organs = ["pancreas"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-panin-pancreas.tsv"

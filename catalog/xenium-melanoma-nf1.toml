@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-melanoma-nf1.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-melanoma-nf1"
+version = "2026-12-27"
+title = "Xenium: melanoma with and without NF1 mutation"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE316387"
+citation = "Ibrahim et al. 2026, https://doi.org/10.1186/s12943-026-02781-9"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 15
+size_bytes = 46876455724
+description = "15 regions of two FFPE tissue microarrays with 42 melanomas, 22 with an NF1 mutation and 20 without. Each region holds one to four cores. The publisher does not state the site of the samples."
+organs = ["skin"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-melanoma-nf1.tsv"

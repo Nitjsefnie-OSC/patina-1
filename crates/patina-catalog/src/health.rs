@@ -103,8 +103,20 @@ fn probe(row: &LockRow) -> Probe {
         }
         return p;
     }
+    if let Some(size) = crate::runs::size(&row.url) {
+        match size {
+            Ok(t) if t == row.size => {
+                p.ok = true;
+                p.detail = format!("{t} bytes in all its files");
+            }
+            Ok(t) => p.detail = format!("size {t}, the lock says {}", row.size),
+            Err(e) => p.detail = e.to_string(),
+        }
+        return p;
+    }
     if let Some((zip, member)) = crate::zipped::split(&row.url) {
-        match crate::zipped::find(zip, member) {
+        let all = crate::zipped::members(zip);
+        match all.and_then(|all| crate::zipped::find(zip, &all, member).cloned()) {
             Ok(m) if m.size == row.size => {
                 p.ok = true;
                 p.detail = format!("{} bytes in its archive", m.size);
@@ -211,7 +223,7 @@ pub fn check(
         .iter()
         .filter(|r| r.role == "slide" && r.action == "stream")
         .collect();
-    let series: Vec<&LockRow> = lock.rows.iter().filter(|r| r.role == "series").collect();
+    let series: Vec<&LockRow> = lock.rows.iter().filter(|r| r.opens_whole()).collect();
     for row in sample(&slides, probes)
         .into_iter()
         .chain(sample(&series, probes))

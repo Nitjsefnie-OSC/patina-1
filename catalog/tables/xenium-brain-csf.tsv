@@ -1,0 +1,7 @@
+series	case	slide	dataset	stain	organ	size	url
+P01	P01	P01	Brain tissue	DAPI	brain	480881349	https://zenodo.org/api/records/14510199/files/P01.tar.gz/content#{}
+P02	P02	P02	Brain tissue	DAPI	brain	3985023313	https://zenodo.org/api/records/14510199/files/P02.tar.gz/content#{}
+P07	P07	P07	Brain tissue	DAPI	brain	237863031	https://zenodo.org/api/records/14510199/files/P07.tar.gz/content#{}
+P09	P09	P09	Brain tissue	DAPI	brain	9311862532	https://zenodo.org/api/records/14510199/files/P09.tar.gz/content#{}
+P10	P10	P10	Brain tissue	DAPI	brain	1796472801	https://zenodo.org/api/records/14510199/files/P10.tar.gz/content#{}
+P12	P12	P12	Brain tissue	DAPI	brain	14651469097	https://zenodo.org/api/records/14510199/files/P12.tar.gz/content#{}

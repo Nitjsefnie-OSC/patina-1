@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-luad-osimertinib.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-luad-osimertinib"
+version = "2026-12-27"
+title = "Xenium: EGFR-mutant lung adenocarcinoma before and after osimertinib"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE342824"
+citation = "GEO series GSE342824 (2026)"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 10
+size_bytes = 82141613602
+description = "Ten FFPE sections from five patients with EGFR-mutant lung adenocarcinoma: before treatment (TN) and at progression on osimertinib (PD), from the lung and from other sites. Panel of 389 genes."
+organs = ["lung", "pleura", "lymph node"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-luad-osimertinib.tsv"

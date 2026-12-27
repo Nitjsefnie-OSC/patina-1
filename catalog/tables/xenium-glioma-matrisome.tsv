@@ -1,0 +1,5 @@
+series	case	slide	dataset	stain	organ	size	url
+GBM	Glioblastoma	Glioblastoma, grade 4	Glioblastoma, grade 4	DAPI	brain	27460467573	https://www.ebi.ac.uk/biostudies/files/S-BSST2273/Xenium_GBM_Output.tar.gz#{}
+Grade_3	Astrocytoma	Astrocytoma, grade 3	Astrocytoma, grade 3	DAPI	brain	19919078190	https://www.ebi.ac.uk/biostudies/files/S-BSST2273/Xenium_Grade_3_Output.tar.gz#{}
+TMA_4	TMA 4	Tissue microarray, glioblastoma core and edge	Tissue microarray, glioblastoma core and edge	DAPI	brain	19189667589	https://www.ebi.ac.uk/biostudies/files/S-BSST2273/Xenium_TMA_4_Output.tar.gz#{}
+TMA_6	TMA 6	Tissue microarray, gliomas of grade 2 to 4	Tissue microarray, gliomas of grade 2 to 4	DAPI	brain	25263706320	https://www.ebi.ac.uk/biostudies/files/S-BSST2273/Xenium_TMA_6_Output.tar.gz#{}

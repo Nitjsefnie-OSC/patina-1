@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-idh-glioma-origin.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-idh-glioma-origin"
+version = "2026-12-27"
+title = "Xenium: IDH-mutant glioma and the brain around it"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE302642"
+citation = "Park et al. 2026, https://doi.org/10.1126/science.adt0559"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 6
+size_bytes = 13587205058
+description = "Six FFPE sections from patients with IDH-mutant astrocytoma or oligodendroglioma: two of tumours and four of the brain around tumours. The panel detects the mutant IDH1 transcript."
+organs = ["brain"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-idh-glioma-origin.tsv"

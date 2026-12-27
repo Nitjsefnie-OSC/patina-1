@@ -1,0 +1,22 @@
+# Xenium runs, one row each in tables/xenium-six-cancers.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-six-cancers"
+version = "2026-12-27"
+title = "Xenium: six cancer types on three versions of Xenium"
+homepage = "https://zenodo.org/records/18000256"
+citation = "Cervilla et al. 2026, https://doi.org/10.5281/zenodo.18000256 and https://doi.org/10.5281/zenodo.20199229"
+licence = "CC-BY-4.0"
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI", "DAPI + cell segmentation stains"]
+slides = 16
+size_bytes = 60661946727
+description = "16 runs of bladder, breast, colorectal, lung and ovarian cancer and of lymphoma, from a comparison of spatial platforms: the multi-tissue panel in 2023, the same panel with cell segmentation stains, and the Prime 5K panel. Bladder cancer has the first only."
+organs = ["bladder", "breast", "colon", "rectum", "lung", "lymph node", "ovary"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-six-cancers.tsv"

@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-ipmn-tma.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-ipmn-tma"
+version = "2026-12-27"
+title = "Xenium: cystic tumours of the pancreas that can become cancer (IPMN)"
+homepage = "https://doi.org/10.6084/m9.figshare.30364441.v1"
+citation = "Agostini 2025, https://doi.org/10.6084/m9.figshare.30364441.v1"
+licence = "NOASSERTION"
+licence_note = "Figshare states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 4
+size_bytes = 20460876608
+description = "A tissue microarray of intraductal papillary mucinous neoplasms of the pancreas, in four regions. No cells were published, so Patina draws each cell as a spot in the middle of its transcripts."
+organs = ["pancreas"]
+contents = ["slides", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-ipmn-tma.tsv"

@@ -153,6 +153,15 @@ pub fn croissant(entry: &Entry, lock: Option<&Lock>) -> Value {
     doc["distribution"] = slides
         .iter()
         .map(|r| {
+            if r.is_run() {
+                return json!({
+                    "@type": "cr:FileSet",
+                    "@id": r.key,
+                    "name": r.slide,
+                    "encodingFormat": "application/octet-stream",
+                    "includes": r.run_files(),
+                });
+            }
             let url = crate::fetch::https(&r.url).unwrap_or_else(|_| r.url.clone());
             let (md5, sha) = (
                 r.checksum.strip_prefix("md5:"),
@@ -205,7 +214,10 @@ pub fn croissant(entry: &Entry, lock: Option<&Lock>) -> Value {
             "slides/slide": r.slide,
             "slides/label": r.dataset,
             "slides/stain": r.stain,
-            "slides/file": crate::fetch::https(&r.url).unwrap_or_else(|_| r.url.clone()),
+            "slides/file": match r.run_files().into_iter().next() {
+                Some(first) => first,
+                None => crate::fetch::https(&r.url).unwrap_or_else(|_| r.url.clone()),
+            },
         })).collect::<Vec<_>>(),
     }]);
     doc

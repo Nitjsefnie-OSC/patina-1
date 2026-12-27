@@ -1,0 +1,22 @@
+# Xenium runs, one row each in tables/xenium-gbm-niches.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-gbm-niches"
+version = "2026-12-27"
+title = "Xenium: glioblastoma atlas of anatomical niches"
+homepage = "https://zenodo.org/records/17622242"
+citation = "Park et al. 2025, https://doi.org/10.5281/zenodo.17622242"
+licence = "CC-BY-4.0"
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 5
+size_bytes = 37128827719
+description = "Runs of five glioblastomas. Panel of 348 genes."
+organs = ["brain"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-gbm-niches.tsv"

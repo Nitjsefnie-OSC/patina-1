@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-crc-interface.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-crc-interface"
+version = "2026-12-27"
+title = "Xenium: colorectal cancer: tumour core and border with uninvolved mucosa"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE352247"
+citation = "GEO series GSE352247 (2026)"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 2
+size_bytes = 44306065818
+description = "Two slides with 20 FFPE samples from ten patients with colorectal cancer: the tumour core and the border with mucosa that has no tumour. Slide 1 has five MSI-high tumours, slide 2 five microsatellite stable ones. Immuno-oncology panel of 380 genes."
+organs = ["colon", "rectum"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-crc-interface.tsv"

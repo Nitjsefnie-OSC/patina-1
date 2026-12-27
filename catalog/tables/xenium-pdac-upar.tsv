@@ -1,0 +1,2 @@
+series	case	slide	dataset	stain	organ	size	url
+GSM8890214	Patient 1	Human Pancreas FFPE 1	PDAC	DAPI	pancreas	641710736	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM8890nnn/GSM8890214/suppl/GSM8890214_{cells.parquet=cells.parquet.gz,cell_boundaries.parquet=cell_boundaries.parquet.gz,nucleus_boundaries.parquet=nucleus_boundaries.parquet.gz,cell_feature_matrix.h5,morphology_focus.ome.tif=morphology_focus.ome.tif.gz,transcripts.parquet=transcripts.parquet.gz}

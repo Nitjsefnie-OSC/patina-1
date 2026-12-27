@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-luad-nk-cells.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-luad-nk-cells"
+version = "2026-12-27"
+title = "Xenium: lung adenocarcinoma: core, invasive front and adjacent lung"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE319755"
+citation = "Serger et al. 2026, https://doi.org/10.1126/sciimmunol.aeb6645"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 3
+size_bytes = 12902242036
+description = "Three FFPE samples of 4 x 4 mm from one untreated patient with lung adenocarcinoma: tumour core, invasive front and adjacent lung without tumour."
+organs = ["lung"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-luad-nk-cells.tsv"

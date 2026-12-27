@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-ovarian-olaparib-tremelimumab.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-ovarian-olaparib-tremelimumab"
+version = "2026-12-27"
+title = "Xenium: recurrent ovarian cancer in a trial of olaparib and tremelimumab"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE344584"
+citation = "Adams et al. 2026, https://doi.org/10.1038/s41467-026-78395-y"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 8
+size_bytes = 161847850561
+description = "Eight FFPE tumour samples from eight women with recurrent ovarian cancer and a germline BRCA1 or BRCA2 mutation, treated with olaparib and tremelimumab. Immune gene panel with added interferon response genes."
+organs = ["ovary", "fallopian tube"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-ovarian-olaparib-tremelimumab.tsv"

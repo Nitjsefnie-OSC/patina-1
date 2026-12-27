@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-myeloma-belantamab.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-myeloma-belantamab"
+version = "2026-12-27"
+title = "Xenium: multiple myeloma treated with belantamab mafodotin"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE307661"
+citation = "GEO series GSE307661 (2025)"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI + cell segmentation stains"]
+slides = 3
+size_bytes = 6012567679
+description = "Three bone marrow trephines from two patients with multiple myeloma: one before treatment with belantamab mafodotin and in remission, the other at relapse on treatment."
+organs = ["bone marrow"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-myeloma-belantamab.tsv"

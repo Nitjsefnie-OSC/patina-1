@@ -29,6 +29,7 @@ const HIDDEN: &[&str] = &[
     "stain",
     "series_uid",
     "bucket",
+    "url",
 ];
 
 /// One slide and its fields.
