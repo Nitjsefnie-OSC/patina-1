@@ -20,7 +20,7 @@ const DEAD: &str = "dead";
 
 /// The most bars of a chart, and curves of a survival plot.
 const BARS: usize = 14;
-const CURVES: usize = 6;
+const CURVES: usize = 5;
 /// Compare the patients who fit with all others.
 pub const GROUP: &str = "group";
 
@@ -193,12 +193,16 @@ pub struct Chart {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Curve {
     pub label: String,
+    /// The value of the field it is split by, where that is one.
+    pub value: String,
     pub patients: usize,
     pub deaths: usize,
     /// Days, and the share alive from then on. Starts at 0 and ends at the
     /// longest follow-up.
     pub steps: Vec<(f64, f64)>,
-    /// How long each patient known to be alive was followed, in days.
+    /// The day each patient died, and how long each of the others was
+    /// followed.
+    pub died: Vec<f64>,
     pub censored: Vec<f64>,
 }
 
@@ -228,6 +232,43 @@ pub struct Summary {
     pub charts: Vec<Chart>,
     /// `None` where nobody has a follow-up time.
     pub survival: Option<Survival>,
+    /// The patients with a number in both of the fields asked for.
+    pub points: Vec<Point>,
+}
+
+/// A patient by two numbers.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Point {
+    pub id: String,
+    pub study: String,
+    pub x: f64,
+    pub y: f64,
+    pub fit: bool,
+}
+
+/// What to work out besides the charts.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(default)]
+pub struct Ask {
+    /// Split survival by this shared field, or `group`: the patients who fit
+    /// against all others. One curve when left out.
+    pub by: String,
+    /// Two number fields: also list each patient's values of both.
+    pub x: String,
+    pub y: String,
+}
+
+impl Ask {
+    pub fn check(&self) -> Result<(), String> {
+        for id in [&self.by, &self.x, &self.y] {
+            if !id.is_empty() && id != GROUP && field(id).is_none() {
+                return Err(format!("there is no shared field {id}"));
+            }
+        }
+        Ok(())
+    }
 }
 
 /// Whether the values are worth a chart, with their numbers.
@@ -356,7 +397,7 @@ fn followed(p: &Patient) -> Option<Followed> {
     Some((time, *status.first()? == DEAD))
 }
 
-fn curve(label: String, people: &[Followed]) -> Curve {
+fn curve((label, value): (String, String), people: &[Followed]) -> Curve {
     let mut steps = vec![(0.0, 1.0)];
     steps.extend(kaplan_meier(people).iter().map(|s| (s.time, s.alive)));
     let last = people.iter().map(|p| p.0).fold(0.0, f64::max);
@@ -365,13 +406,19 @@ fn curve(label: String, people: &[Followed]) -> Curve {
     {
         steps.push((last, alive));
     }
-    let mut censored: Vec<f64> = people.iter().filter(|p| !p.1).map(|p| p.0).collect();
-    censored.sort_by(f64::total_cmp);
+    let days = |dead: bool| {
+        let mut all: Vec<f64> = people.iter().filter(|p| p.1 == dead).map(|p| p.0).collect();
+        all.sort_by(f64::total_cmp);
+        all
+    };
+    let (died, censored) = (days(true), days(false));
     Curve {
         label,
+        value,
         patients: people.len(),
-        deaths: people.iter().filter(|p| p.1).count(),
+        deaths: died.len(),
         steps,
+        died,
         censored,
     }
 }
@@ -391,12 +438,14 @@ fn survival(people: &[&Patient], who: &Who, by: &str, charts: &[Chart]) -> Optio
         ..Survival::default()
     };
     let fits: Vec<&Patient> = people.iter().copied().filter(|p| who.fits(p, "")).collect();
-    let mut groups: Vec<(String, Vec<&Patient>)> = Vec::new();
+    // Label and value of each, and who is in it.
+    let mut groups: Vec<((String, String), Vec<&Patient>)> = Vec::new();
+    let plain = |label: &str| (label.to_owned(), String::new());
     match field(by) {
         _ if by == GROUP => {
             let rest = people.iter().copied().filter(|p| !who.fits(p, ""));
-            groups.push(("These patients".into(), fits.clone()));
-            groups.push(("Everyone else".into(), rest.collect()));
+            groups.push((plain("These patients"), fits.clone()));
+            groups.push((plain("Everyone else"), rest.collect()));
         }
         Some(f) if f.kind == Kind::Number => {
             let mut all: Vec<f64> = fits.iter().filter_map(|p| number(p, by)).collect();
@@ -408,8 +457,8 @@ fn survival(people: &[&Patient], who: &Who, by: &str, charts: &[Chart]) -> Optio
                     let of = |p: &&&Patient| number(p, by).is_some_and(|n| (n > middle) == over);
                     fits.iter().filter(of).copied().collect()
                 };
-                groups.push((format!("{shown} or less"), half(false)));
-                groups.push((format!("Over {shown}"), half(true)));
+                groups.push((plain(&format!("{shown} or less")), half(false)));
+                groups.push((plain(&format!("Over {shown}")), half(true)));
             }
         }
         Some(f) => {
@@ -420,7 +469,10 @@ fn survival(people: &[&Patient], who: &Who, by: &str, charts: &[Chart]) -> Optio
                     let v = values(p, by);
                     v.len() == 1 && line(f, v[0]).last() == Some(&b.value.as_str())
                 };
-                groups.push((b.label.clone(), fits.iter().filter(only).copied().collect()));
+                groups.push((
+                    (b.label.clone(), b.value.clone()),
+                    fits.iter().filter(only).copied().collect(),
+                ));
             }
             groups.retain(|g| g.1.iter().any(|p| followed(p).is_some()));
             if groups.len() > CURVES {
@@ -429,11 +481,11 @@ fn survival(people: &[&Patient], who: &Who, by: &str, charts: &[Chart]) -> Optio
             }
         }
         None => groups.push((
-            if who.everyone() {
-                "All patients".into()
+            plain(if who.everyone() {
+                "All patients"
             } else {
-                "These patients".into()
-            },
+                "These patients"
+            }),
             fits.clone(),
         )),
     }
@@ -444,21 +496,21 @@ fn survival(people: &[&Patient], who: &Who, by: &str, charts: &[Chart]) -> Optio
     };
     let grouped: usize = groups.iter().map(|g| g.1.len()).sum();
     out.no_group = asked - grouped;
-    let known: Vec<(String, Vec<Followed>)> = groups
+    let known: Vec<((String, String), Vec<Followed>)> = groups
         .into_iter()
         .map(|(l, g)| (l, g.iter().filter_map(|p| followed(p)).collect()))
         .collect();
     out.unknown = grouped - known.iter().map(|g| g.1.len()).sum::<usize>();
-    let known: Vec<(String, Vec<Followed>)> =
+    let known: Vec<((String, String), Vec<Followed>)> =
         known.into_iter().filter(|g| !g.1.is_empty()).collect();
     out.p = log_rank(&known.iter().map(|g| g.1.clone()).collect::<Vec<_>>());
     out.curves = known.into_iter().map(|(l, g)| curve(l, &g)).collect();
     Some(out)
 }
 
-/// Charts of every shared field that anyone has a value for, and survival
-/// split `by` a field, by [`GROUP`], or not at all (empty).
-pub fn summary(people: &[Patient], who: &Who, by: &str) -> Summary {
+/// Charts of every shared field that anyone has a value for, survival, and
+/// what else was asked.
+pub fn summary(people: &[Patient], who: &Who, ask: &Ask) -> Summary {
     let people: Vec<&Patient> = people.iter().collect();
     let mut out = Summary {
         patients: Count::of(people.iter().map(|p| (*p, who.fits(p, "")))),
@@ -469,6 +521,7 @@ pub fn summary(people: &[Patient], who: &Who, by: &str) -> Summary {
             .filter_map(|f| chart(f, &people, who))
             .collect(),
         survival: None,
+        points: Vec::new(),
     };
     for p in &people {
         let fit = who.fits(p, "");
@@ -480,7 +533,19 @@ pub fn summary(people: &[Patient], who: &Who, by: &str) -> Summary {
             c.fit += if fit { n } else { 0 };
         }
     }
-    out.survival = survival(&people, who, by, &out.charts);
+    out.survival = survival(&people, who, &ask.by, &out.charts);
+    out.points = people
+        .iter()
+        .filter_map(|p| {
+            Some(Point {
+                x: number(p, &ask.x)?,
+                y: number(p, &ask.y)?,
+                id: p.id.clone(),
+                study: p.study.clone(),
+                fit: who.fits(p, ""),
+            })
+        })
+        .collect();
     out
 }
 
@@ -652,7 +717,14 @@ mod tests {
 
     #[test]
     fn bars_roll_up_and_keep_what_else_could_be_chosen() {
-        let s = summary(&people(), &stage(&["III"], false), "");
+        let ask = Ask {
+            x: "age".into(),
+            y: TIME.into(),
+            ..Ask::default()
+        };
+        let s = summary(&people(), &stage(&["III"], false), &ask);
+        assert_eq!(s.points.len(), 4);
+        assert_eq!((s.points[0].x, s.points[0].fit), (61.0, true));
         assert_eq!(s.patients, Count { all: 5, fit: 2 });
         let of = |f: &str| s.charts.iter().find(|c| c.field == f).unwrap();
         let bars: Vec<_> = of("stage")
@@ -687,7 +759,13 @@ mod tests {
 
     #[test]
     fn survival_is_split_and_says_who_is_left_out() {
-        let of = |who: &Who, by: &str| summary(&people(), who, by).survival.unwrap();
+        let of = |who: &Who, by: &str| {
+            let ask = Ask {
+                by: by.into(),
+                ..Ask::default()
+            };
+            summary(&people(), who, &ask).survival.unwrap()
+        };
         let all = of(&Who::default(), "");
         assert_eq!((all.curves.len(), all.unknown, all.p), (1, 1, None));
         // 4 followed: 100, 200 and 800 died, 900 alive.

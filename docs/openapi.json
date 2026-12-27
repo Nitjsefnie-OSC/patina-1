@@ -17152,6 +17152,26 @@
           }
         }
       },
+      "Ask": {
+        "type": "object",
+        "description": "What to work out besides the charts.",
+        "properties": {
+          "by": {
+            "type": "string",
+            "description": "Split survival by this shared field, or `group`: the patients who fit\nagainst all others. One curve when left out.",
+            "default": ""
+          },
+          "x": {
+            "type": "string",
+            "description": "Two number fields: also list each patient's values of both.",
+            "default": ""
+          },
+          "y": {
+            "type": "string",
+            "default": ""
+          }
+        }
+      },
       "AssignBody": {
         "type": "object",
         "required": [
@@ -18190,14 +18210,20 @@
         "type": "object",
         "required": [
           "label",
+          "value",
           "patients",
           "deaths",
           "steps",
+          "died",
           "censored"
         ],
         "properties": {
           "label": {
             "type": "string"
+          },
+          "value": {
+            "type": "string",
+            "description": "The value of the field it is split by, where that is one."
           },
           "patients": {
             "type": "integer",
@@ -18225,13 +18251,20 @@
             },
             "description": "Days, and the share alive from then on. Starts at 0 and ends at the\nlongest follow-up."
           },
-          "censored": {
+          "died": {
             "type": "array",
             "items": {
               "type": "number",
               "format": "double"
             },
-            "description": "How long each patient known to be alive was followed, in days."
+            "description": "The day each patient died, and how long each of the others was\nfollowed."
+          },
+          "censored": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "double"
+            }
           }
         }
       },
@@ -20351,6 +20384,36 @@
           "U32",
           "F32"
         ]
+      },
+      "Point": {
+        "type": "object",
+        "description": "A patient by two numbers.",
+        "required": [
+          "id",
+          "study",
+          "x",
+          "y",
+          "fit"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "study": {
+            "type": "string"
+          },
+          "x": {
+            "type": "number",
+            "format": "double"
+          },
+          "y": {
+            "type": "number",
+            "format": "double"
+          },
+          "fit": {
+            "type": "boolean"
+          }
+        }
       },
       "ProjectInfo": {
         "type": "object",
@@ -22577,13 +22640,7 @@
             "$ref": "#/components/schemas/Who"
           },
           {
-            "type": "object",
-            "properties": {
-              "by": {
-                "type": "string",
-                "description": "Split survival by this shared field, or `group`: the patients who fit\nagainst all others. One curve when left out."
-              }
-            }
+            "$ref": "#/components/schemas/Ask"
           }
         ],
         "description": "What to summarise."
@@ -22594,7 +22651,8 @@
           "patients",
           "slides",
           "scans",
-          "charts"
+          "charts",
+          "points"
         ],
         "properties": {
           "patients": {
@@ -22623,6 +22681,13 @@
                 "type": "null"
               }
             ]
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            },
+            "description": "The patients with a number in both of the fields asked for."
           }
         }
       },

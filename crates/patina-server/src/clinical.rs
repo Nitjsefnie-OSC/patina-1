@@ -11,7 +11,7 @@ use patina_catalog::clinical::{self as published, Tools};
 use patina_core::Action;
 use patina_core::clinical::{self, Column, Field, Origin, Patient, Reach, Table};
 use patina_core::clinical_import::Wish;
-use patina_core::clinical_stats::{self, Published, Summary, Who};
+use patina_core::clinical_stats::{self, Ask, Published, Summary, Who};
 use patina_core::project::KvCondition;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -134,10 +134,8 @@ pub(crate) async fn find(
 pub(crate) struct Summarise {
     #[serde(flatten)]
     who: Who,
-    /// Split survival by this shared field, or `group`: the patients who fit
-    /// against all others. One curve when left out.
-    #[serde(default)]
-    by: String,
+    #[serde(flatten)]
+    ask: Ask,
 }
 
 #[utoipa::path(
@@ -157,14 +155,12 @@ pub(crate) async fn summary(
     Json(b): Json<Summarise>,
 ) -> ApiResult<Json<Summary>> {
     b.who.check().map_err(ApiError::bad)?;
-    if !b.by.is_empty() && b.by != clinical_stats::GROUP && clinical::field(&b.by).is_none() {
-        return Err(ApiError::bad(format!("there is no shared field {}", b.by)));
-    }
+    b.ask.check().map_err(ApiError::bad)?;
     let (_, _, h) = st.visible(&c.user, &p).await?;
     let tables = h.store.list_clinical(&p_id(&h)).await?;
     let images = images_of(&st, &h, &p).await?;
     let all = clinical::patients(&tables, &images);
-    Ok(Json(clinical_stats::summary(&all, &b.who, &b.by)))
+    Ok(Json(clinical_stats::summary(&all, &b.who, &b.ask)))
 }
 
 /// Which patient.
