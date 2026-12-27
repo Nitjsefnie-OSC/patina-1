@@ -243,15 +243,16 @@ fn run(
     let mut lines = lines.into_inner().expect("lock");
     lines.sort_by(|a: &Line, b| (&a.kind, &a.slide).cmp(&(&b.kind, &b.slide)));
     println!(
-        "{:<16} {:<18} {:>6} {:>6} {:>7} {:>7} {:>6} {:>6}  text",
-        "slide", "case", "letter", "tissue", "writing", "any ink", "+write", "+pen"
+        "{:<16} {:<18} {:>6} {:>6} {:>6} {:>7} {:>7} {:>6} {:>6}  text",
+        "slide", "case", "varies", "letter", "tissue", "writing", "any ink", "+write", "+pen"
     );
-    let mut sums: std::collections::BTreeMap<&str, [usize; 5]> = std::collections::BTreeMap::new();
+    let mut sums: std::collections::BTreeMap<&str, [usize; 6]> = std::collections::BTreeMap::new();
     for l in &lines {
         println!(
-            "{:<16} {:<18} {:>6.1} {:>6.2} {:>7.2} {:>7.2} {:>6} {:>6}  {}",
+            "{:<16} {:<18} {:>6.2} {:>6.1} {:>6.2} {:>7.2} {:>7.2} {:>6} {:>6}  {}",
             l.slide,
             l.kind,
+            l.varies,
             l.letter,
             l.tissue,
             l.writing,
@@ -266,14 +267,15 @@ fn run(
         t[2] += usize::from(l.any >= 0.5);
         t[3] += l.extra_writing;
         t[4] += l.extra_pen;
+        t[5] += usize::from(l.unsure);
     }
     println!(
-        "\ncase: slides, found as writing, found as any ink, other writing boxes, other pen boxes"
+        "\ncase: slides, found as writing, found as any ink, other writing boxes, other pen boxes, left to a person"
     );
     for (k, t) in sums {
         println!(
-            "{k:<18} {:>3} {:>3} {:>3} {:>4} {:>4}",
-            t[0], t[1], t[2], t[3], t[4]
+            "{k:<18} {:>3} {:>3} {:>3} {:>4} {:>4} {:>3}",
+            t[0], t[1], t[2], t[3], t[4], t[5]
         );
     }
     Ok(())
@@ -283,6 +285,8 @@ struct Line {
     slide: String,
     kind: String,
     text: String,
+    varies: f32,
+    unsure: bool,
     letter: f64,
     tissue: f32,
     writing: f32,
@@ -339,7 +343,12 @@ fn one_slide(
             }
         }
         let Some(seen) = look(&img, um) else { continue };
-        let marks = sort(&seen);
+        // Nothing is boxed on a slide that is left to a person.
+        let marks = if seen.unsure() {
+            Vec::new()
+        } else {
+            sort(&seen)
+        };
         let w = img.width as usize;
         let count = |class| {
             marks
@@ -360,6 +369,8 @@ fn one_slide(
         lines.push(Line {
             slide: name.to_owned(),
             text: drawn.as_ref().map_or(String::new(), |d| d.text.clone()),
+            varies: seen.varies,
+            unsure: seen.unsure(),
             letter: drawn.as_ref().map_or(0.0, |d| d.letter_mm),
             tissue: drawn.as_ref().map_or(0.0, |d| d.on_tissue),
             writing: drawn.as_ref().map_or(0.0, |d| covered(d, &marks, w, true)),

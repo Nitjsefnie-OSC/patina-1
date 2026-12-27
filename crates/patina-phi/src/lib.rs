@@ -348,7 +348,8 @@ fn add_images(items: &mut Vec<Item>, associated: &[String]) {
     }
 }
 
-/// The item for an overview that was not looked at, or not all of it.
+/// The item for an overview that was not looked at, or not all of it, or on
+/// which ink cannot be told from the tissue.
 fn overview_unread() -> Item {
     Item {
         location: patina_core::phi_triage::OVERVIEW_UNREAD.into(),
@@ -515,12 +516,13 @@ fn read_images(
         // handwriting under tissue, and a misread is worse than a look.
         let mpp = src.info().microns_per_pixel.unwrap_or(ink::ASSUMED_MPP);
         if let Some((img, down)) = images::channel_overview(src.as_ref()) {
-            if img.planes.iter().flatten().any(|v| v.is_nan()) {
+            let marks = multiplex_ink::ink_marks(&img, mpp * down);
+            if marks.is_none() || img.planes.iter().flatten().any(|v| v.is_nan()) {
                 items.push(overview_unread());
             }
             engines.insert("multiplex-ink".into(), multiplex_ink::RULES.into());
             let (mut n_writing, mut n_ink) = (0, 0);
-            for mark in multiplex_ink::ink_marks(&img, mpp * down) {
+            for mark in marks.into_iter().flatten() {
                 let f = images::Found {
                     text: String::new(),
                     bbox: mark.bbox,
