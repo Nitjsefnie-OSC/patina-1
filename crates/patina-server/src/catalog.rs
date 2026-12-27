@@ -570,7 +570,7 @@ impl Server {
                         views_out = views_onto(&*h.store, &p_id(&h), &entry, &lock, &on);
                     }
                 }
-                let result = json!({
+                let mut result = json!({
                     "dataset": entry.id,
                     "version": lock.version,
                     "added": added,
@@ -583,6 +583,10 @@ impl Server {
                     "stopped": stopped,
                 });
                 crate::sync::wait(st.audit(&user, "catalog_load", Some(&p), None, result.clone()));
+                let missing = rt.block_on(crate::clinical::missing_of(&st, &user, &p, &entry.id));
+                if !missing.is_empty() {
+                    result["patient_data_missing"] = missing.into();
+                }
                 Ok(result)
             }),
         );

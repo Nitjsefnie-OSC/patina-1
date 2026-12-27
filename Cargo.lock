@@ -6263,6 +6263,7 @@ dependencies = [
  "patina-analysis",
  "patina-api",
  "patina-catalog",
+ "patina-cohort",
  "patina-core",
  "patina-ext-example",
  "patina-figure",
@@ -6314,6 +6315,24 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "tempfile",
+ "toml",
+ "ureq",
+ "zip",
+]
+
+[[package]]
+name = "patina-cohort"
+version = "0.2.2"
+dependencies = [
+ "flate2",
+ "patina-core",
+ "patina-radiology",
+ "patina-radiomics",
+ "patina-stats",
+ "pollster",
+ "rustls",
+ "serde",
  "tempfile",
  "toml",
  "ureq",
@@ -6465,6 +6484,7 @@ dependencies = [
  "log",
  "patina-dicom-codecs",
  "patina-dicom-store",
+ "patina-radiomics",
  "pollster",
  "rustls",
  "serde",
@@ -6476,6 +6496,10 @@ dependencies = [
  "wasm-bindgen-futures",
  "web-sys",
 ]
+
+[[package]]
+name = "patina-radiomics"
+version = "0.2.2"
 
 [[package]]
 name = "patina-register"

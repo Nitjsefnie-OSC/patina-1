@@ -28,6 +28,7 @@
 - [Figure mode](figures.md)
 - [Review mode](review-mode.md)
 - [Radiology: the slice viewer](radiology.md)
+- [Cohort studies: tumour features and survival](cohorts.md)
 
 # Work and review
 
@@ -112,5 +113,6 @@
 - [Public datasets](reference/public-datasets.md)
 - [Public dataset catalog](reference/catalog.md)
 - [Dataset mappings](reference/mappings.md)
+- [Patient and sample data](reference/clinical.md)
 - [Institutional compute status](reference/compute-status.md)
 - [Good pathology figures](reference/figure-guidance.md)
