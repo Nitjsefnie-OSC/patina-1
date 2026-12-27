@@ -857,16 +857,18 @@ mod tests {
             }));
         }
         let (told, tables) = add_published(&slides, &[]).unwrap();
-        assert_eq!((told.len(), tables.len()), (7, 7), "{told:#?}");
+        assert_eq!((told.len(), tables.len()), (9, 9), "{told:#?}");
         for t in told {
             // Vanderbilt has no family history for 15, WUSTL no molecular tests.
-            let without = match t["table"].as_str().unwrap() {
-                "htan-family-history" => 15,
-                "htan-molecular-tests" => 21,
-                _ => 0,
+            let matched = match t["table"].as_str().unwrap() {
+                "htan-family-history" => 69 - 15,
+                "htan-molecular-tests" => 69 - 21,
+                "htan-vanderbilt-polyps-discovery" => 27,
+                "htan-vanderbilt-polyps-validation" => 2,
+                _ => 69,
             };
             let plan = &t["plan"];
-            assert_eq!(plan["matched"], 69 - without, "{t}");
+            assert_eq!(plan["matched"], matched, "{t}");
             for c in plan["columns"].as_array().unwrap() {
                 assert_eq!(c["unfit"], 0, "{c}");
             }
@@ -885,11 +887,10 @@ mod tests {
             }
         }
         for p in &all {
-            let age = of(p, "age").map(|a| a.parse::<f64>().unwrap());
-            if p.study == "htan-vanderbilt" {
-                assert_eq!(age, None, "{}", p.id);
-            } else {
-                assert!((18.0..100.0).contains(&age.unwrap()), "{}: {age:?}", p.id);
+            // Two of Vanderbilt's patients have none, and not an age of 0.
+            match of(p, "age").map(|a| a.parse::<f64>().unwrap()) {
+                Some(age) => assert!((18.0..100.0).contains(&age), "{}: {age}", p.id),
+                None => assert!(["HTA11_4781", "HTA11_4814"].contains(&&*p.id), "{}", p.id),
             }
             assert_eq!(of(p, "survival-days"), None);
         }

@@ -33,6 +33,7 @@ and citation.
 | TCGA, all studies in the catalog | Patients and samples, from the Genomic Data Commons | Open data; don't try to identify anyone |
 | SurGen, SR386 and SR1482 | Patients, from BioStudies | CC BY 4.0 |
 | HTAN, the five studies in the catalog | Patients, diagnoses, follow-up, treatments, molecular tests, exposures and family history, from the Imaging Data Commons | Open data, no licence stated for the tables |
+| HTAN Vanderbilt | Specimens of colorectal polyps with the patients' ages, from the supplement of Chen et al. 2021 | CC BY-NC-ND 4.0 |
 | Duke breast MRI | Patients, from TCIA | CC BY-NC 4.0 |
 | NSCLC-Radiomics | Patients, from TCIA | CC BY-NC 3.0 |
 
@@ -40,7 +41,8 @@ The last two are studies of scans. See [Scans in a project](#scans-in-a-project)
 for how their patients join.
 
 HTAN's tables differ in how much they say. Vanderbilt's 30 patients have sex and
-vital status, but no age, diagnosis, stage or grade. No centre gives survival
+vital status there, but no age, diagnosis, stage or grade. The study's paper gives
+the age of 28 of them. No centre gives survival
 time in a form that can be compared, so there is no survival curve for HTAN. The
 results of molecular tests are on each patient's page, but you can't filter by a
 gene.

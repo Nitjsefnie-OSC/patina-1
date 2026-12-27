@@ -13,7 +13,7 @@ licence_seen = "HTAN's documentation lists de-identified clinical data as open a
 citation = "Rozenblatt-Rosen et al. 2020, https://doi.org/10.1016/j.cell.2020.03.053; tables: NCI Imaging Data Commons, release 26"
 patient = "dicom_patient_id"
 notes = [
-    "Vanderbilt gives no diagnosis, age, stage or grade: nearly every value is Not Reported, and its age of 0 days is read as not stated.",
+    "Vanderbilt gives no diagnosis, age, stage or grade: nearly every value is Not Reported, and its age of 0 days is read as not stated. The polyp tables of its paper have the age of 28 of the 30.",
     "Days_to_Last_Follow_up is 6573 for every patient of the other four centres, so it is no real follow-up time.",
     "Progression_or_Recurrence here is not compared. For WUSTL it says No for all 21 patients, while its follow-up table says Yes for 8 of them.",
     "The grading system is not stated. HMS gives low or high grade, WUSTL and SARDANA G1 to G4.",

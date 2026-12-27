@@ -1,0 +1,26 @@
+# Checked 2026-12-27: age plus HTAN's year of birth gives 2019 or 2020 for all 28
+# imaged patients in the two sheets, and sex agrees with HTAN for each.
+schema = 1
+id = "htan-vanderbilt-polyps-discovery"
+name = "HTAN Vanderbilt: colorectal polyps, discovery set"
+datasets = ["htan-vanderbilt"]
+format = "xlsx"
+url = "https://pmc-oa-opendata.s3.amazonaws.com/PMC8941949.1/NIHMS1758707-supplement-8.xlsx"
+page = "https://pmc.ncbi.nlm.nih.gov/articles/PMC8941949/"
+licence = "CC-BY-NC-ND-4.0"
+licence_seen = "The article's licence, stated in its text at PubMed Central; the spreadsheet is a supplement of it, 2026-12-27"
+citation = "Chen et al. 2021, https://doi.org/10.1016/j.cell.2021.11.031"
+sheet = "Discovery Meta (NL,Precancer)"
+header_row = 1
+first_row = 2
+patient = "STUDYID.htan"
+notes = [
+    "It has 27 of the 30 patients with slides. One more is in the validation set, and two are in neither.",
+    "One row for each specimen. Only age is compared, and the table does not say at which event it was taken.",
+    "Nothing says which of a patient's specimens a slide shows, so polyp type, dysplasia and colon segment are on the patient's page as published and are not compared.",
+]
+
+[[columns]]
+source = "DOB.age"
+field = "age"
+detail = "event not stated"

@@ -523,6 +523,14 @@ const PUBLISHED: &[(&str, &str)] = &[
         include_str!("../../../catalog/clinical/htan-therapies.toml"),
     ),
     (
+        "htan-vanderbilt-polyps-discovery.toml",
+        include_str!("../../../catalog/clinical/htan-vanderbilt-polyps-discovery.toml"),
+    ),
+    (
+        "htan-vanderbilt-polyps-validation.toml",
+        include_str!("../../../catalog/clinical/htan-vanderbilt-polyps-validation.toml"),
+    ),
+    (
         "nsclc-radiomics.toml",
         include_str!("../../../catalog/clinical/nsclc-radiomics.toml"),
     ),
