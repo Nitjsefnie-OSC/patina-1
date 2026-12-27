@@ -120,17 +120,22 @@ pub fn table(entry: &Entry) -> Result<Option<SlideTable>, String> {
         .map_err(|e| format!("{}: {name}: {e}", entry.id))
 }
 
-/// An `idc`, `aspera` or `xenium` entry's lock, from its table.
+/// An `idc`, `aspera`, `xenium` or `synapse` entry's lock, from its table.
 ///
 /// For `idc` there is one folder row per series. Slides stream; scans (rows
 /// whose `modality` is not `Slide`) are fetched whole when opened, as the
 /// slice viewer reads files. For `aspera` there is one row per file, which is
 /// always fetched whole. For `xenium` there is one row per run, whose `url`
-/// says which files it is made of.
+/// says which files it is made of. For `synapse` there is one row per file:
+/// `series` is its number and version, `file` its name; the entry's
+/// `[[files]]` rule says whether they stream.
 pub fn resolve_table(entry: &Entry) -> Result<Lock, String> {
     let t = table(entry)?.ok_or_else(|| format!("{}: this entry needs a table", entry.id))?;
     let aspera = entry.source.adapter == "aspera";
     let xenium = entry.source.adapter == "xenium";
+    let synapse = entry.source.adapter == "synapse";
+    // Files on Synapse differ: an entry's rule says whether they stream.
+    let whole = synapse && entry.files.iter().any(|r| r.action == "download");
     let page = entry.homepage.trim_start_matches("https://");
     let bucket = if entry.source.bucket.is_empty() {
         "idc-open-data"
@@ -154,11 +159,14 @@ pub fn resolve_table(entry: &Entry) -> Result<Lock, String> {
         rows.push(LockRow {
             key: if aspera {
                 series.to_owned()
+            } else if synapse {
+                format!("{series}/{}", t.get(r, "file"))
             } else {
                 format!("{series}/")
             },
             url: match t.get(r, "bucket") {
                 _ if xenium => t.get(r, "url").to_owned(),
+                _ if synapse => format!("synapse://{series}/{}", t.get(r, "file")),
                 _ if aspera => format!("aspera://{page}#{}/{series}", t.get(r, "package")),
                 "" => format!("s3://{bucket}/{series}/"),
                 other => format!("s3://{other}/{series}/"),
@@ -174,7 +182,7 @@ pub fn resolve_table(entry: &Entry) -> Result<Lock, String> {
             dataset: t.get(r, "dataset").to_owned(),
             stain,
             licence: entry.licence.clone(),
-            action: if scan || aspera || xenium {
+            action: if scan || aspera || xenium || whole {
                 "download"
             } else {
                 "stream"
@@ -187,7 +195,9 @@ pub fn resolve_table(entry: &Entry) -> Result<Lock, String> {
         version: entry.version.clone(),
         source: entry.source_url(),
         resolved: crate::resolve::now_rfc3339(),
-        checksums: if aspera {
+        checksums: if synapse {
+            "md5 from Synapse for every file".into()
+        } else if aspera {
             let n = rows.iter().filter(|r| !r.checksum.is_empty()).count();
             format!("md5 from the archive for {n} of {} files", rows.len())
         } else if xenium {
@@ -233,7 +243,7 @@ mod tests {
     fn every_entry_with_a_table_agrees_with_it() {
         for e in crate::builtin()
             .iter()
-            .filter(|e| ["idc", "aspera", "xenium"].contains(&e.source.adapter.as_str()))
+            .filter(|e| ["idc", "aspera", "xenium", "synapse"].contains(&e.source.adapter.as_str()))
         {
             let lock = resolve_table(e).unwrap();
             assert_eq!(lock.slide_totals().0 as u64, e.slides, "{}", e.id);
@@ -278,6 +288,36 @@ mod tests {
                     "{} has no {stain} slide",
                     e.id
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn synapse_files_need_an_account_and_say_how_they_load() {
+        let entries = crate::builtin();
+        let mine: Vec<_> = entries
+            .iter()
+            .filter(|e| e.source.adapter == "synapse")
+            .collect();
+        assert_eq!(mine.len(), 5);
+        for e in mine {
+            // No server takes them, not even one where people have accounts.
+            assert!(e.server_refusal(false).is_some() && e.server_refusal(true).is_some());
+            let lock = resolve_table(e).unwrap();
+            let loads = crate::search::loads(e);
+            let action = if loads == "streams" {
+                "stream"
+            } else {
+                "download"
+            };
+            // What says whether a person has access is one of the files.
+            let (_, asked) = e.account().unwrap();
+            assert!(lock.rows.iter().any(|r| r.url == asked), "{}", e.id);
+            for r in &lock.rows {
+                let f = patina_slide::synapse::SynapseFile::parse(&r.url).unwrap();
+                assert_eq!(f.url(), r.url);
+                assert_eq!((r.role.as_str(), r.action.as_str()), ("slide", action));
+                assert_eq!(r.checksum.len(), "md5:".len() + 32, "{}", r.key);
             }
         }
     }

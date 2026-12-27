@@ -200,8 +200,10 @@ pub fn check(
     // Files that need somebody's access are only listed, unless this program
     // has a token that can read them.
     let readable = !entry.needs_account()
-        || patina_slide::hf::check_access(&entry.source.repo, patina_slide::hf::token().as_ref())
-            == patina_slide::hf::Access::Granted;
+        || entry.account().is_some_and(|(site, what)| {
+            site.check_access(&what, site.token().as_ref())
+                == patina_slide::accounts::Access::Granted
+        });
     let (probes, open) = if readable { (probes, open) } else { (0, false) };
     if !readable {
         h.opened = Some("not opened: needs an account".into());

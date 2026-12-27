@@ -42,7 +42,7 @@ behind a **Filters** button.
 | `modality` | shown as **Image type**: `brightfield`, `multiplex`, `spatial transcriptomics`, `ct`, `mr`, `pet` |
 | `licence` | `open` (CC0, CC BY, public domain), `non-commercial` (any NC), `not-stated` (`NOASSERTION`), `other` |
 | `access` | `open` (anyone can read it), `needs-access` ([your own account](#datasets-that-need-your-own-account), with the terms accepted) |
-| `source` | Where the files are: `aws` (S3), `google` (GCS), `geo` (Gene Expression Omnibus), `zenodo`, `biostudies` (BioImage Archive), `figshare`, `10x`, `huggingface` |
+| `source` | Where the files are: `aws` (S3), `google` (GCS), `geo` (Gene Expression Omnibus), `zenodo`, `biostudies` (BioImage Archive), `figshare`, `10x`, `huggingface`, `synapse` |
 | `state` | `loadable`, `verified`; `retired` entries only show when asked for |
 
 **Open dataset** (or a double click) shows its slides, listed straight away
@@ -120,10 +120,11 @@ safe: the same URL is the same slide.
 
 ### Datasets that need your own account
 
-Some publishers ask each reader to accept terms first. The catalog lists such
-a dataset with a **Needs access** chip, and its page has a card with the steps.
-[HEST-1k](https://huggingface.co/datasets/MahmoodLab/hest) on Hugging Face is
-the first; Patina cannot sign in anywhere else yet.
+Some publishers ask each reader to sign in, or to accept terms first. The
+catalog lists such a dataset with a **Needs access** chip, and its page has a
+card with the steps. Patina can sign in to two sites: Hugging Face and
+[Synapse](#synapse). For a dataset on Hugging Face, such as
+[HEST-1k](https://huggingface.co/datasets/MahmoodLab/hest):
 
 1. **Read and accept the terms** opens the dataset's page. You do this on
    Hugging Face, with your own account. Hugging Face may give your username and
@@ -141,11 +142,12 @@ The list of files is public, so the slides show before you have access;
   Mac's keychain). Where there is none, Patina holds it until you close it and
   writes it nowhere. It is never in a file, a log, a project or an agent's
   answer. **Disconnect** forgets it here; delete it on Hugging Face to cancel it.
-- **Where it is sent**: to `huggingface.co` only. Hugging Face answers with a
+- **Where it is sent**: only to the site it belongs to (`huggingface.co`, or
+  `repo-prod.prod.sagebase.org` for Synapse). The site answers with a
   short-lived address on another host, and Patina reads the slide there without
   the token.
 - **Scripts**: `patina catalog` uses the account connected in the app, else the
-  token in `HF_TOKEN`. `patina catalog access hest-1k` says whether you can read
+  token in `HF_TOKEN` or `SYNAPSE_AUTH_TOKEN`. `patina catalog access hest-1k` says whether you can read
   the dataset, and exits with an error if not.
 - **Agents** can ask with `catalog.access`. They cannot accept terms or connect
   an account, and no command takes a token.
@@ -157,6 +159,31 @@ The list of files is public, so the slides show before you have access;
 - **Nothing on disk is locked**: a local copy, and the parts of slides in the
   stream cache, stay readable to anyone who can read your files. The dataset's
   terms still apply to them.
+
+#### Synapse
+
+Synapse, run by Sage Bionetworks, holds images of the Human Tumor Atlas Network
+(HTAN) that are nowhere else in the open. Anyone can make a free account, and
+these files ask for no other terms.
+
+1. **Create a token** opens the page for tokens on Synapse, which asks you to
+   sign in or make an account first. Allow **View** and **Download**, nothing
+   else.
+2. Paste the token in the card and press **Connect**. If you cannot read the
+   dataset, the card says why.
+
+| Dataset | Images | Opens |
+| --- | --- | --- |
+| `htan-em-overviews` | 21 electron microscopy overviews of breast cancer, 463 GB | Streams |
+| `htan-visium-ovary`, `htan-visium-lung`, `htan-visium-wustl`, `htan-visium-vanderbilt` | 233 H&E images of the sections used for 10x Visium | From a local copy: each file is one full-size image, so streaming it would fetch nearly all of it |
+
+HTAN names no licence for these files. Left out are the stacks of electron
+microscopy sections, 97 GeoMx slides that HTAN lists but Synapse does not
+let an ordinary account download, and one overview that is cut short at the
+source.
+
+Servers refuse Synapse slides for now, also those with people's own accounts
+turned on.
 
 ### Keep a local copy
 
@@ -618,7 +645,7 @@ a Croissant file per dataset are kept as the run's artifact, and the locks
 are cached for the next night's drift check.
 
 A dataset that [needs an account](#datasets-that-need-your-own-account) is only
-listed, unless `HF_TOKEN` holds a token that can read it: steps 3, 4 and 6 are
+listed, unless `HF_TOKEN` (or `SYNAPSE_AUTH_TOKEN`) holds a token that can read it: steps 3, 4 and 6 are
 left out, and the report says so.
 
 The first run, 2026-12-16 from the cloud container: all 8 datasets ok (1,504
@@ -679,11 +706,11 @@ state = "verified"              # loadable (default) | verified | retired
 retired = ""                    # for a retired entry: when and why (required then)
 
 [source]
-adapter = "s3"                  # or idc, zenodo, biostudies, huggingface, zip, aspera, xenium: see "Other sources"
+adapter = "s3"                  # or idc, zenodo, biostudies, huggingface, synapse, zip, aspera, xenium: see "Other sources"
 bucket = "camelyon-dataset"
 region = "us-east-1"
 prefix = "CAMELYON16/"
-anonymous = true                # false when terms is not "none"; only huggingface can sign in
+anonymous = true                # false when terms is not "none"; only huggingface and synapse can sign in
 checksums = { file = "checksums.md5", kind = "md5" }   # md5sum/sha256sum list, relative to prefix
 keys = []                       # the files, when the bucket is too big to list (see TCGA)
 
@@ -711,6 +738,7 @@ organs not in lower case, and a retired entry with no `retired` note.
 | `zenodo` | `record` | A record's files | MD5 | Streams, if TIFF-based |
 | `biostudies` | `record`, `list` | The files named in one of a BioImage Archive study's own lists | None published; size only | Streams, if TIFF-based |
 | `huggingface` | `repo`, `revision`, `prefix` | A dataset repository's files at one commit | SHA-256 | Streams, if TIFF-based; [with your own account](#datasets-that-need-your-own-account) |
+| `synapse` | `table`, `record` (one of its files, to test access with) | The entry's slide table | MD5 | Streams, if TIFF-based; [with your own account](#datasets-that-need-your-own-account) |
 | `zip` | `archives` | The files inside zip archives | CRC-32 | From a local copy |
 | `aspera` | `table` | The entry's slide table | MD5, where the archive gives one | From a local copy |
 | `xenium` | `table` | The entry's table of Xenium runs | None in the lock; CRC-32 inside zip archives | The whole run is fetched, then opened |

@@ -15,19 +15,15 @@
 //! answers with, and that host never sees the token. Signed addresses work
 //! for anyone who has them, so they stay out of messages and logs.
 
-use std::sync::{Arc, Mutex, RwLock};
-use std::time::{Duration, Instant};
+use std::sync::{Arc, RwLock};
+use std::time::Duration;
 
 use patina_core::{PatinaError, Result};
 
-use crate::stream::{Fetcher, HttpFetcher, encode_key};
+use crate::stream::encode_key;
 
 const SCHEME: &str = "hf://datasets/";
 const HOST: &str = "https://huggingface.co";
-
-/// A signed address works for about an hour. Asking again well before that
-/// also notices access that was taken back.
-const ASK_AGAIN: Duration = Duration::from_secs(20 * 60);
 
 /// An access token. It never shows in debug output.
 #[derive(Clone, PartialEq, Eq)]
@@ -259,7 +255,7 @@ impl Access {
 
 /// Never follows a redirect: where one leads decides whether the token goes
 /// along.
-fn agent() -> ureq::Agent {
+pub(crate) fn agent() -> ureq::Agent {
     static AGENT: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
     AGENT
         .get_or_init(|| {
@@ -279,7 +275,7 @@ fn agent() -> ureq::Agent {
         .clone()
 }
 
-type Response = ureq::http::Response<ureq::Body>;
+pub(crate) type Response = ureq::http::Response<ureq::Body>;
 
 fn header(r: &Response, name: &str) -> String {
     r.headers()
@@ -289,9 +285,9 @@ fn header(r: &Response, name: &str) -> String {
         .to_owned()
 }
 
-/// GET an address on Hugging Face's own host, trying again when it is busy
+/// GET an address on the host that knows the person, trying again when it is busy
 /// or the connection breaks.
-fn ask(
+pub(crate) fn ask(
     url: &str,
     token: Option<&Token>,
     range: Option<&str>,
@@ -456,7 +452,7 @@ pub fn locate(url: &str) -> Result<Place> {
     locate_as(url, token())
 }
 
-fn locate_as(url: &str, token: Option<Token>) -> Result<Place> {
+pub(crate) fn locate_as(url: &str, token: Option<Token>) -> Result<Place> {
     let file = HfFile::parse(url)?;
     let base = endpoint();
     let mut at = file.web_url();
@@ -495,72 +491,6 @@ fn locate_as(url: &str, token: Option<Token>) -> Result<Place> {
     Err(err(format!(
         "{url}: Hugging Face kept sending it elsewhere"
     )))
-}
-
-/// Range reads of one file, asking for a new address before the last one
-/// runs out.
-pub(crate) struct HfFetcher {
-    url: String,
-    /// Whose token to use; `None`: that of the person using this program.
-    account: Option<Account>,
-    at: Mutex<Option<(Instant, Arc<HttpFetcher>)>>,
-    etag: Mutex<Option<String>>,
-}
-
-impl HfFetcher {
-    pub(crate) fn new(url: &str, account: Option<Account>) -> Self {
-        Self {
-            url: url.to_owned(),
-            account,
-            at: Mutex::new(None),
-            etag: Mutex::new(None),
-        }
-    }
-
-    /// The fetcher in use, or a new one when it is `spent` or too old.
-    fn fetcher(&self, spent: Option<&Arc<HttpFetcher>>) -> Result<Arc<HttpFetcher>> {
-        let mut at = self.at.lock().map_err(|_| err("stream lock poisoned"))?;
-        if let Some((since, f)) = &*at
-            && since.elapsed() < ASK_AGAIN
-            && spent.is_none_or(|s| !Arc::ptr_eq(s, f))
-        {
-            return Ok(f.clone());
-        }
-        let place = match &self.account {
-            Some(account) => locate_as(&self.url, account())?,
-            None => locate(&self.url)?,
-        };
-        let etag = self.etag.lock().ok().and_then(|e| e.clone());
-        let f = Arc::new(
-            HttpFetcher::new(&place.address)
-                .named(&self.url)
-                .with(place.authorization, etag),
-        );
-        *at = Some((Instant::now(), f.clone()));
-        Ok(f)
-    }
-}
-
-impl Fetcher for HfFetcher {
-    fn head(&self) -> Result<(u64, Option<String>)> {
-        let (len, etag) = self.fetcher(None)?.head()?;
-        if let Ok(mut e) = self.etag.lock() {
-            // A date standing in for a missing ETag is not one to send.
-            *e = etag.clone().filter(|e| !e.starts_with("modified "));
-        }
-        Ok((len, etag))
-    }
-
-    fn range(&self, start: u64, end: u64) -> Result<Vec<u8>> {
-        let f = self.fetcher(None)?;
-        match f.range(start, end) {
-            // The address ran out early: once more with a new one.
-            Err(e) if e.to_string().contains("HTTP 403") || e.to_string().contains("HTTP 401") => {
-                self.fetcher(Some(&f))?.range(start, end)
-            }
-            r => r,
-        }
-    }
 }
 
 #[cfg(test)]

@@ -7,15 +7,17 @@
 //! is left alone. `PATINA_SCREENSHOT_DIR` saves the card in each state.
 
 mod common;
+#[path = "common/site.rs"]
+mod site;
 
-use std::io::{Read, Write};
 use std::sync::{Arc, Mutex};
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use patina_app::{Source, StartOptions, ViewerApp};
-use serde_json::{Value, json};
+use patina_app::{StartOptions, ViewerApp};
+use serde_json::json;
 use sha2::Digest;
+use site::{call, header, paste, reply, serve, settle, shot, wait_for};
 
 const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 const TOKEN: &str = "hf_standInToken";
@@ -33,50 +35,6 @@ struct World {
 }
 
 type Shared = Arc<Mutex<World>>;
-
-fn serve(answer: impl Fn(&str, &str) -> Vec<u8> + Send + Sync + 'static) -> String {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    let answer = Arc::new(answer);
-    std::thread::spawn(move || {
-        for s in listener.incoming() {
-            let Ok(mut s) = s else { continue };
-            let answer = answer.clone();
-            std::thread::spawn(move || {
-                let mut req = Vec::new();
-                let mut b = [0u8; 1024];
-                while !req.windows(4).any(|w| w == b"\r\n\r\n") {
-                    match s.read(&mut b) {
-                        Ok(n) if n > 0 => req.extend_from_slice(&b[..n]),
-                        _ => return,
-                    }
-                }
-                let req = String::from_utf8_lossy(&req).into_owned();
-                let path = req.split(' ').nth(1).unwrap_or_default().to_owned();
-                let _ = s.write_all(&answer(&path, &req));
-            });
-        }
-    });
-    url
-}
-
-fn header(req: &str, name: &str) -> String {
-    req.lines()
-        .filter_map(|l| l.split_once(':'))
-        .find(|(k, _)| k.eq_ignore_ascii_case(name))
-        .map(|(_, v)| v.trim().to_owned())
-        .unwrap_or_default()
-}
-
-fn reply(status: &str, headers: &str, body: &[u8]) -> Vec<u8> {
-    let mut out = format!(
-        "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n{headers}\r\n",
-        body.len()
-    )
-    .into_bytes();
-    out.extend_from_slice(body);
-    out
-}
 
 /// The hub, which knows accounts, and the file host it sends readers to.
 fn stand_in(slide: Vec<u8>, w: &Shared) -> String {
@@ -153,50 +111,6 @@ fn stand_in(slide: Vec<u8>, w: &Shared) -> String {
     })
 }
 
-fn settle(h: &mut Harness<'_, ViewerApp>) {
-    for _ in 0..6_000 {
-        h.step();
-        if h.state().is_settled() && !h.state().automation_busy() {
-            h.run_steps(4);
-            return;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
-    panic!("viewer did not settle: {}", h.state().state_json());
-}
-
-/// Step until the window says `text`.
-fn wait_for(h: &mut Harness<'_, ViewerApp>, text: &str) {
-    for _ in 0..2_000 {
-        h.step();
-        if h.query_all_by_label_contains(text).next().is_some() {
-            h.run_steps(2);
-            return;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
-    panic!("the window never said {text:?}");
-}
-
-fn call(h: &mut Harness<'_, ViewerApp>, id: &str, args: Value) -> Result<Value, String> {
-    h.state_mut().invoke(id, &args, Source::Agent)
-}
-
-fn shot(h: &mut Harness<'_, ViewerApp>, name: &str) {
-    if let Some(out) = std::env::var_os("PATINA_SCREENSHOT_DIR").map(std::path::PathBuf::from) {
-        std::fs::create_dir_all(&out).unwrap();
-        h.render().unwrap().save(out.join(name)).unwrap();
-    }
-}
-
-fn paste(h: &mut Harness<'_, ViewerApp>, text: &str) {
-    h.get_by_label("Access token").focus();
-    h.run_steps(2);
-    h.event(egui::Event::Paste(text.to_owned()));
-    h.run_steps(2);
-    h.get_by_label("Connect").click();
-}
-
 #[test]
 fn a_person_connects_their_own_account() {
     let dir = tempfile::tempdir().unwrap();
@@ -256,7 +170,7 @@ fn a_person_connects_their_own_account() {
     // A mistyped token is not kept.
     paste(&mut h, "hf_wrong");
     wait_for(&mut h, "does not accept the token");
-    assert!(patina_app::hf_account::current().is_none());
+    assert!(patina_app::own_account::current(patina_slide::accounts::Site::HuggingFace).is_none());
 
     // The right one, before the terms are accepted.
     paste(&mut h, TOKEN);
@@ -318,7 +232,7 @@ fn a_person_connects_their_own_account() {
     wait_for(&mut h, "You have access to this dataset.");
     h.get_by_label("Disconnect").click();
     wait_for(&mut h, "needs your own Hugging Face account");
-    assert!(patina_app::hf_account::current().is_none());
+    assert!(patina_app::own_account::current(patina_slide::accounts::Site::HuggingFace).is_none());
 
     // The token went to the hub alone, and into no file.
     let w = w.lock().unwrap();

@@ -1,0 +1,30 @@
+# Read from Synapse with the person's own account. The files, one row each in
+# tables/htan-visium-ovary.tsv, are those HTAN's portal listed on Synapse on
+# 2026-12-27; sizes and MD5 are Synapse's. The gene counts are other files.
+schema = 1
+id = "htan-visium-ovary"
+version = "2026-12-27"
+title = "HTAN HTAPP: tissue images from Visium, ovarian cancer"
+homepage = "https://humantumoratlas.org/explore"
+citation = "Rozenblatt-Rosen et al. 2020, https://doi.org/10.1016/j.cell.2020.03.053"
+licence = "NOASSERTION"
+licence_note = "HTAN lists these files as open access on Synapse and names no licence for them. Its images at the Imaging Data Commons are CC BY 4.0."
+terms = "login"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 33
+size_bytes = 14351885203
+description = "33 images of tissue sections from 10 patients with ovarian cancer, taken for 10x Visium spatial transcriptomics. The gene counts are not included. Each file is one full-size image with no zoom levels, so Patina downloads it before opening it. You need your own Synapse account, which is free."
+organs = ["ovary"]
+contents = ["slides"]
+
+[source]
+adapter = "synapse"
+record = "syn61624226.1/V10U24-104.A1.tif"
+table = "htan-visium-ovary.tsv"
+anonymous = false
+
+[[files]]
+match = "{name}"
+role = "slide"
+action = "download"

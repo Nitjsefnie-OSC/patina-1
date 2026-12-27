@@ -53,15 +53,15 @@ fn err(msg: impl Into<String>) -> PatinaError {
     PatinaError::Backend(format!("stream: {}", msg.into()))
 }
 
-/// True for a URL that is read with the person's own account (`hf://`,
-/// [`crate::hf`]). Their access is theirs alone: a server must not open one,
+/// True for a URL that is read with the person's own account (`hf://` and
+/// `synapse://`, [`crate::accounts`]). Their access is theirs alone: a server must not open one,
 /// and it is not public data, wherever [`is_stream_url`] stands for that.
 pub fn is_account_url(s: &str) -> bool {
-    crate::hf::is_hf_url(s)
+    crate::accounts::Site::of(s).is_some()
 }
 
-/// True for a URL that [`HttpSource`] streams: `s3://`, `gs://`, `hf://`, a
-/// storage location's `loc://` (see [`crate::locations`]; one in a shared
+/// True for a URL that [`HttpSource`] streams: `s3://`, `gs://`, `hf://`,
+/// `synapse://`, a storage location's `loc://` (see [`crate::locations`]; one in a shared
 /// folder is opened as a file), or `https://` and `http://` hosts that
 /// are object stores or public [archives](ARCHIVES). Other `http(s)`
 /// URLs may be Patina servers; open those with [`HttpSource::open`]
@@ -575,18 +575,25 @@ impl HttpSource {
                 ))),
             };
         }
-        if crate::hf::is_hf_url(url) {
-            let fetcher = Box::new(crate::hf::HfFetcher::new(url, None));
+        if let Some(site) = crate::accounts::Site::of(url) {
+            let fetcher = Box::new(crate::accounts::AccountFetcher::new(site, url, None));
             return Self::with_fetcher(url, fetcher, default_cache());
         }
         let https = https_url(url)?;
         Self::with_fetcher(url, Box::new(HttpFetcher::new(&https)), default_cache())
     }
 
-    /// Open an `hf://` file with the token `account` gives, keeping nothing
-    /// of it on disk: only that person may read it.
+    /// Open a file that needs an account ([`is_account_url`]) with the token
+    /// `account` gives, keeping nothing of it on disk: only that person may
+    /// read it.
     pub fn open_as(url: &str, account: crate::hf::Account) -> Result<Self> {
-        let fetcher = Box::new(crate::hf::HfFetcher::new(url, Some(account)));
+        let site = crate::accounts::Site::of(url)
+            .ok_or_else(|| err(format!("{url} is not read with an account")))?;
+        let fetcher = Box::new(crate::accounts::AccountFetcher::new(
+            site,
+            url,
+            Some(account),
+        ));
         Self::with_fetcher(url, fetcher, None)
     }
 

@@ -474,7 +474,8 @@ mod tests {
                 "spatial transcriptomics",
                 "mr",
                 "pet",
-                "multiplex"
+                "multiplex",
+                "electron microscopy"
             ]
         );
         // Every entry says how much it holds.

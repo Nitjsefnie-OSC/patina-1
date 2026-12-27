@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use md5::Md5;
+use patina_slide::accounts::{Place, Site};
 use sha2::{Digest, Sha256};
 
 use crate::lock::LockRow;
@@ -75,11 +76,13 @@ pub struct FetchOutcome {
 }
 
 pub(crate) fn https(url: &str) -> Result<String, String> {
-    if patina_slide::is_account_url(url) {
-        // Where a person signed in there gets it; Patina asks `hf::locate`.
-        patina_slide::hf::HfFile::parse(url)
-            .map(|f| f.web_url())
-            .map_err(|e| e.to_string())
+    if let Some(site) = Site::of(url) {
+        // Where a person signed in there gets it; Patina asks `Site::locate`.
+        match site {
+            Site::HuggingFace => patina_slide::hf::HfFile::parse(url).map(|f| f.web_url()),
+            Site::Synapse => patina_slide::synapse::SynapseFile::parse(url).map(|f| f.web_url()),
+        }
+        .map_err(|e| e.to_string())
     } else if let Some(rest) = url.strip_prefix("s3://") {
         let (b, k) = rest.split_once('/').ok_or("bad s3 URL")?;
         Ok(format!("https://{b}.s3.amazonaws.com/{}", encode(k)))
@@ -358,17 +361,22 @@ pub fn fetch_watched(row: &LockRow, dir: &Path, w: Watch<'_>) -> Result<FetchOut
         return Ok(done);
     }
     let have = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
-    let account = patina_slide::is_account_url(&row.url);
-    let place = if account {
-        patina_slide::hf::locate(&row.url).map_err(|e| from_account(&e.to_string()))?
+    let account = Site::of(&row.url);
+    let place = if let Some(site) = account {
+        site.locate(&row.url)
+            .map_err(|e| from_account(&e.to_string()))?
     } else {
-        patina_slide::hf::Place {
+        Place {
             address: https(&row.url).map_err(FetchError::File)?,
             authorization: None,
         }
     };
     // A signed address is not for showing.
-    let url = if account { &row.url } else { &place.address };
+    let url = if account.is_some() {
+        &row.url
+    } else {
+        &place.address
+    };
     let agent = download_agent();
     let mut req = agent.get(&place.address);
     if let Some(a) = &place.authorization {

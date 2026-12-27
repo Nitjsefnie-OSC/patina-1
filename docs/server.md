@@ -505,7 +505,8 @@ mcp_per_minute = 60
 
 Some public datasets, such as HEST-1k, are given only to people who accept the
 publisher's terms with their own Hugging Face account. A server refuses their
-slides unless you turn this on:
+slides unless you turn this on. It covers Hugging Face; slides on Synapse are
+refused either way for now.
 
 ```toml
 [slides]
