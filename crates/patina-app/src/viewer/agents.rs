@@ -66,6 +66,7 @@ fn command_shows(id: &str) -> Shows {
     match id {
         "file.demo"
         | "file.open-path"
+        | "file.open-xenium"
         | "catalog.open"
         | "series.open"
         | "project.new"
@@ -103,7 +104,7 @@ fn command_shows(id: &str) -> Shows {
     match id.split('.').next().unwrap_or_default() {
         "catalog" => Shows::Nothing,
         "analysis" | "channels" | "compare" | "density" | "detections" | "edit" | "embedding"
-        | "explore" | "image" | "layers" | "lens" | "multiplex" | "notes" | "objects"
+        | "explore" | "genes" | "image" | "layers" | "lens" | "multiplex" | "notes" | "objects"
         | "population" | "select" | "selection" | "series" | "state" | "stats" | "tools"
         | "view" => Shows::Slides,
         "mapping" | "phi" | "project" | "qc" | "registration" | "review" => Shows::Project,
