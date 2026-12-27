@@ -421,6 +421,12 @@ patterns. They are loose on purpose: a false alarm costs a reviewer a
 second; a miss can leak a patient. Values that are never PHI are made safe
 by a rule, not by narrowing a detector.
 
+One kind of number passes though it has the shape of an accession number: the
+Gene Expression Omnibus's own for a sample (`GSM9529929`) or a series
+(`GSE311609`), which are public. Only the number itself passes. Anything beside
+it in the same name or text is still checked, and a site whose own numbers look
+the same can add them to its patterns.
+
 ## The report
 
 ```json
