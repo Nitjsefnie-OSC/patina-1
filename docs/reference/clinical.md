@@ -33,11 +33,12 @@ and citation.
 | TCGA, all studies in the catalog | Patients and samples, from the Genomic Data Commons | Open data; don't try to identify anyone |
 | SurGen, SR386 and SR1482 | Patients, from BioStudies | CC BY 4.0 |
 | HTAN, the five studies in the catalog | Patients, diagnoses, follow-up, treatments, molecular tests, exposures and family history, from the Imaging Data Commons | Open data, no licence stated for the tables |
+| HTAN, the images on Synapse (electron microscopy, Visium) | Patients and diagnoses, from NCI's General Commons | Open data, no licence stated for the tables |
 | HTAN Vanderbilt | Specimens of colorectal polyps with the patients' ages, from the supplement of Chen et al. 2021 | CC BY-NC-ND 4.0 |
 | Duke breast MRI | Patients, from TCIA | CC BY-NC 4.0 |
 | NSCLC-Radiomics | Patients, from TCIA | CC BY-NC 3.0 |
 
-The last two are studies of scans. See [Scans in a project](#scans-in-a-project)
+The last two rows are studies of scans. See [Scans in a project](#scans-in-a-project)
 for how their patients join.
 
 HTAN's tables differ in how much they say. Vanderbilt's 30 patients have sex and
@@ -47,6 +48,21 @@ time in a form that can be compared, so there is no survival curve for HTAN. The
 results of molecular tests are on each patient's page, but you can't filter by a
 gene.
 
+The General Commons has all the patients of the HTAN images on Synapse, and is
+asked without signing in. What it says of them differs by centre:
+
+| Images | Patients | Age | Sex | Diagnosis | Grade | Vital status |
+| --- | --- | --- | --- | --- | --- | --- |
+| Electron microscopy overviews, OHSU | 10 | 0 | 10 | 10 | 3 | Not compared |
+| Electron microscopy stacks, OHSU | 11 | 0 | 11 | 11 | 4 | Not compared |
+| Visium, lung | 8 | 8 | 8 | 8 | 8 | 7 |
+| Visium, ovary | 10 | 9 | 10 | 10 | 10 | 10 |
+| Visium, WUSTL | 79 | 63 | 53 | 77 | 18 | 12 |
+| Visium, Vanderbilt | 22 | 0 | 16 | 0 | 0 | 6 |
+
+Vital status is not compared for OHSU, because this source and HTAN's own table
+disagree about the one patient who is in both.
+
 ## The format of a published table
 
 ```toml
@@ -54,7 +70,7 @@ schema = 1
 id = "nsclc-radiomics"             # fixed: a stored table has it
 name = "NSCLC-Radiomics: clinical data"
 datasets = ["nsclc-radiomics"]     # catalog ids whose patients it has
-format = "csv"                     # csv, xlsx, parquet or gdc
+format = "csv"                     # csv, xlsx, parquet, gdc or general-commons
 url = "https://..."                # the table itself
 page = "https://..."               # the publisher's page about it
 licence = "CC-BY-NC-3.0"
@@ -81,7 +97,9 @@ where the slides' cases have more than the table does. A table of samples has
 `level = "sample"` and names its `sample` column. A spreadsheet has a `sheet`,
 a `header_row` and a `first_row`. A table kept in several files with the same
 columns, such as one for each centre, lists what tells them apart in `parts`,
-and its `url` has `{part}` in that place.
+and its `url` has `{part}` in that place. `gdc` and `general-commons` are services:
+they are asked about the project's patients alone, and `general-commons` needs the
+number of the `study` there.
 
 ## Tables that Patina measured
 

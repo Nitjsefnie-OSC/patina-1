@@ -47,6 +47,8 @@ mod features;
 #[cfg(not(target_arch = "wasm32"))]
 mod guide;
 mod history;
+#[cfg(not(target_arch = "wasm32"))]
+mod sections;
 mod work_mode;
 mod workspace;
 
@@ -684,9 +686,22 @@ impl OpenSlide {
         }
     }
 
+    /// Say in `stats` when the slide is one without a dark background.
+    fn mark_background(&self, stats: &mut [ChannelStats]) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(uri) = &self.uri
+            && patina_catalog::is_electron_microscopy(uri)
+        {
+            stats.iter_mut().for_each(|s| s.no_background = true);
+        }
+        #[cfg(target_arch = "wasm32")]
+        let _ = stats;
+    }
+
     /// Store statistics and, unless the displays were already changed, give
     /// every channel the Auto range, as QuPath does when an image opens.
-    fn stats_arrived(&mut self, stats: Vec<ChannelStats>) {
+    fn stats_arrived(&mut self, mut stats: Vec<ChannelStats>) {
+        self.mark_background(&mut stats);
         if !self.displays_edited
             && let Some(pt) = self.pixel_type()
         {
@@ -3575,6 +3590,10 @@ impl State {
             state["series"] = view.state_json();
             state["series"]["show"] = self.series_show.name().into();
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            state["stack"] = self.stack_json();
+        }
         state
     }
 
@@ -3819,6 +3838,11 @@ impl Viewer for State {
 
     #[cfg(not(target_arch = "wasm32"))]
     fn why_not(&self, id: &str) -> Option<String> {
+        match id {
+            "catalog.next-section" => return self.why_no_section(true),
+            "catalog.previous-section" => return self.why_no_section(false),
+            _ => {}
+        }
         match id.strip_prefix("features.") {
             Some(op) => self.why_no_features(op),
             None => self.why_no_anatomy(id.strip_prefix("anatomy.")?),
@@ -4745,6 +4769,7 @@ impl Viewer for State {
     #[cfg(not(target_arch = "wasm32"))]
     fn catalog(&mut self, op: &str, args: &Value) -> Result<Value, String> {
         match op {
+            "section" => return self.go_to_section(args),
             "add-open" => return self.add_open_to_project(),
             // These are about the open project.
             "browse" | "add" | "plan" | "add-layer" => self.project_in_front(),
@@ -6045,8 +6070,9 @@ impl Viewer for State {
             .ok_or("this slide has no separate channels")?;
         if preset != RangePreset::Full && s.stats.is_none() {
             // Not read yet: read now. It is one small level, so this is quick.
-            let stats = block_on(patina_core::channel_stats(s.source.as_ref()))
+            let mut stats = block_on(patina_core::channel_stats(s.source.as_ref()))
                 .map_err(|e| e.to_string())?;
+            s.mark_background(&mut stats);
             s.stats_job = None;
             s.stats = Some(stats);
         }

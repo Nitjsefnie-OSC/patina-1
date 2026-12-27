@@ -262,6 +262,8 @@ impl ViewerApp {
         self.here_card(ui, full, clear, edge);
         self.zoom_bar(ui, clear.shrink(GAP));
         self.slide_strip(ui, clear.shrink(GAP));
+        #[cfg(not(target_arch = "wasm32"))]
+        self.section_bar(ui, clear.shrink(GAP));
         self.status(ui, clear.shrink(GAP));
     }
 
@@ -1015,6 +1017,79 @@ impl ViewerApp {
                     "Show the overview map (Shift+O)"
                 };
                 b(ui, ic::MAP, "Toggle the map", tip, "view.overview");
+            });
+        });
+    }
+
+    /// Which section of its stack the open slide is, and a slider to the
+    /// others, along the bottom above the slides.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn section_bar(&mut self, ui: &mut egui::Ui, at: ERect) {
+        if self.state.compare.pane_count() > 1 {
+            return;
+        }
+        let Some((stack, here)) = self.state.stack() else {
+            return;
+        };
+        let mut room = at;
+        room.max.y -= if self.state.strip { 92.0 } else { BAR + 6.0 };
+        // Beside the overview map, where that leaves room.
+        if let Some(map) = self.state.overview_screen {
+            let left = map.min.x as f32 - GAP;
+            if left - room.min.x > 380.0 && map.max.y as f32 > room.max.y - BAR {
+                room.max.x = room.max.x.min(left);
+            }
+        }
+        let track = (room.width() - 290.0).clamp(80.0, 320.0);
+        let last = stack.len() - 1;
+        let held = egui::Id::unique("section-held");
+        let pending = &mut self.pending;
+        float(ui, "sections", room, Align2::CENTER_BOTTOM, None, 5, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                ui.add_enabled_ui(here > 0, |ui| {
+                    if ic::button(ui, ic::CARET_LEFT, "Previous section", "Previous section ([)")
+                        .clicked()
+                    {
+                        pending.push(("catalog.previous-section", json!({})));
+                    }
+                });
+                // Where the handle is held, until it is let go: each
+                // section is a file to fetch.
+                let mut place = ui.data(|d| d.get_temp(held)).unwrap_or(here);
+                ui.spacing_mut().slider_width = track;
+                let r = ui.add(egui::Slider::new(&mut place, 0..=last).show_value(false));
+                r.widget_info(|| {
+                    egui::WidgetInfo::slider(true, f64::from(stack.number(place)), "Section")
+                });
+                if r.dragged() {
+                    ui.data_mut(|d| d.insert_temp(held, place));
+                } else {
+                    ui.data_mut(|d| d.remove::<usize>(held));
+                    if place != here {
+                        pending.push(("catalog.section", json!({"number": stack.number(place)})));
+                    }
+                }
+                ui.add_enabled_ui(here < last, |ui| {
+                    if ic::button(ui, ic::CARET_RIGHT, "Next section", "Next section (])").clicked()
+                    {
+                        pending.push(("catalog.next-section", json!({})));
+                    }
+                });
+                let n = |x: u32| crate::annotate::thousands(x as usize);
+                let mut tip = format!(
+                    "Section {} of the stack {}, which has {} sections, numbered {} to {}. Each is fetched when you go to it.",
+                    n(stack.number(here)),
+                    stack.name,
+                    crate::annotate::thousands(stack.len()),
+                    n(stack.number(0)),
+                    n(stack.number(last)),
+                );
+                if stack.has_gaps() {
+                    tip += " Some numbers in between are missing at the source.";
+                }
+                let words = format!("Section {} of {}", n(stack.number(place)), n(stack.number(last)));
+                ui.label(words).on_hover_text(tip);
             });
         });
     }

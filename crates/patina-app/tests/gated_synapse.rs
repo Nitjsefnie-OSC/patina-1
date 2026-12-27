@@ -97,6 +97,55 @@ fn stand_in(slide: Vec<u8>, w: &Shared) -> String {
     })
 }
 
+/// A stack's middle section opens, and the control under it goes to the
+/// others with the view kept.
+fn a_stack_is_gone_through(h: &mut Harness<'_, ViewerApp>) {
+    let at = |h: &Harness<'_, ViewerApp>| h.state().state_json()["stack"]["section"].clone();
+    assert!(h.state().state_json()["stack"].is_null());
+    let e = call(h, "catalog.next-section", json!({})).unwrap_err();
+    assert!(e.contains("not a section of a stack"), "{e}");
+
+    let slide = json!({"id": "htan-em-stacks", "slide": "HTA9_1_35_3DEM_1263"});
+    call(h, "catalog.open", slide).unwrap();
+    settle(h);
+    call(h, "go.viewer", json!({})).unwrap();
+    settle(h);
+    shot(h, "synapse-4-stack.png");
+    wait_for(h, "Section 1,263 of 2,525");
+    let st = h.state().state_json();
+    assert_eq!(st["stack"]["name"], "HTA9_1_35", "{st}");
+    call(h, "view.set", json!({"center": [200, 120], "zoom": 6.0})).unwrap();
+    settle(h);
+    let view = |h: &Harness<'_, ViewerApp>| {
+        let st = h.state().state_json();
+        (st["center"].clone(), st["zoom"].clone())
+    };
+    let before = view(h);
+
+    h.get_by_label("Next section").click();
+    settle(h);
+    assert_eq!(at(h), 1264);
+    assert_eq!(view(h), before, "the place and zoom stay");
+    h.key_press(egui::Key::OpenBracket);
+    settle(h);
+    assert_eq!(at(h), 1263);
+
+    let e = call(h, "catalog.section", json!({"number": 2526})).unwrap_err();
+    assert!(e.contains("run from 1 to 2525"), "{e}");
+    assert!(call(h, "catalog.section", json!({})).is_err());
+    call(h, "catalog.section", json!({"number": 2520})).unwrap();
+    call(h, "catalog.section", json!({"step": 40})).unwrap();
+    settle(h);
+    assert_eq!(at(h), 2525);
+    assert!(
+        h.get_by_label("Next section")
+            .accesskit_node()
+            .is_disabled()
+    );
+    let e = call(h, "catalog.next-section", json!({})).unwrap_err();
+    assert!(e.contains("last section"), "{e}");
+}
+
 #[test]
 fn a_person_connects_their_synapse_account() {
     let dir = tempfile::tempdir().unwrap();
@@ -192,6 +241,8 @@ fn a_person_connects_their_synapse_account() {
     let st = h.state().state_json();
     assert_eq!(st["width"], 512, "{st}");
     assert!(!st.to_string().contains("signed="), "{st}");
+
+    a_stack_is_gone_through(&mut h);
 
     // The token went to Synapse alone, and into no file.
     let w = w.lock().unwrap();
