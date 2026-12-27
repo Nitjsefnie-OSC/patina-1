@@ -75,6 +75,7 @@ pub mod regions;
 pub mod review;
 mod scans;
 pub mod server;
+pub mod shares;
 pub mod site;
 pub mod slurm;
 pub mod sso;
