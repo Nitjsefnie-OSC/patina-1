@@ -958,7 +958,7 @@ struct Table {
 
 enum Rows {
     /// Its lines, and the row that was read.
-    Csv(Lines, Vec<String>),
+    Csv(Box<Lines>, Vec<String>),
     Parquet(Box<Parquet>),
 }
 
@@ -977,7 +977,7 @@ impl Table {
         let mut t = Self {
             path: path.to_owned(),
             head: Vec::new(),
-            from: Rows::Csv(Lines::open(path)?, Vec::new()),
+            from: Rows::Csv(Box::new(Lines::open(path)?), Vec::new()),
         };
         t.next_line()?;
         if let Rows::Csv(_, row) = &mut t.from {
@@ -1269,9 +1269,11 @@ mod tests {
         t
     }
 
-    /// Each cell's name, the middle of its outline, and its counts of EPCAM
-    /// and PTPRC.
-    fn cells_of(dir: &Path) -> (Detections, Vec<(String, [f32; 2], f32, f32)>) {
+    /// A cell's name, the middle of its outline, and its counts of EPCAM and
+    /// PTPRC.
+    type Cell = (String, [f32; 2], f32, f32);
+
+    fn cells_of(dir: &Path) -> (Detections, Vec<Cell>) {
         let mut f = Folder::open(dir).unwrap();
         f.set_pixel(Some(0.25));
         let mut d = Detections::new();
