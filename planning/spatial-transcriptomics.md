@@ -3,8 +3,8 @@
 **Goal:** Patina opens public spatial transcriptomics data of cancer and shows
 which genes are found where, on the tissue image and beside the cells.
 
-**Status, 2026-12-27:** the Mac app opens Xenium runs. The public cancer Xenium
-datasets are being added to the data catalog.
+**Status, 2026-12-27:** the Mac app opens Xenium runs, and the data catalog
+has the public ones of cancer: 80 datasets with 990 runs.
 How it works today: [Xenium runs](../docs/xenium.md).
 
 ## Decided
@@ -24,7 +24,7 @@ How it works today: [Xenium runs](../docs/xenium.md).
 | 3. Single transcripts as points | Done, Mac app only | [#630](https://github.com/jim-bo/patina/pull/630) |
 | 4. A whole section: 699,110 cells and 109 million transcripts | Done: opens in about 10 seconds, and the counts of four genes match the published files | [#639](https://github.com/jim-bo/patina/pull/639) |
 | 5. No false pen marks from the PHI check on Xenium images | Done, on nine test images: where ink can't be told from tissue, a person is asked to look | [#644](https://github.com/jim-bo/patina/pull/644) |
-| 6. Every openly available cancer Xenium dataset in the [data catalog](../docs/datasets.md) | In progress | |
+| 6. Every openly available cancer Xenium dataset in the [data catalog](../docs/datasets.md) | Done, Mac app only: 80 datasets, 990 runs. [Left out](../docs/reference/catalog.md#xenium-runs-xenium): those that need a sign-in, and those without an image or cells. 31 runs were opened, and their counts match the published files | [#648](https://github.com/jim-bo/patina/pull/648) |
 
 ## Not tried yet
 
@@ -34,6 +34,8 @@ How it works today: [Xenium runs](../docs/xenium.md).
 
 ## Not agreed
 
+- Adding a run to a project straight from the catalog, and catalog runs on a
+  server.
 - Opening runs in the browser. A server keeps the cells and the genes someone
   coloured by, not the counts of the others.
 - Visium, CosMx and MERSCOPE.
