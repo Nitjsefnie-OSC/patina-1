@@ -66,22 +66,36 @@ fn range(url: &str, from: u64, to: u64) -> Result<(Vec<u8>, u64), FetchError> {
     }
 }
 
+/// The bytes as they come. A host that answers with the whole file is asked
+/// again: 10x Genomics' does so for its largest archives when nobody asked for
+/// them lately, and gives the part a moment later.
 fn ranged(url: &str, from: u64, to: u64) -> Result<(impl Read + use<>, u64), FetchError> {
-    let resp = download_agent()
-        .get(url)
-        .header("Range", &format!("bytes={from}-{}", to.saturating_sub(1)))
-        .call()
-        .map_err(|e| FetchError::from_source(format!("{url}: {e}")))?;
-    let total = resp
-        .headers()
-        .get("content-range")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.rsplit('/').next())
-        .and_then(|v| v.parse().ok());
-    let (206, Some(total)) = (resp.status().as_u16(), total) else {
-        return Err(FetchError::File(format!(
-            "{url}: the host does not give parts of a file, which this needs"
-        )));
+    let mut left = 3;
+    let (resp, total) = loop {
+        let resp = download_agent()
+            .get(url)
+            .header("Range", &format!("bytes={from}-{}", to.saturating_sub(1)))
+            .call()
+            .map_err(|e| FetchError::from_source(format!("{url}: {e}")))?;
+        let total = resp
+            .headers()
+            .get("content-range")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.rsplit('/').next())
+            .and_then(|v| v.parse().ok());
+        match (resp.status().as_u16(), total) {
+            (206, Some(total)) => break (resp, total),
+            (200, _) if left > 0 => {
+                left -= 1;
+                let wait = if cfg!(test) { 1 } else { 1000 };
+                std::thread::sleep(std::time::Duration::from_millis(wait));
+            }
+            _ => {
+                return Err(FetchError::File(format!(
+                    "{url}: the host does not give parts of a file, which this needs"
+                )));
+            }
+        }
     };
     let body = resp.into_body().into_with_config().limit(u64::MAX);
     Ok((body.reader(), total))
