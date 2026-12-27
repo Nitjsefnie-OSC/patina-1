@@ -101,6 +101,8 @@ The last row went down on purpose. The new rules prefer a needless look to a mis
 
 ## Known false alarms
 
+- Stained tissue on multiplex slides with few stains. Where the tissue varies too much for ink to stand out, as on
+  most Xenium images, the check draws no boxes and asks a person to look over the slide.
 - Rings, arrows and other strokes that run off the edge of the scan.
 - Drawings in several colours, and broad smears.
 - Dense red tissue, mostly muscle and thyroid. 29 of 300 GTEx slides had a question.

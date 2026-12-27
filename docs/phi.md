@@ -167,18 +167,22 @@ more channels, at 20 µm a pixel:
    together, or brighter together (ink that glows). For writing alone, half
    of the channels is enough, because red ink lets the far-red channels
    through; but at least eight, or all but one on a slide with fewer, since
-   a few channels are often dark together by chance. Open glass, the frame's rim and parts that were not scanned do
-   not count.
+   a few channels are often dark together by chance. Open glass, the frame's rim and parts that were not scanned do not count.
 2. Strokes of an even width of 0.12-1.5 mm that stand in a row, or one long
    line that winds back and forth, are possible writing. A long stroke or a
    ring is a pen mark. They become the same findings as on a brightfield
    slide (`image/overview/writing[n]` and `ink[n]`).
 
-No text is read in them. A slide whose channels cannot be read at that size
-(a tile that does not decode, or a file without smaller levels whose side is
-over 16,384 pixels) is not passed: it gets the finding `image/overview`,
-`overview-unread`, and a question on the decision sheet, because nobody has
-looked.
+No text is read in them. Some slides are not passed: they get the finding
+`image/overview`, `overview-unread`, and a question on the decision sheet that
+asks a person to look over the whole slide. These are:
+
+- slides whose channels cannot be read at that size (a tile that does not
+  decode, or a file without smaller levels whose side is over 16,384 pixels);
+- slides on which ink cannot be told from the tissue. With a few stains,
+  places with many cells are bright in every channel and the places between
+  them dark, just as ink would leave them. This holds for the four-stain
+  images of Xenium runs.
 
 **Evaluation.** We found no public multiplex slide with marker on it and no
 published measurement of marker in a fluorescence scan, so the writing is
