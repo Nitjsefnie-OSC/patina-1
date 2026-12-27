@@ -78,6 +78,12 @@ pub struct Layer {
     /// 238 GB).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub on_request: bool,
+    /// Where the makers looked for the cells, for a density: in whole square
+    /// tiles with sides of this many level-0 pixels, laid from the slide's
+    /// upper left corner. The narrower tiles left at the right and lower
+    /// edges don't count as searched. Only where the makers state it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub searched_tiles: Option<u32>,
 }
 
 fn annotations() -> String {
@@ -122,6 +128,14 @@ impl Layer {
         if !self.table.is_empty() {
             crate::table::layer_table(&self.table)
                 .map_err(|e| format!("{entry}/{}: {e}", self.id))?;
+        }
+        if self.searched_tiles.is_some()
+            && (self.searched_tiles == Some(0) || !self.detections() || self.table.is_empty())
+        {
+            return Err(format!(
+                "{entry}/{}: searched_tiles is a size in pixels, for detections with a layer table",
+                self.id
+            ));
         }
         Ok(())
     }
@@ -189,6 +203,22 @@ impl Layer {
             .ok()
             .and_then(|t| Some(t.get(t.find("slide", slide)?, column).to_owned()))
             .unwrap_or_default()
+    }
+
+    /// The part of a slide the makers searched, `[x0, y0, x1, y1]` in level-0
+    /// pixels, where they state it.
+    pub fn searched(&self, slide: &str) -> Option<[u32; 4]> {
+        let tile = self.searched_tiles?;
+        let whole = |column| {
+            let size: u32 = self.table_value(slide, column).parse().ok()?;
+            Some(size - size % tile)
+        };
+        Some([0, 0, whole("width")?, whole("height")?])
+    }
+
+    /// Whether the makers marked this slide's labels as not acceptable.
+    pub fn rejected(&self, slide: &str) -> bool {
+        self.table_value(slide, "check") == "failed"
     }
 
     /// Why a slide's outlines can't be kept, when they take more than `most`
@@ -856,6 +886,34 @@ mod tests {
         assert_eq!(ask("TCGA-RP-A694-01Z-00-DX1"), None);
     }
 
+    /// Whole tiles only: the makers left out some of the narrow ones at the
+    /// right and lower edge. A maker who doesn't say where they looked, as
+    /// ORION's, gives nothing.
+    #[test]
+    fn searched_is_whole_tiles_where_the_makers_state_them() {
+        let all = crate::builtin();
+        let layer = |e: &str, l: &str| {
+            let entry = all.iter().find(|x| x.id == e).unwrap();
+            entry.layers.iter().find(|x| x.id == l).unwrap().clone()
+        };
+        let uvm = layer("tcga-uvm", "nuclei");
+        // 50,791 by 40,154 pixels.
+        let slide = "TCGA-VD-AA8P-01Z-00-DX1";
+        assert_eq!(uvm.searched(slide), Some([0, 0, 48_000, 40_000]));
+        assert_eq!(uvm.searched("another"), None);
+        assert!(!uvm.rejected(slide));
+        assert!(layer("tcga-brca", "nuclei").rejected("TCGA-OL-A66H-01Z-00-DX1"));
+        assert_eq!(layer("orion-crc", "cells").searched_tiles, None);
+
+        let mut bad = layer("camelyon16", "tumour-contours");
+        bad.searched_tiles = Some(4000);
+        assert!(
+            bad.check("camelyon16")
+                .unwrap_err()
+                .contains("searched_tiles")
+        );
+    }
+
     #[test]
     fn a_slide_s_check_is_the_makers_own() {
         let all = crate::builtin();
@@ -903,6 +961,7 @@ mod tests {
         );
         let mut bad = layer.clone();
         bad.becomes = "annotations".into();
+        bad.searched_tiles = None;
         assert!(bad.check("x").is_ok());
         bad.format = "cell-table".into();
         assert!(bad.check("x").unwrap_err().contains("becomes detections"));

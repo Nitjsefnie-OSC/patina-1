@@ -274,6 +274,15 @@ against the entry's slides.
   check COAD, READ, STAD and UVM slide by slide, and say those outlines are not
   as good. The layer's details say which a slide is (**Checked**), from the
   list published with the outlines; it is the `check` column of the table.
+- **Cells per mm².** The makers state where they looked: over the whole slide,
+  in tiles of 4,000 by 4,000 pixels, without some of the narrow tiles left at
+  its edges. `searched_tiles = 4000` in the entry says so, and lets Patina
+  [count them per mm²](clinical.md#cells-on-slides) inside outlines. An outline
+  that reaches past the last whole tile at the right or lower edge gets no
+  density, nor does a slide the makers marked as not acceptable. A nucleus on
+  the line between two tiles is in the data as two, so counts are slightly high.
+  Slides that got their nuclei in an earlier version of Patina need the layer
+  added again.
 - **Very large sets are for your own computer.** The largest slide has 6.2
   million nuclei. Adding them to a project on your computer takes about 3 GB of
   memory, and as much again as the download (1.7 GB) in the project file. A
@@ -291,6 +300,7 @@ role = "nuclei"
 table = "tcga-uvm-nuclei.tsv"   # a layer table in catalog/tables: slide -> IDC series folder
 format = "dicom-ann"            # DICOM Microscopy Bulk Simple Annotations
 becomes = "detections"          # or annotations, for labels placed by hand
+searched_tiles = 4000           # only where the makers state where they looked for cells
 licence = "CC-BY-4.0"
 ```
 
