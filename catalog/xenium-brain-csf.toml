@@ -1,0 +1,22 @@
+# Xenium runs, one row each in tables/xenium-brain-csf.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-brain-csf"
+version = "2026-12-27"
+title = "Xenium: brain tissue with lymphoma, metastases, glioblastoma or inflammation"
+homepage = "https://zenodo.org/records/14510199"
+citation = "Nieto García et al. 2025, https://doi.org/10.5281/zenodo.14510199"
+licence = "CC-BY-4.0"
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 6
+size_bytes = 30463572123
+description = "Archived brain tissue from six patients, from a study of immune cells in cerebrospinal fluid. The diagnoses are in the paper and not in the slide list. Immuno-oncology panel of 380 genes."
+organs = ["brain"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-brain-csf.tsv"

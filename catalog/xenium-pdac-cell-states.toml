@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-pdac-cell-states.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-pdac-cell-states"
+version = "2026-12-27"
+title = "Xenium: pancreatic ductal adenocarcinoma before chemotherapy"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE310433"
+citation = "Laise et al. 2026, https://doi.org/10.1038/s41588-026-02714-8"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 8
+size_bytes = 28979493888
+description = "Eight primary pancreatic ductal adenocarcinomas from patients who had not had chemotherapy. Panel with 100 custom genes."
+organs = ["pancreas"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-pdac-cell-states.tsv"

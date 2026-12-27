@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-oral-dysplasia.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-oral-dysplasia"
+version = "2026-12-27"
+title = "Xenium: oral epithelial dysplasia that did or did not progress to cancer"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE351967"
+citation = "GEO series GSE351967 (2026)"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 16
+size_bytes = 257673709757
+description = "16 tissue microarrays (FFPE, 2 mm cores) of oral epithelial dysplasia and invasive cancer, from patients whose dysplasia progressed to cancer and patients whose did not, in a discovery and a validation cohort."
+organs = ["head and neck"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-oral-dysplasia.tsv"

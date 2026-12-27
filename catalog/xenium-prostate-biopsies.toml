@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-prostate-biopsies.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-prostate-biopsies"
+version = "2026-12-27"
+title = "Xenium: primary and metastatic prostate cancer biopsies"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE345178"
+citation = "GEO series GSE345178 (2026)"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 4
+size_bytes = 3580566358
+description = "Four fresh frozen biopsies of prostate cancer from two patients, two of a primary tumour and two of a metastasis. The publisher does not state the site of the metastasis."
+organs = ["prostate"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-prostate-biopsies.tsv"

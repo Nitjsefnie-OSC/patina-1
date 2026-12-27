@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-tnbc-xenograft.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-tnbc-xenograft"
+version = "2026-12-27"
+title = "Xenium: triple-negative breast cancer xenograft"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE293199"
+citation = "Chen et al. 2025, https://doi.org/10.1038/s41592-025-02707-1"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 1
+size_bytes = 14608003395
+description = "One snap frozen section of a triple-negative breast cancer from a patient, grown in a mouse. Breast panel of 280 genes."
+organs = ["breast"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-tnbc-xenograft.tsv"

@@ -840,7 +840,7 @@ pub fn build_under(
     }
     items.sort_by_key(|i| i.section);
 
-    // A multichannel slide the ink pass could not read has no boxes, so the
+    // A multichannel slide the ink pass could not judge has no boxes, so the
     // whole slide is the question. No redact answer: with no box there would
     // be nothing to black out.
     if let Some(f) = report
@@ -854,10 +854,11 @@ pub fn build_under(
             answer: given.get(&key).copied(),
             key,
             section: Section::Marks,
-            title: "Slide not searched for ink".to_owned(),
-            reason: "The slide's channels could not be read at a size to search. Look over \
-                     the whole slide, and draw a Redact region round any writing before \
-                     answering."
+            title: "Ink could not be ruled out".to_owned(),
+            reason: "The check can't say whether there is ink on this slide: its channels \
+                     could not be read, or its tissue varies too much for ink to stand out. \
+                     Look over the whole slide, and draw a Redact region round any writing \
+                     before answering."
                 .to_owned(),
             excerpt: None,
             details: format!("{} ({})", f.location, f.kind),

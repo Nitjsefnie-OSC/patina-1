@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-ffpe-tma-benchmark.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-ffpe-tma-benchmark"
+version = "2026-12-27"
+title = "Xenium: tissue microarrays of many cancers, from a comparison of platforms"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE308148"
+citation = "Wang et al. 2025, https://doi.org/10.1038/s41467-025-64990-y"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 7
+size_bytes = 97600741039
+description = "Seven Xenium runs on three FFPE tissue microarrays: tTMA1 (170 cores of seven cancer types), tTMA2 (48 cores of 19 cancer types) and nTMA (45 cores of 16 tissues without cancer), with breast, lung and multi-tissue gene panels. Not every cancer type is named by the publisher. The 2024 breast panel run of tTMA1 is left out because its image is empty at the source. Gene counts come from the published transcripts."
+organs = ["breast", "lung"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-ffpe-tma-benchmark.tsv"

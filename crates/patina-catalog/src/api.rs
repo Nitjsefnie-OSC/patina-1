@@ -94,6 +94,7 @@ pub fn show_json(e: &Entry, lock: Option<&Lock>) -> Value {
                 "format": l.format, "becomes": l.becomes,
                 "description": l.description,
                 "on_request": l.on_request,
+                "searched_tiles": l.searched_tiles,
                 "slides": lock.map(|k| l.coverage(k)),
                 "bytes": lock.map(|k| l.covers(k).1),
             })

@@ -1,0 +1,7 @@
+series	case	slide	dataset	stain	organ	size	url
+GSM9529928	097	097	Breast cancer	DAPI	breast	2509267695	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9529nnn/GSM9529928/suppl/GSM9529928_097_{experiment.xenium=experiment.xenium.gz,morphology.ome.tif=morphology.ome.tif.gz,transcripts.csv.gz}
+GSM9529929	047	047	Breast cancer	DAPI	breast	1684437790	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9529nnn/GSM9529929/suppl/GSM9529929_047_{experiment.xenium=experiment.xenium.gz,morphology.ome.tif=morphology.ome.tif.gz,transcripts.csv.gz}
+GSM9529930	089	089	Breast cancer	DAPI	breast	5524199772	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9529nnn/GSM9529930/suppl/GSM9529930_089_{experiment.xenium=experiment.xenium.gz,morphology.ome.tif=morphology.ome.tif.gz,transcripts.csv.gz}
+GSM9529931	100	100	Breast cancer	DAPI	breast	6905972486	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9529nnn/GSM9529931/suppl/GSM9529931_100_{experiment.xenium=experiment.xenium.gz,morphology.ome.tif=morphology.ome.tif.gz,transcripts.csv.gz}
+GSM9529932	046	046	Breast cancer	DAPI	breast	3540082279	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9529nnn/GSM9529932/suppl/GSM9529932_046_{experiment.xenium=experiment.xenium.gz,morphology.ome.tif=morphology.ome.tif.gz,transcripts.csv.gz}
+GSM9529933	049	049	Breast cancer	DAPI	breast	1815280501	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9529nnn/GSM9529933/suppl/GSM9529933_049_{experiment.xenium=experiment.xenium.gz,morphology.ome.tif=morphology.ome.tif.gz,transcripts.csv.gz}

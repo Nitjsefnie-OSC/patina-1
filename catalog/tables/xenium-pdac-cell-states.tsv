@@ -1,0 +1,9 @@
+series	case	slide	dataset	stain	organ	size	url
+GSM9301054	0014524 Region1	0014524 Region1	PDAC	DAPI	pancreas	1731676672	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9301nnn/GSM9301054/suppl/GSM9301054_output-XETG00169_0014524_Region_1_14524_20240405_185817.tar.gz#{}
+GSM9301055	0014524 Region2	0014524 Region2	PDAC	DAPI	pancreas	4121651200	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9301nnn/GSM9301055/suppl/GSM9301055_output-XETG00169_0014524_Region_2_14524_20240405_185817.tar.gz#{}
+GSM9301056	0014524 Region3	0014524 Region3	PDAC	DAPI	pancreas	4287991296	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9301nnn/GSM9301056/suppl/GSM9301056_output-XETG00169_0014524_Region_3_14524_20240405_185817.tar.gz#{}
+GSM9301057	0014524 Region4	0014524 Region4	PDAC	DAPI	pancreas	2311853568	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9301nnn/GSM9301057/suppl/GSM9301057_output-XETG00169_0014524_Region_4_14524_20240405_185817.tar.gz#{}
+GSM9301058	0014553 Region1	0014553 Region1	PDAC	DAPI	pancreas	2862787072	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9301nnn/GSM9301058/suppl/GSM9301058_output-XETG00169_0014553_Region_1_14553_20240405_185817.tar.gz#{}
+GSM9301059	0014553 Region2	0014553 Region2	PDAC	DAPI	pancreas	7368452608	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9301nnn/GSM9301059/suppl/GSM9301059_output-XETG00169_0014553_Region_2_14553_20240405_185817.tar.gz#{}
+GSM9301060	0014553 Region3	0014553 Region3	PDAC	DAPI	pancreas	1619037696	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9301nnn/GSM9301060/suppl/GSM9301060_output-XETG00169_0014553_Region_3_14533_20240405_185817.tar.gz#{}
+GSM9301061	0014553 Region4	0014553 Region4	PDAC	DAPI	pancreas	4676043776	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9301nnn/GSM9301061/suppl/GSM9301061_output-XETG00169_0014553_Region_4_14533_20240405_185817.tar.gz#{}

@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-escc-lymph-nodes.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-escc-lymph-nodes"
+version = "2026-12-27"
+title = "Xenium: regional lymph nodes of esophageal squamous cell carcinoma"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE320436"
+citation = "GEO series GSE320436 (2026)"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 15
+size_bytes = 83608993810
+description = "15 FFPE sections of regional lymph nodes from patients with esophageal squamous cell carcinoma, with and without metastasis. The slide list does not say which nodes hold metastases. Xenium 5K panel."
+organs = ["lymph node"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-escc-lymph-nodes.tsv"

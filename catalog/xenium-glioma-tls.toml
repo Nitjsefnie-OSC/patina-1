@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-glioma-tls.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-glioma-tls"
+version = "2026-12-27"
+title = "Xenium: glioma with tertiary lymphoid structures"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE302502"
+citation = "Cakmak et al. 2025, https://doi.org/10.1016/j.immuni.2025.09.018"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 12
+size_bytes = 89611675924
+description = "Regions of 12 adult-type diffuse gliomas that contain tertiary lymphoid structures, from 12 patients."
+organs = ["brain"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-glioma-tls.tsv"

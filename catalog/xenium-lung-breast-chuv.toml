@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-lung-breast-chuv.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-lung-breast-chuv"
+version = "2026-12-27"
+title = "Xenium: lung and breast cancer with four gene panels"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE311609"
+citation = "Bilous et al. 2026, https://doi.org/10.1038/s41592-026-03089-8"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI + cell segmentation stains", "DAPI"]
+slides = 41
+size_bytes = 35698921051
+description = "41 Xenium runs of non-small cell lung cancers and breast cancers (FFPE), the same tumours often with several gene panels: Prime 5K, immuno-oncology, lung and breast."
+organs = ["lung", "breast"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-lung-breast-chuv.tsv"

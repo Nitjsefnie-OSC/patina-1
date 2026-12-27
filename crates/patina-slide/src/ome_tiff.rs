@@ -955,6 +955,21 @@ fn philips_mpp(desc: &str) -> Option<f64> {
         .filter(|m| (0.01..=100.0).contains(m))
 }
 
+/// Whether two ids are the same, or were made by one computer within minutes
+/// of each other: Xenium software 2.0 gives each file its own ids for the
+/// whole set, microseconds apart. Only the first group of an id made from the
+/// time (version 1) differs then.
+fn same_id(a: &str, b: &str) -> bool {
+    let later = |id: &str| {
+        let id = id.strip_prefix("urn:uuid:")?;
+        let (first, rest) = id.split_once('-')?;
+        let groups: Vec<&str> = rest.split('-').collect();
+        (first.len() == 8 && groups.len() == 4 && groups[1].starts_with('1'))
+            .then(|| rest.to_ascii_lowercase())
+    };
+    a == b || later(a).is_some_and(|a| Some(a) == later(b))
+}
+
 /// Open another file of the set `tiff` is in, with its main-chain IFDs. The
 /// two must agree that they belong together, because what a file says is
 /// beside it could be any slide in the folder.
@@ -970,7 +985,9 @@ fn open_other(tiff: &Tiff, other: &SetFile, channel: &str) -> Result<(Tiff, Vec<
     let xml = t.description(t.first_ifd())?.unwrap_or_default();
     let doc = roxmltree::Document::parse(&xml).ok();
     let agrees = doc.is_some_and(|d| {
-        d.root_element().attribute("UUID") == Some(other.uuid.as_str())
+        d.root_element()
+            .attribute("UUID")
+            .is_some_and(|u| same_id(u, &other.uuid))
             && d.descendants()
                 .filter(|n| n.has_tag_name("UUID") || n.has_tag_name("BinaryOnly"))
                 .filter_map(|n| n.attribute("FileName").or(n.attribute("MetadataFile")))
@@ -1132,7 +1149,8 @@ fn parse_ome(xml: &str, file_name: &str) -> Result<(OmeImage, Vec<(String, usize
     Ok((img, associated))
 }
 
-/// Parse one `Image`. Returns `None` if none of its Z=0, T=0 planes is in
+/// Parse one `Image`, of a focal stack the middle plane, of a time series the
+/// first. Returns `None` if none of those planes is in
 /// this file or one is missing, and the number of planes it has (for files without TiffData).
 fn parse_image(
     image: roxmltree::Node,
@@ -1216,10 +1234,15 @@ fn parse_image(
         }
     }
 
+    // Of a stack of focal planes the one in the middle: the first and last
+    // are above and below the tissue, and out of focus.
+    let z = Some(size_z / 2)
+        .filter(|&z| size_z > 2 && map.contains_key(&plane_index(0, z, 0)))
+        .unwrap_or(0);
     let mut ifd_index = Vec::with_capacity(eff_c);
     let mut elsewhere = Vec::with_capacity(eff_c);
     for c in 0..eff_c {
-        match map.remove(&plane_index(c, 0, 0)) {
+        match map.remove(&plane_index(c, z, 0)) {
             Some((i, other)) => {
                 ifd_index.push(i);
                 elsewhere.push(other);
@@ -1299,6 +1322,9 @@ mod tests {
         assert!(assoc.is_empty());
         // XYZCT: Z varies fastest, so channel c at Z=0 is plane 2c.
         assert_eq!(img.ifd_index, vec![0, 2, 4]);
+        let stack = xml.replace("SizeZ=\"2\"", "SizeZ=\"11\"");
+        let (img, _) = parse_ome(&stack, "a.ome.tiff").unwrap();
+        assert_eq!(img.ifd_index, vec![5, 16, 27], "the middle of the stack");
         assert_eq!(img.channels[0].name, "DAPI");
         assert_eq!(img.channels[0].color, Some([0, 0, 255]));
         assert_eq!(img.channels[0].emission_nm, Some(461.0));
@@ -1393,6 +1419,37 @@ mod tests {
         }
         file.extend([0; 4]);
         file
+    }
+
+    #[test]
+    fn ids_made_together_are_of_one_set() {
+        // As 10x's public run Xenium_V1_humanLung_Cancer_FFPE has them.
+        let listed = "urn:uuid:457ba512-c18a-11ee-b6c4-06813654a7371";
+        assert!(same_id(
+            listed,
+            "urn:uuid:457ba90e-c18a-11ee-b6c4-06813654a7371"
+        ));
+        // Another file of the set, another day, another computer.
+        assert!(!same_id(
+            listed,
+            "urn:uuid:457ba90e-c18a-11ee-b6c4-06813654a7372"
+        ));
+        assert!(!same_id(
+            listed,
+            "urn:uuid:457ba90e-c18b-11ee-b6c4-06813654a7371"
+        ));
+        assert!(!same_id(
+            listed,
+            "urn:uuid:457ba90e-c18a-11ee-b6c4-16813654a7371"
+        ));
+        // Random ids (version 4) have no time in them.
+        let random = "urn:uuid:457ba512-c18a-41ee-b6c4-06813654a737";
+        assert!(same_id(random, random));
+        assert!(!same_id(
+            random,
+            "urn:uuid:457ba90e-c18a-41ee-b6c4-06813654a737"
+        ));
+        assert!(!same_id("u0", "u1"));
     }
 
     #[test]

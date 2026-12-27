@@ -107,6 +107,40 @@ and with all 19:
 | write green | 6 | 5 | 5 | 0 | 0 |
 | write red | 6 | 0 | 0 | 0 | 0 |
 
+## Where ink cannot be told from tissue
+
+On 10x Genomics' public Xenium images, with four stains, the pass boxed
+stained tissue as writing and pen marks: places with many cells are bright in
+all four stains, and the places between them dark. Since 2026-12-27 it
+measures how much the tissue varies in most channels together (`varies` in
+the table that `run` prints), and above 0.3 it draws no boxes but asks a
+person to look over the whole slide. The boxes on all other slides stay as
+they were.
+
+"Unnoticed" is a drawn mark that got neither a box nor the question. The 39
+slides are those listed below that could be fetched (seed 31); 0.3 was chosen
+on them and on four of the Xenium images. The nine unseen ORION slides and
+five of the nine Xenium images (seed 77) were opened after that.
+
+| slides | channels | false boxes, clean slides | clean slides sent to a person | marks boxed | marks unnoticed |
+|---|---|---|---|---|---|
+| 9 Xenium | 4 | 15, now 0 | 8 of 9 | 41 of 57, now 0 | 16 of 57, now 1 |
+| 9 unseen ORION | 19 | 0, now 0 | 0 of 9 | 53 of 72, now 53 | 19 of 72, now 19 |
+| 9 unseen ORION | 6 | 0, now 0 | 0 of 9 | 50 of 72, now 50 | 22 of 72, now 22 |
+| 9 unseen ORION | 4 | 7, now 7 | 0 of 9 | 55 of 72, now 55 | 17 of 72, now 17 |
+| 39 ORION and HTAN | all, 19 to 55 | 20, now 20 | 0 of 39 | 229 of 291, now 227 | 62 of 291, now 62 |
+| 39 ORION and HTAN | 6 | 64, now 20 | 5 of 39 | 209 of 291, now 176 | 82 of 291, now 68 |
+| 39 ORION and HTAN | 4 | 115, now 59 | 7 of 39 | 225 of 291, now 186 | 66 of 291, now 50 |
+
+The price is that a person gets no box to start from on a Xenium image, and
+that nearly every one asks for a look, marked or not. On ORION and HTAN
+slides cut down to four channels false boxes remain.
+
+Tried and dropped: asking for a change larger than the tissue's own
+variation. It halved the false boxes, and missed more marks at 1.5 times the
+variation (65 instead of 62 of 291 with all channels, 87 instead of 66 with
+four).
+
 ## What it misses
 
 - **Red marker on a one-round spectral scan**: 0 of 12. Red ink lets the
@@ -186,3 +220,28 @@ Used while building the pass:
 HTA13_1_7045 (s3://idc-open-data/4045e8ea-539f-4e2d-a24a-5b9b33374750/) could not be scored: its smaller level
 does not decode ("failed to parse COD marker", JPEG 2000). The check now says
 so in a finding.
+
+Xenium (10x Genomics, CC BY 4.0, https://cf.10xgenomics.com/samples/xenium/).
+0.3 was chosen on the first four; the others were scored after:
+
+- 3.0.0/Xenium_Prime_Breast_Cancer_FFPE
+- 2.0.0/Xenium_V1_human_Pancreas_FFPE
+- 3.0.0/Xenium_Prime_Human_Prostate_FFPE
+- 3.0.0/Xenium_Prime_Ovarian_Cancer_FFPE
+- 2.0.0/Xenium_V1_humanLung_Cancer_FFPE
+- 3.0.0/Xenium_Prime_Human_Skin_FFPE
+- 3.0.0/Xenium_Prime_Human_Lymph_Node_Reactive_FFPE
+- 3.0.0/Xenium_Prime_Human_Lung_Cancer_FFPE
+- 3.0.0/Xenium_Prime_Cervical_Cancer_FFPE
+
+ORION, scored above as unseen (same bucket):
+
+- ORION_CRC01: https://lin-2023-orion-crc.s3.amazonaws.com/data/CRC01/P37_S29_A24_C59kX_E15_20220106_014304_946511-zlib.ome.tiff
+- ORION_CRC06: https://lin-2023-orion-crc.s3.amazonaws.com/data/CRC06/P37_S34_A24_C59kX_E15_20220107_202112_212579-zlib.ome.tiff
+- ORION_CRC10: https://lin-2023-orion-crc.s3.amazonaws.com/data/CRC10/P37_S38_A24_C59kX_E15_20220108_012130_664519-zlib.ome.tiff
+- ORION_CRC11: https://lin-2023-orion-crc.s3.amazonaws.com/data/CRC11/P37_S43_Full_A24_C59mX_E15_20220128_171510_544056-zlib.ome.tiff
+- ORION_CRC13: https://lin-2023-orion-crc.s3.amazonaws.com/data/CRC13/P37_S45_Full_A24_C59mX_E15_20220128_171409_633341-zlib.ome.tiff
+- ORION_CRC16: https://lin-2023-orion-crc.s3.amazonaws.com/data/CRC16/P37_S48_Full_A24_C59mX_E15_20220129_015105_865195-zlib.ome.tiff
+- ORION_CRC18: https://lin-2023-orion-crc.s3.amazonaws.com/data/CRC18/P37_S50_Full_A24_C59mX_E15_20220129_015242_755602-zlib.ome.tiff
+- ORION_CRC19: https://lin-2023-orion-crc.s3.amazonaws.com/data/CRC19/P37_S51_Full_A24_C59mX_E15_20220129_015300_669681-zlib.ome.tiff
+- ORION_CRC22: https://lin-2023-orion-crc.s3.amazonaws.com/data/CRC22/P37_S59_Full_A24_C59nX_E15_20220224_011113_455637-zlib.ome.tiff

@@ -1,0 +1,22 @@
+# Xenium runs, one row each in tables/xenium-glioma-idh-smint.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-glioma-idh-smint"
+version = "2026-12-27"
+title = "Xenium: IDH-mutant low-grade glioma"
+homepage = "https://www.ebi.ac.uk/biostudies/bioimages/studies/S-BIAD1426"
+citation = "Kriel et al. 2024, https://doi.org/10.1101/2024.10.15.618574"
+licence = "CC0-1.0"
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 2
+size_bytes = 2946953012
+description = "Two sections of diffuse IDH-mutant low-grade glioma, from a study that lines up genes and metabolites."
+organs = ["brain"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-glioma-idh-smint.tsv"

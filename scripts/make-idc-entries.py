@@ -554,6 +554,9 @@ table = "{eid}-nuclei.tsv"
 format = "dicom-ann"
 becomes = "detections"
 on_request = true
+# "generated and stored in 4,000 by 4,000 pixel tiles"; narrow tiles at the
+# slide's edge were left out (Hou et al. 2020, Usage Notes).
+searched_tiles = 4000
 licence = "CC-BY-4.0"
 description = {json.dumps(text)}
 method = "Deep-learning nucleus segmentation run by Stony Brook University across TCGA, stored as DICOM bulk annotations by the Imaging Data Commons"

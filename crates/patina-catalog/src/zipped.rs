@@ -42,15 +42,28 @@ fn le(b: &[u8], at: usize, n: usize) -> Option<u64> {
     Some(b.iter().rev().fold(0, |v, &x| v << 8 | u64::from(x)))
 }
 
-/// Bytes `from..to` of `url`, and how long the whole is.
+/// Bytes `from..to` of `url`, and how long the whole is. A connection that is
+/// lost is tried again a few times, as some hosts drop every tenth or so.
 fn range(url: &str, from: u64, to: u64) -> Result<(Vec<u8>, u64), FetchError> {
-    let (reader, total) = ranged(url, from, to)?;
-    let mut out = Vec::new();
-    reader
-        .take(to - from)
-        .read_to_end(&mut out)
-        .map_err(|e| FetchError::Network(format!("{url}: {e}")))?;
-    Ok((out, total))
+    let mut wait = if cfg!(test) { 1 } else { 1000 };
+    let mut left = 3;
+    loop {
+        let got = ranged(url, from, to).and_then(|(reader, total)| {
+            let mut out = Vec::new();
+            reader
+                .take(to - from)
+                .read_to_end(&mut out)
+                .map_err(|e| FetchError::Network(format!("{url}: {e}")))?;
+            Ok((out, total))
+        });
+        match got {
+            Err(FetchError::Network(_)) if left > 0 => {
+                std::thread::sleep(std::time::Duration::from_millis(wait));
+                (left, wait) = (left - 1, wait * 2);
+            }
+            got => return got,
+        }
+    }
 }
 
 fn ranged(url: &str, from: u64, to: u64) -> Result<(impl Read + use<>, u64), FetchError> {
@@ -67,7 +80,7 @@ fn ranged(url: &str, from: u64, to: u64) -> Result<(impl Read + use<>, u64), Fet
         .and_then(|v| v.parse().ok());
     let (206, Some(total)) = (resp.status().as_u16(), total) else {
         return Err(FetchError::File(format!(
-            "{url}: the host does not give parts of a file, which taking one slide out of an archive needs"
+            "{url}: the host does not give parts of a file, which this needs"
         )));
     };
     let body = resp.into_body().into_with_config().limit(u64::MAX);
@@ -149,40 +162,155 @@ fn zip64(mut extra: &[u8]) -> &[u8] {
     &[]
 }
 
-/// Find `member` in the archive at `zip`.
-pub(crate) fn find(zip: &str, member: &str) -> Result<Member, FetchError> {
-    members(zip)?
-        .into_iter()
+/// Find `member` in the archive at `zip`, whose files are `all`.
+pub(crate) fn find<'a>(
+    zip: &str,
+    all: &'a [Member],
+    member: &str,
+) -> Result<&'a Member, FetchError> {
+    all.iter()
         .find(|m| m.name == member)
         .ok_or_else(|| FetchError::File(format!("{zip}: {member} is no longer in it")))
 }
 
-/// Unpack `member` of the archive at `zip` into the file `to`, which is
-/// started afresh: a packed file cannot be taken up in the middle.
-pub(crate) fn unpack(zip: &str, member: &str, to: &Path, w: Watch<'_>) -> Result<(), FetchError> {
-    let m = find(zip, member)?;
+/// Read `m` of the archive at `zip`, unpacked and checked against the
+/// archive's own checksum.
+pub(crate) fn open_member(zip: &str, m: &Member) -> Result<impl Read + use<>, FetchError> {
     // Its own header repeats the name, with extra fields of another length.
     let (head, _) = range(zip, m.offset, m.offset + 30)?;
     let skip = (head.starts_with(b"PK\x03\x04"))
         .then(|| Some(30 + le(&head, 26, 2)? + le(&head, 28, 2)?))
         .flatten()
-        .ok_or_else(|| FetchError::File(format!("{zip}: {member} is damaged")))?;
+        .ok_or_else(|| FetchError::File(format!("{zip}: {} is damaged", m.name)))?;
     let from = m.offset + skip;
-    let (body, _) = ranged(zip, from, from + m.packed)?;
-    let body = body.take(m.packed);
-    let mut body: Box<dyn Read> = match m.method {
+    let body = Steady::part(zip, from, from + m.packed);
+    let body: Box<dyn Read> = match m.method {
         0 => Box::new(body),
         8 => Box::new(flate2::read::DeflateDecoder::new(body)),
         n => {
             return Err(FetchError::File(format!(
-                "{zip}: {member} is packed in a way Patina can't unpack (method {n})"
+                "{zip}: {} is packed in a way Patina can't unpack (method {n})",
+                m.name
             )));
         }
     };
+    Ok(Checked {
+        body: flate2::CrcReader::new(body),
+        crc32: m.crc32,
+        size: m.size,
+    })
+}
+
+/// A file of an archive, which has to be as long as the archive says and
+/// have its checksum.
+struct Checked<R> {
+    body: flate2::CrcReader<R>,
+    crc32: u32,
+    size: u64,
+}
+
+impl<R: Read> Read for Checked<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.body.read(buf)?;
+        self.size = self
+            .size
+            .checked_sub(n as u64)
+            .ok_or_else(|| std::io::Error::other("a file is longer than the archive says"))?;
+        if n == 0 && !buf.is_empty() && (self.size > 0 || self.body.crc().sum() != self.crc32) {
+            return Err(std::io::Error::other("a file came damaged"));
+        }
+        Ok(n)
+    }
+}
+
+/// Bytes of a file at its publisher's, asked for again from where they
+/// stopped when the connection is lost: a file of many GB often comes in
+/// more than one piece.
+pub(crate) struct Steady {
+    url: String,
+    at: u64,
+    to: u64,
+    body: Option<Box<dyn Read>>,
+    /// Tries since bytes last came.
+    tries: u32,
+}
+
+impl Steady {
+    /// Asks for the bytes when they are first read.
+    pub fn part(url: &str, at: u64, to: u64) -> Self {
+        Self {
+            url: url.to_owned(),
+            at,
+            to,
+            body: None,
+            tries: 0,
+        }
+    }
+
+    pub fn whole(url: &str) -> Result<Self, FetchError> {
+        let (_, len) = range(url, 0, 1)?;
+        Ok(Self::part(url, 0, len))
+    }
+
+    /// Bytes still to come.
+    pub fn left(&self) -> u64 {
+        self.to - self.at
+    }
+}
+
+impl Read for Steady {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        const TRIES: u32 = 6;
+        let most = buf
+            .len()
+            .min(usize::try_from(self.left()).unwrap_or(usize::MAX));
+        if most == 0 {
+            return Ok(0);
+        }
+        loop {
+            let failed = match &mut self.body {
+                Some(b) => match b.read(&mut buf[..most]) {
+                    Ok(0) => "the connection was closed early".to_owned(),
+                    Ok(n) => {
+                        self.at += n as u64;
+                        self.tries = 0;
+                        return Ok(n);
+                    }
+                    Err(e) => e.to_string(),
+                },
+                None => String::new(),
+            };
+            self.body = None;
+            if !failed.is_empty() {
+                self.tries += 1;
+                if self.tries >= TRIES {
+                    return Err(std::io::Error::other(failed));
+                }
+                let wait = if cfg!(test) { 1 } else { 1000 << self.tries };
+                std::thread::sleep(std::time::Duration::from_millis(wait));
+            }
+            match ranged(&self.url, self.at, self.to) {
+                Ok((b, _)) => self.body = Some(Box::new(b)),
+                Err(e @ FetchError::File(_)) => return Err(std::io::Error::other(e.to_string())),
+                Err(e) => {
+                    self.tries += 1;
+                    if self.tries >= TRIES {
+                        return Err(std::io::Error::other(e.to_string()));
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Unpack `member` of the archive at `zip` into the file `to`, which is
+/// started afresh: a packed file cannot be taken up in the middle.
+pub(crate) fn unpack(zip: &str, member: &str, to: &Path, w: Watch<'_>) -> Result<(), FetchError> {
+    let all = members(zip)?;
+    let mut body = open_member(zip, find(zip, &all, member)?)?;
     let disk = |e: std::io::Error| FetchError::Disk(format!("{}: {e}", to.display()));
     let mut out = std::fs::File::create(to).map_err(disk)?;
     let mut buf = vec![0u8; 256 << 10];
-    let mut got = 0u64;
     loop {
         if (w.stop)() {
             return Err(FetchError::Stopped);
@@ -193,12 +321,6 @@ pub(crate) fn unpack(zip: &str, member: &str, to: &Path, w: Watch<'_>) -> Result
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
             Err(e) => return Err(FetchError::Network(format!("{zip}: {e}"))),
         };
-        got += n as u64;
-        if got > m.size {
-            return Err(FetchError::File(format!(
-                "{zip}: {member} is longer than the archive says"
-            )));
-        }
         out.write_all(&buf[..n]).map_err(disk)?;
         (w.bytes)(n as u64);
     }
@@ -206,13 +328,13 @@ pub(crate) fn unpack(zip: &str, member: &str, to: &Path, w: Watch<'_>) -> Result
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::LockRow;
     use std::io::{BufRead, BufReader};
 
     /// A zip of `files`: (name, bytes, packed?).
-    fn zip(files: &[(&str, &[u8], bool)]) -> Vec<u8> {
+    pub(crate) fn zip(files: &[(&str, &[u8], bool)]) -> Vec<u8> {
         let (mut out, mut table) = (Vec::new(), Vec::new());
         for (name, data, pack) in files {
             let body = if *pack {

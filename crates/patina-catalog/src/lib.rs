@@ -34,6 +34,7 @@ mod lock;
 pub mod names;
 pub mod outlines;
 mod resolve;
+mod runs;
 pub mod search;
 pub mod slides;
 pub mod table;
@@ -50,6 +51,7 @@ pub use fetch::{
 pub use layers::{Layer, LayerShape, merge as merge_layer, read_asap};
 pub use lock::{Drift, Lock, LockRow};
 pub use resolve::{Listing, Object, list_keys, list_s3, resolve, resolve_listing};
+pub use runs::run_name;
 pub use search::{Facet, FacetCount, Query, facet_counts, search};
 pub use slides::{SlideQuery, SlideRow, slide_facets, slide_rows};
 pub use table::{SlideTable, resolve_table, table};
@@ -220,6 +222,7 @@ pub const CONTENTS: &[&str] = &[
     "slide-labels",
     "masks",
     "cell-tables",
+    "gene-counts",
     "clinical",
     "embeddings",
 ];
@@ -340,6 +343,7 @@ impl Entry {
             "huggingface",
             "zip",
             "aspera",
+            "xenium",
         ]
         .contains(&self.source.adapter.as_str())
         {
@@ -411,6 +415,9 @@ impl Entry {
                 "{}: an aspera source needs a table, and the dataset's page at the archive as its homepage",
                 self.id
             ));
+        }
+        if self.source.adapter == "xenium" && self.source.table.is_empty() {
+            return Err(format!("{}: a xenium source needs a table", self.id));
         }
         let mut seen = std::collections::BTreeSet::new();
         for l in &self.layers {
@@ -493,7 +500,7 @@ impl Entry {
                 .first()
                 .and_then(|a| a.rsplit_once('/'))
                 .map_or_else(String::new, |(folder, _)| format!("{folder}/")),
-            "aspera" => self.homepage.clone(),
+            "aspera" | "xenium" => self.homepage.clone(),
             a => format!("{a}:{}", self.source.prefix),
         }
     }
@@ -761,7 +768,8 @@ mod tests {
             assert_eq!(e.schema, SCHEMA);
             // These have their rows in a slide table instead.
             assert!(
-                !e.files.is_empty() || ["idc", "aspera"].contains(&e.source.adapter.as_str()),
+                !e.files.is_empty()
+                    || ["idc", "aspera", "xenium"].contains(&e.source.adapter.as_str()),
                 "{} has file rules",
                 e.id
             );

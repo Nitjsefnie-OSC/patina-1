@@ -104,6 +104,8 @@ fn a_xenium_run_opens_with_its_cells_and_a_gene_colours_them() {
     assert_eq!(cells(&mut h), 0);
     // The card offers them again.
     h.get_by_label("Add its cells and genes").click();
+    h.step();
+    assert!(!h.state().is_settled(), "the cells are still being read");
     settle(&mut h);
     assert_eq!(cells(&mut h), 4);
     let r = run(
@@ -195,7 +197,7 @@ fn what_is_not_there_is_said() {
         r.unwrap_err()
     };
     let e = fails("file.open-xenium", json!({ "path": dir.path() }));
-    assert!(e.contains("no experiment.xenium"), "{e}");
+    assert!(e.contains("is not the folder of a Xenium run"), "{e}");
     run(&mut h, "file.open-xenium", json!({ "path": fixture() }));
     let mut fails = |args: Value| {
         h.state_mut()
@@ -244,4 +246,29 @@ fn a_folder_with_a_run_in_it_adds_one_slide() {
         "{r} {text}"
     );
     assert!(text.contains("focus_0000.ome.tif"), "{text}");
+}
+
+/// A run fetched from the Data catalog: the images of all runs have the same
+/// file name, so the slide is called what the catalog calls the run.
+#[test]
+fn a_run_from_the_catalog_keeps_its_name_there() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = begin(dir.path());
+    let run_dir = dir.path().join("run");
+    let mut folders = vec![(fixture(), run_dir.clone())];
+    while let Some((from, to)) = folders.pop() {
+        std::fs::create_dir_all(&to).unwrap();
+        for f in std::fs::read_dir(from).unwrap().flatten() {
+            let (from, to) = (f.path(), to.join(f.file_name()));
+            match from.is_dir() {
+                true => folders.push((from, to)),
+                false => drop(std::fs::copy(from, to).unwrap()),
+            }
+        }
+    }
+    let from = "https://example.org/{cells.parquet}\nPatient 1, before\n";
+    std::fs::write(run_dir.join("patina-run.txt"), from).unwrap();
+    run(&mut h, "file.open-xenium", json!({ "path": run_dir }));
+    h.get_by_label("Patient 1, before");
+    assert_eq!(cells(&mut h), 4);
 }

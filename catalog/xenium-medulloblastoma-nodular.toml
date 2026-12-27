@@ -1,0 +1,22 @@
+# Xenium runs, one row each in tables/xenium-medulloblastoma-nodular.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-medulloblastoma-nodular"
+version = "2026-12-27"
+title = "Xenium: medulloblastoma with extensive nodularity"
+homepage = "https://www.ebi.ac.uk/biostudies/bioimages/studies/S-BIAD1093"
+citation = "Rademacher et al. 2024, https://doi.org/10.6019/S-BIAD1093"
+licence = "CC-BY-4.0"
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 4
+size_bytes = 5536372948
+description = "Cryosections of four medulloblastomas with extensive nodularity, from a comparison of spatial platforms."
+organs = ["brain"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-medulloblastoma-nodular.tsv"

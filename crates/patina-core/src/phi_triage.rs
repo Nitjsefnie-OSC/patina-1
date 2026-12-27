@@ -112,7 +112,8 @@ fn findings(slide: &Slide) -> Option<(Value, Vec<Found>)> {
 }
 
 /// Where the check says that it could not search a multichannel slide for
-/// ink: nobody has looked, so it is neither clean nor marked.
+/// ink, or not tell ink from its tissue: nobody has looked, so it is neither
+/// clean nor marked.
 pub const OVERVIEW_UNREAD: &str = "image/overview";
 
 /// A finding on the slide itself (the overview pass): writing, a mark, or

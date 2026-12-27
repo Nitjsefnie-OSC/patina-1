@@ -16,7 +16,8 @@ use crate::ink::{
 };
 
 /// The pass's version, recorded in the report's engines.
-pub const RULES: &str = "2026-12-22: strokes shared by the channels";
+pub const RULES: &str =
+    "2026-12-27: strokes shared by the channels, unless the tissue varies like ink";
 
 /// Pixel size the pass works at: fine enough for a 0.2 mm stroke, coarse
 /// enough that single cells blur into the tissue.
@@ -29,6 +30,11 @@ const STEP: f32 = 0.25;
 const SHARE: f32 = 0.75;
 /// Natural-log change of the middle channel for a pixel to be ink.
 const MIDDLE: f32 = 0.35;
+/// Where the tissue itself varies more than this in most channels together
+/// (standard deviation by the median, natural log), ink cannot be told from
+/// it. With a few stains, places with many cells are bright in all of them,
+/// and the places between them dark.
+const UNSURE: f32 = 0.3;
 /// Red ink lets far-red light through, so it darkens only the channels at
 /// shorter wavelengths: this share is enough for writing, not for a pen mark.
 const SOME: f32 = 0.5;
@@ -82,12 +88,27 @@ pub struct Seen {
     /// Darker in at least half of the channels.
     pub some: Vec<bool>,
     pub glass: Vec<bool>,
+    /// How much the tissue varies in most channels together: the spread of
+    /// the middle channel's change, natural log.
+    pub varies: f32,
+}
+
+impl Seen {
+    /// Whether the tissue varies too much for ink to stand out.
+    pub fn unsure(&self) -> bool {
+        self.varies > UNSURE
+    }
 }
 
 /// Marker ink on a multichannel overview whose pixels are `um_per_px`
-/// micrometres, classed and boxed like [`crate::ink::ink_marks`].
-pub fn ink_marks(img: &Planes, um_per_px: f64) -> Vec<InkMark> {
-    look(img, um_per_px).map_or_else(Vec::new, |s| marks(&s))
+/// micrometres, classed and boxed like [`crate::ink::ink_marks`]. None when
+/// ink cannot be told from the tissue, so a person has to look.
+pub fn ink_marks(img: &Planes, um_per_px: f64) -> Option<Vec<InkMark>> {
+    match look(img, um_per_px) {
+        Some(seen) if seen.unsure() => None,
+        Some(seen) => Some(marks(&seen)),
+        None => Some(Vec::new()),
+    }
 }
 
 /// Sort what [`look`] saw into marks.
@@ -548,12 +569,14 @@ pub fn look(img: &Planes, um_per_px: f64) -> Option<Seen> {
         bright: vec![false; w * h],
         some: vec![false; w * h],
         glass: vec![false; w * h],
+        varies: 0.0,
     };
     let rim = RIM_MM * 1000.0 / um;
     let share = |v: &[f32], test: &dyn Fn(f32) -> bool| {
         v.iter().filter(|v| test(**v)).count() as f32 >= SHARE * v.len() as f32
     };
     let (mut from_glass, mut change, mut rise) = (Vec::new(), Vec::new(), Vec::new());
+    let mut middles = Vec::new();
     for i in 0..w * h {
         // Missing in some channels: the edge of a scan.
         if f64::from(inside[i]) < rim {
@@ -594,11 +617,26 @@ pub fn look(img: &Planes, um_per_px: f64) -> Option<Seen> {
             seen.some[i] = some >= (SOME * n).max(SOME_AT_LEAST.min(n - 1.0));
             let up = share(&rise, &|v| v > STEP);
             let middle = median(&mut change);
+            if on_tissue[i] {
+                middles.push(middle);
+            }
             seen.dark[i] = down && middle < -MIDDLE;
             seen.bright[i] = up && median(&mut rise) > MIDDLE;
         }
     }
+    seen.varies = deviation(&mut middles);
     Some(seen)
+}
+
+/// Standard deviation judged by the median, so that ink on a small part of
+/// the tissue hardly counts. 0 when there is nothing.
+fn deviation(v: &mut [f32]) -> f32 {
+    if v.is_empty() {
+        return 0.0;
+    }
+    let middle = median(v);
+    v.iter_mut().for_each(|x| *x = (*x - middle).abs());
+    1.4826 * median(v)
 }
 
 fn median(v: &mut [f32]) -> f32 {
@@ -880,6 +918,7 @@ mod tests {
 
     fn writing(img: &Planes) -> Vec<InkMark> {
         ink_marks(img, UM)
+            .expect("a sure answer")
             .into_iter()
             .filter(|m| m.class == InkClass::Writing)
             .collect()
@@ -894,7 +933,7 @@ mod tests {
 
     #[test]
     fn a_clean_slide_has_no_ink() {
-        assert_eq!(ink_marks(&slide(), UM), Vec::new());
+        assert_eq!(ink_marks(&slide(), UM), Some(Vec::new()));
     }
 
     #[test]
@@ -925,7 +964,7 @@ mod tests {
         let mut img = slide();
         change(&mut img, 0..2, |_, v| v * 3.0);
         change(&mut img, 2..3, |_, v| v * 0.3);
-        assert_eq!(ink_marks(&img, UM), Vec::new());
+        assert_eq!(ink_marks(&img, UM), Some(Vec::new()));
     }
 
     #[test]
@@ -933,28 +972,48 @@ mod tests {
         let mut img = slide_of(6);
         let clean = img.clone();
         change(&mut img, 0..3, |_, v| v * 0.3);
-        assert_eq!(ink_marks(&img, UM), Vec::new());
+        assert_eq!(ink_marks(&img, UM), Some(Vec::new()));
         let mut img = clean;
         change(&mut img, 0..5, |_, v| v * 0.3);
         assert_found(&writing(&img));
+    }
+
+    /// Nests of cells that every stain shows, as with the four stains of a
+    /// Xenium slide.
+    #[test]
+    fn nests_that_every_stain_shows_are_left_to_a_person() {
+        let mut img = slide_of(4);
+        for p in &mut img.planes {
+            for (i, v) in p.iter_mut().enumerate() {
+                let (x, y) = ((i % W) as f32, (i / W) as f32);
+                let nest = (x / 37.0).sin() * (y / 29.0).cos() + 0.4 * ((x + y) / 11.0).sin();
+                if *v > 500.0 {
+                    *v = 420.0 + (*v - 420.0) * (2.0 * nest).exp();
+                }
+            }
+        }
+        let seen = look(&img, UM).unwrap();
+        assert!(seen.unsure(), "varies {}", seen.varies);
+        assert_eq!(ink_marks(&img, UM), None);
+        assert!(!look(&slide_of(4), UM).unwrap().unsure());
     }
 
     #[test]
     fn unread_pixels_and_small_images_are_not_ink() {
         let mut img = slide();
         change(&mut img, 0..8, |_, _| f32::NAN);
-        assert_eq!(ink_marks(&img, UM), Vec::new());
+        assert_eq!(ink_marks(&img, UM), Some(Vec::new()));
         let tiny = Planes {
             width: 4,
             height: 4,
             planes: vec![vec![1.0; 16]; 3],
         };
-        assert_eq!(ink_marks(&tiny, UM), Vec::new());
+        assert_eq!(ink_marks(&tiny, UM), Some(Vec::new()));
         let blank = Planes {
             width: 64,
             height: 64,
             planes: vec![vec![0.0; 64 * 64]; 3],
         };
-        assert_eq!(ink_marks(&blank, UM), Vec::new());
+        assert_eq!(ink_marks(&blank, UM), Some(Vec::new()));
     }
 }

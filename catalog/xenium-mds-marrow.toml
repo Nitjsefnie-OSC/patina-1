@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-mds-marrow.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-mds-marrow"
+version = "2026-12-27"
+title = "Xenium: myelodysplastic syndromes and controls: bone marrow core biopsies"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE326970"
+citation = "GEO series GSE326970 (2026)"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 82
+size_bytes = 482801342590
+description = "82 Xenium runs of decalcified bone marrow core biopsies (FFPE): 41 patients with myelodysplastic syndromes and 20 controls, some with more than one section. Four gene panels, named in the slide list as ProbeSet1 to ProbeSet4."
+organs = ["bone marrow"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-mds-marrow.tsv"

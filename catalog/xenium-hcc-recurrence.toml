@@ -1,0 +1,22 @@
+# Xenium runs, one row each in tables/xenium-hcc-recurrence.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-hcc-recurrence"
+version = "2026-12-27"
+title = "Xenium: hepatocellular carcinoma and its recurrence after transplant"
+homepage = "https://www.ebi.ac.uk/biostudies/bioimages/studies/S-BIAD2339"
+citation = "Ikehara et al. 2026, https://doi.org/10.6019/S-BIAD2339"
+licence = "CC0-1.0"
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 2
+size_bytes = 33645398448
+description = "Two FFPE sections: the primary hepatocellular carcinoma at liver transplantation, and a recurrence at a later liver resection. The publisher does not state whether both are from one patient."
+organs = ["liver"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-hcc-recurrence.tsv"

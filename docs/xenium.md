@@ -33,6 +33,30 @@ EPCAM, an epithelial gene.*
 Adding a folder with Xenium runs in it to a project adds one slide for each run. Open the
 slide and press **Add its cells and genes**.
 
+## Runs from the Data catalog
+
+The [Data catalog](datasets.md#xenium-runs) lists public Xenium runs of human cancers. Choose
+**File > Data catalog…**, set **Image type** to **Spatial transcriptomics**, open a dataset and press
+**Open** beside a run. Patina downloads the files it needs, from about 100 MB to 40 GB, and opens the
+run with its cells. They stay on your disk, so the second time it opens at once.
+
+## Which files it needs
+
+A folder that isn't complete opens too, as public runs seldom are. Patina needs:
+
+- an image: `morphology_focus.ome.tif`, the folder `morphology_focus`, or `morphology.ome.tif`. The
+  last is a stack of focal planes, of which Patina shows the middle one
+- the cells: `cells.parquet` or `cells.csv.gz`
+- the counts: `cell_feature_matrix.h5`, or the folder `cell_feature_matrix`. Without them Patina
+  counts the transcripts in each cell from `transcripts.parquet` or `transcripts.csv.gz`.
+
+Without `cell_boundaries` each cell is drawn as a circle of its area, and the genes are the same. Without
+`transcripts.parquet` there are no single transcripts.
+
+A run with an image and transcripts but no table of cells opens as well, if its transcripts say which cell each
+is in. Each cell is then a spot of one size in the middle of its transcripts. The spot is not the cell's outline,
+the cells have no areas, and cells without a transcript are missing.
+
 ## What the colours mean
 
 - **They show transcripts per cell**, from dark purple (none) to yellow. The scale ends where
@@ -87,7 +111,7 @@ case numbers in it.
 ## What it does not do
 
 - It does not show the clusters that the Xenium software found.
-- It opens the image in focus, not the stack of focal planes.
+- It opens the image in focus. Where only the stack of focal planes was published, it shows the middle plane, so parts can be out of focus.
 - On a [server](server.md), the cells and the genes you coloured by are kept, but not the counts of the
   other genes. Read the run again to choose another.
 - It reads Xenium only. Visium, CosMx and MERSCOPE have other files.

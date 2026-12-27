@@ -1,0 +1,22 @@
+# Xenium runs, one row each in tables/xenium-tnbc-stroma.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-tnbc-stroma"
+version = "2026-12-27"
+title = "Xenium: triple-negative breast cancer: stroma and T cells"
+homepage = "https://www.ebi.ac.uk/biostudies/studies/S-BSST3074"
+citation = "Chen et al. 2026, https://doi.org/10.6019/S-BSST3074"
+licence = "CC0-1.0"
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI + cell segmentation stains"]
+slides = 3
+size_bytes = 27792284932
+description = "Sections of three triple-negative breast cancers. Xenium Prime panel."
+organs = ["breast"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-tnbc-stroma.tsv"

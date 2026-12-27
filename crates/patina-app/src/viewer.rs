@@ -2155,9 +2155,14 @@ impl State {
     /// Add a slide to the open session, unless it has it, and open it.
     fn add_and_open(&mut self, uri: String) -> Result<(), String> {
         let p = self.project.as_mut().ok_or("no project is open")?;
-        let name = std::path::Path::new(&uri)
-            .file_name()
-            .map_or_else(|| uri.clone(), |n| n.to_string_lossy().into_owned());
+        let path = std::path::Path::new(&uri);
+        #[cfg(not(target_arch = "wasm32"))]
+        let name = patina_catalog::run_name(path);
+        #[cfg(target_arch = "wasm32")]
+        let name = None;
+        let name = name
+            .or_else(|| Some(path.file_name()?.to_string_lossy().into_owned()))
+            .unwrap_or_else(|| uri.clone());
         let id = crate::loader::block_on(p.store.add_slide(
             &p.id,
             patina_core::NewSlide {
@@ -3215,9 +3220,9 @@ impl State {
         if self.xenium.is_some() {
             return Err("another Xenium run is still being read".into());
         }
-        let run = Folder::around(path).ok_or_else(|| {
+        let mut run = Folder::around(path).ok_or_else(|| {
             format!(
-                "{} is not the folder of a Xenium run: it has no experiment.xenium",
+                "{} is not the folder of a Xenium run: it has neither experiment.xenium nor the image and the cells under the names a run gives them",
                 path.display()
             )
         })?;
@@ -3243,6 +3248,7 @@ impl State {
             return Err("the image is open, but this project can only be looked at, so its cells can't be added".into());
         }
         let source = s.source.clone();
+        run.set_pixel(source.info().microns_per_pixel);
         let job = crate::loader::Job::spawn(&self.ctx, move || run.read());
         self.xenium = Some(crate::genes::Reading {
             source,
@@ -3260,7 +3266,10 @@ impl State {
         if self.xenium_run.as_ref().map(|r| &r.0) != Some(&key) {
             let run = patina_analysis::xenium::Folder::around(std::path::Path::new(&key.0));
             // Its own image, not one that was put beside it.
-            let run = run.filter(|r| r.is_image(std::path::Path::new(&key.0)));
+            let mut run = run.filter(|r| r.is_image(std::path::Path::new(&key.0)));
+            if let (Some(run), Some(s)) = (&mut run, &self.slide) {
+                run.set_pixel(s.source.info().microns_per_pixel);
+            }
             self.xenium_run = Some((key, run));
         }
         self.xenium_run.as_ref()?.1.as_ref()
@@ -9621,6 +9630,8 @@ impl ViewerApp {
             || self.state.local_run.is_some()
             || self.state.anatomy.running()
             || self.state.features.running()
+            || self.state.xenium.is_some()
+            || self.state.transcripts.busy()
             || (self.state.series.as_ref()).is_some_and(|v| v.outlines.reading_kept())
         {
             return false;

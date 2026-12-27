@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-nkg2a-lung-ovary.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-nkg2a-lung-ovary"
+version = "2026-12-27"
+title = "Xenium: non-small cell lung cancer and high-grade serous ovarian cancer"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE320142"
+citation = "Lanickova et al. 2026, https://doi.org/10.1038/s41467-026-72036-0"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 4
+size_bytes = 33764579541
+description = "Four untreated FFPE primary tumours: two non-small cell lung cancers (NSCLC) and two high-grade serous ovarian carcinomas (HGSOC)."
+organs = ["lung", "ovary"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-nkg2a-lung-ovary.tsv"

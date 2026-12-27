@@ -190,9 +190,10 @@ pub fn held(row: &LockRow) -> Option<PathBuf> {
 }
 
 /// Whether a slide row can go in a project by its URL: it streams, or a
-/// local copy of it is there to read.
+/// local copy of it is there to read. A Xenium run can't: it is opened from
+/// its folder.
 pub fn opens(row: &LockRow) -> bool {
-    row.action == "stream" || (row.role == "slide" && held(row).is_some())
+    row.action == "stream" || (row.role == "slide" && !row.is_run() && held(row).is_some())
 }
 
 /// [`crate::fetch_watched`] into `dir`, unless a local copy of the file is

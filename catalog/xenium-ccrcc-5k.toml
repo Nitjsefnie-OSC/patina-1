@@ -1,0 +1,22 @@
+# Xenium runs, one row each in tables/xenium-ccrcc-5k.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-ccrcc-5k"
+version = "2026-12-27"
+title = "Xenium: clear cell renal cell carcinoma: tumour core and edge"
+homepage = "https://www.ebi.ac.uk/biostudies/bioimages/studies/S-BIAD4387"
+citation = "Akbarnejad et al. 2026, https://doi.org/10.6019/S-BIAD4387"
+licence = "CC0-1.0"
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI + cell segmentation stains"]
+slides = 42
+size_bytes = 106846099581
+description = "42 sections from ten patients with clear cell renal cell carcinoma: 41 from nine untreated patients, 33 of the tumour core and 8 of the edge between tumour and kidney, and one of the tumour core after immune checkpoint blockade. Panel of 5,001 genes."
+organs = ["kidney"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-ccrcc-5k.tsv"

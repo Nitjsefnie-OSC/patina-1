@@ -1,0 +1,22 @@
+# Xenium runs, one row each in tables/xenium-crc-neutrophils.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-crc-neutrophils"
+version = "2026-12-27"
+title = "Xenium: colorectal cancer: core, margin and adjacent tissue"
+homepage = "https://www.ebi.ac.uk/biostudies/bioimages/studies/S-BIAD2208"
+citation = "Kirchmair et al. 2025, https://doi.org/10.6019/S-BIAD2208"
+licence = "CC-BY-4.0"
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI + cell segmentation stains"]
+slides = 19
+size_bytes = 72383702554
+description = "19 FFPE regions of colorectal cancer from 15 patients: tumour cores, invasive margins and tissue beside the tumour. Five of the regions hold several samples."
+organs = ["colon", "rectum"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-crc-neutrophils.tsv"

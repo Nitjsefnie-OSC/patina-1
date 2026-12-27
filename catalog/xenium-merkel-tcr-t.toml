@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-merkel-tcr-t.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-merkel-tcr-t"
+version = "2026-12-27"
+title = "Xenium: merkel cell carcinoma treated with engineered T cells"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE326660"
+citation = "Asano et al. 2026, https://doi.org/10.1126/scitranslmed.aea8773"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 6
+size_bytes = 17524580115
+description = "Six FFPE biopsies from two patients with metastatic Merkel cell carcinoma, before and after infusion of T cells with an engineered receptor. Panel of 480 genes."
+organs = ["skin", "lymph node"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-merkel-tcr-t.tsv"

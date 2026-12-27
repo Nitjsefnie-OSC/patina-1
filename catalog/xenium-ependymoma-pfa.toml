@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-ependymoma-pfa.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-ependymoma-pfa"
+version = "2026-12-27"
+title = "Xenium: posterior fossa A ependymoma at diagnosis and recurrence"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE327615"
+citation = "GEO series GSE327615 (2026)"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 14
+size_bytes = 51617903157
+description = "14 fresh frozen samples of posterior fossa A (PFA) ependymoma in children, at presentation and at recurrence."
+organs = ["brain"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-ependymoma-pfa.tsv"

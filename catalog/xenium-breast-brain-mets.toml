@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-breast-brain-mets.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-breast-brain-mets"
+version = "2026-12-27"
+title = "Xenium: brain metastases of breast cancer"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE325935"
+citation = "GEO series GSE325935 (2026)"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 4
+size_bytes = 53423845972
+description = "Four flash frozen brain metastases of breast cancer: two HER2 positive and two negative for oestrogen, progesterone and HER2 receptors."
+organs = ["brain"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-breast-brain-mets.tsv"

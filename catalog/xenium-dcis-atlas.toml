@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-dcis-atlas.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-dcis-atlas"
+version = "2026-12-27"
+title = "Xenium: ductal carcinoma in situ and breast tissue without cancer"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE348584"
+citation = "GEO series GSE348584 (2026)"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 15
+size_bytes = 123765058222
+description = "15 fresh frozen samples from 15 patients: nine of oestrogen receptor positive ductal carcinoma in situ (DCIS) and six that the publisher calls normal breast."
+organs = ["breast"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-dcis-atlas.tsv"

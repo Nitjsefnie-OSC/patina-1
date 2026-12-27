@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-vestibular-schwannoma.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-vestibular-schwannoma"
+version = "2026-12-27"
+title = "Xenium: vestibular schwannoma, sporadic and NF2-related"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE345691"
+citation = "GEO series GSE345691 (2026)"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 8
+size_bytes = 42035967685
+description = "FFPE sections of eight vestibular schwannomas, a benign tumour of the vestibulocochlear nerve, sporadic or NF2-related."
+organs = ["nerve"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-vestibular-schwannoma.tsv"

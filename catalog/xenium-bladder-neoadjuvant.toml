@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-bladder-neoadjuvant.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-bladder-neoadjuvant"
+version = "2026-12-27"
+title = "Xenium: muscle-invasive bladder cancer before chemotherapy"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE305629"
+citation = "Wong et al. 2026, https://doi.org/10.1038/s41467-026-71471-3"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 2
+size_bytes = 31546533521
+description = "Two FFPE biopsies of muscle-invasive bladder cancer, from one patient who responded to neoadjuvant gemcitabine and cisplatin and one who did not."
+organs = ["bladder"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-bladder-neoadjuvant.tsv"

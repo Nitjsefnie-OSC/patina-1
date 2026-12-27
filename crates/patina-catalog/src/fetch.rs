@@ -158,7 +158,8 @@ fn free_at(_p: &Path) -> Option<u64> {
 }
 
 /// Where [`fetch`] puts `row` in `dir`: its key's file name, or for a
-/// folder row (a DICOM series, key ending in `/`) its folder name.
+/// folder row (a DICOM series or a Xenium run, key ending in `/`) its folder
+/// name.
 pub fn destination(row: &LockRow, dir: &Path) -> Option<PathBuf> {
     row.key
         .trim_end_matches('/')
@@ -228,6 +229,9 @@ pub fn check_space(need: u64, dir: &Path) -> Result<Option<u64>, String> {
 /// only once its checksum was checked, and a folder is whole when its files
 /// add up and none is partial.
 pub fn complete(row: &LockRow, path: &Path) -> bool {
+    if row.is_run() {
+        return crate::runs::complete(row, path);
+    }
     if !row.key.ends_with('/') {
         return std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() == row.size);
     }
@@ -320,6 +324,9 @@ pub fn fetch_unless(
 pub fn fetch_watched(row: &LockRow, dir: &Path, w: Watch<'_>) -> Result<FetchOutcome, FetchError> {
     let dest =
         destination(row, dir).ok_or_else(|| FetchError::File(format!("bad key {:?}", row.key)))?;
+    if row.is_run() {
+        return crate::runs::fetch(row, &dest, w);
+    }
     if row.key.ends_with('/') {
         return fetch_folder(row, &dest, w);
     }

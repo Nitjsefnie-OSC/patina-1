@@ -86,6 +86,7 @@ type Column = (&'static str, &'static str, fn(&Entry) -> String);
 const ORGAN: Column = ("Body site", "---", organs);
 const STAIN: Column = ("Stain", "---", stains);
 const SLIDES: Column = ("Slides", "---:", |e| count(e.slides));
+const RUNS: Column = ("Runs", "---:", |e| count(e.slides));
 const SCANS: Column = ("Scan series", "---:", |e| count(e.scans));
 const TYPES: Column = ("Scan types", "---", scan_types);
 const SIZE: Column = ("Size", "---:", |e| size(e.size_bytes));
@@ -111,13 +112,19 @@ fn table(out: &mut String, entries: &[&Entry], columns: &[Column]) {
     out.push('\n');
 }
 
+/// Whether its slides are Xenium runs.
+fn runs(e: &Entry) -> bool {
+    e.source.adapter == "xenium"
+}
+
 fn page() -> String {
     let mut all = builtin();
     all.retain(|e| e.state != "retired");
     all.sort_by_key(|e| e.title.to_lowercase());
     let of = |f: fn(&Entry) -> bool| all.iter().filter(|e| f(e)).collect::<Vec<_>>();
     let both = of(|e| e.slides > 0 && e.scans > 0);
-    let slides = of(|e| e.slides > 0 && e.scans == 0);
+    let slides = of(|e| e.slides > 0 && e.scans == 0 && !runs(e));
+    let xenium = of(runs);
     let scans = of(|e| e.slides == 0);
     let sum = |f: fn(&Entry) -> u64| all.iter().map(f).sum::<u64>();
 
@@ -152,6 +159,7 @@ fn page() -> String {
          more than one dataset.\n\n\
          - [Slides and scans](#slides-and-scans)\n\
          - [Slides](#slides)\n\
+         - [Xenium runs](#xenium-runs)\n\
          - [Scans](#scans)\n\
          - [Annotations that come with the slides](#annotations-that-come-with-the-slides)\n\
          - [Licences](#licences)\n\
@@ -172,6 +180,17 @@ fn page() -> String {
     );
     writeln!(out, "## Slides\n\n{} datasets.\n", slides.len()).unwrap();
     table(&mut out, &slides, &[ORGAN, STAIN, SLIDES, SIZE, LICENCE]);
+    writeln!(
+        out,
+        "## Xenium runs\n\n{} datasets with {} [Xenium runs](xenium.md): an image of the \
+         section with its cells and the transcripts of each gene in them. A run is \
+         downloaded when you open it. The size is what Patina fetches, which is less \
+         than the publisher's.\n",
+        xenium.len(),
+        thousands(xenium.iter().map(|e| e.slides).sum()),
+    )
+    .unwrap();
+    table(&mut out, &xenium, &[ORGAN, RUNS, SIZE, LICENCE]);
     writeln!(out, "## Scans\n\n{} datasets.\n", scans.len()).unwrap();
     table(&mut out, &scans, &[ORGAN, SCANS, TYPES, SIZE, LICENCE]);
 

@@ -169,6 +169,9 @@ pub fn count(
     if size.is_some() && microns_per_pixel.is_none() {
         no_density = Some("its pixel size is not known");
     }
+    if dets.runs.iter().any(|r| r["rejected"] == true) {
+        no_density = Some("the makers of its cells marked them as not acceptable");
+    }
     let place = [(String::new(), None, place, size)];
     let mut counts = region_counts(dets, marks.as_ref(), &place, microns_per_pixel);
     let counts = counts.pop().ok_or("nothing was counted")?;
@@ -534,6 +537,15 @@ mod tests {
         let c = count(&cells(&at, run), &drawn, "Tumor", Some(1.0)).unwrap();
         assert!(c.no_density.is_some());
         assert_eq!(c.checked, "not stated");
+        // One that does say where it looked, and one its makers rejected.
+        let mut run = json!({ "model": "Published", "catalogLayer": "x/cells", "region": [0, 0, 4000, 4000] });
+        let c = count(&cells(&at, run.clone()), &drawn, "Tumor", Some(1.0)).unwrap();
+        assert_eq!((c.no_density, c.checked), (None, "not stated"));
+        let c = count(&cells(&at, run.clone()), &drawn, "", Some(1.0)).unwrap();
+        assert!(c.no_density.is_some());
+        run["rejected"] = json!(true);
+        let c = count(&cells(&at, run), &drawn, "Tumor", Some(1.0)).unwrap();
+        assert!(c.no_density.unwrap().contains("not acceptable"));
         let c = count(&cells(&at, whole()), &drawn, "Tumor", None).unwrap();
         assert!(c.no_density.unwrap().contains("pixel size"));
         assert!(count(&Detections::new(), &drawn, "", None).is_err());

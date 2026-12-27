@@ -1,0 +1,23 @@
+# Xenium runs, one row each in tables/xenium-pdac-folfirinox-nivolumab.tsv. A row's address names the files
+# of the run that Patina needs; docs/reference/catalog.md explains it. Made from
+# the publisher's file list on 2026-12-27.
+schema = 1
+id = "xenium-pdac-folfirinox-nivolumab"
+version = "2026-12-27"
+title = "Xenium: pancreatic cancer after FOLFIRINOX and nivolumab"
+homepage = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE313662"
+citation = "Wainberg et al. 2026, https://doi.org/10.1038/s41467-026-68976-2"
+licence = "NOASSERTION"
+licence_note = "GEO states no licence for these files. Ask the authors before you publish or share them."
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["DAPI"]
+slides = 6
+size_bytes = 54337387887
+description = "Six resected pancreatic ductal adenocarcinomas from six patients, after neoadjuvant modified FOLFIRINOX and nivolumab. Xenium Prime 5K panel."
+organs = ["pancreas"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+
+[source]
+adapter = "xenium"
+table = "xenium-pdac-folfirinox-nivolumab.tsv"

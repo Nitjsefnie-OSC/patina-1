@@ -1,0 +1,3 @@
+series	case	slide	dataset	stain	organ	size	url
+GSM8193670	Patient 1	Primary HNSCC	Primary tumour	DAPI	head and neck	6925318666	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM8193nnn/GSM8193670/suppl/GSM8193670_primary_HNSCC_S2_xenium_{cells.csv.gz,cell_feature_matrix.h5=cell_feature_matrix.h5.gz,morphology.ome.tif=morphology.ome.tif.gz}
+GSM8193671	Patient 1	Metastatic lymph node, section #2	Lymph node metastasis	DAPI	lymph node	8887861913	https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM8193nnn/GSM8193671/suppl/GSM8193671_metastatic_lymph_node_S37_xenium_{cells.csv.gz,cell_feature_matrix.h5=cell_feature_matrix.h5.gz,morphology.ome.tif=morphology.ome.tif.gz}

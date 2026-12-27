@@ -1,0 +1,3 @@
+series	case	slide	dataset	stain	organ	size	url
+A	Sample A	Primary tumour	Primary tumour	DAPI	liver	15590612636	https://www.ebi.ac.uk/biostudies/files/S-BIAD2339/Primary_tumor/A_{cells.csv.gz,cell_boundaries.csv.gz,nucleus_boundaries.csv.gz,cell_feature_matrix.h5,morphology.ome.tif}
+B	Sample B	Recurrent tumour	Recurrent tumour	DAPI	liver	18054785812	https://www.ebi.ac.uk/biostudies/files/S-BIAD2339/Recurrent_tumor/B_{cells.csv.gz,cell_boundaries.csv.gz,nucleus_boundaries.csv.gz,cell_feature_matrix.h5,morphology.ome.tif}
