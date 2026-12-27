@@ -8,6 +8,7 @@
 //! or a label, before an agent reads it. A name written in letters alone
 //! (`Doe`) has no shape to find, so neither replaces a person's look.
 
+use std::borrow::Cow;
 use std::sync::LazyLock;
 
 use regex_lite::Regex;
@@ -60,10 +61,34 @@ static COMPILED: LazyLock<Vec<(&str, Regex)>> = LazyLock::new(|| {
         .collect()
 });
 
+/// A number of the Gene Expression Omnibus: of a sample (`GSM9529929`) or a
+/// series (`GSE311609`). They have no zero in front.
+static GEO: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\bGS(?:M[1-9]\d{2,7}|E[1-9]\d{2,5})\b").expect("a pattern that parses")
+});
+
+/// `text` with the numbers of the Gene Expression Omnibus crossed out by as
+/// many letters, for the search with [`PATTERNS`]. They are public, and have
+/// the shape of accession numbers. All else in the text stays, and so does a
+/// number that goes on after a dash, dot or slash (`GSE24-01234`).
+pub fn without_public_numbers(text: &str) -> Cow<'_, str> {
+    let mut out = Cow::Borrowed(text);
+    for m in GEO.find_iter(text) {
+        let mut next = text[m.end()..].chars();
+        let goes_on = next.next().is_some_and(|c| "-./".contains(c))
+            && next.next().is_some_and(|c| c.is_ascii_digit());
+        if !goes_on {
+            out.to_mut().replace_range(m.range(), &"x".repeat(m.len()));
+        }
+    }
+    out
+}
+
 /// What kind of patient detail a text may hold, in words (`a date`).
 pub fn looks_like(text: &str) -> Option<&'static str> {
     // `_` joins words in names but is a word character to `\b`.
     let text = text.replace('_', " ");
+    let text = without_public_numbers(&text);
     let (kind, _) = COMPILED.iter().find(|(_, re)| re.is_match(&text))?;
     Some(match *kind {
         "date" => "a date",
@@ -120,5 +145,30 @@ mod tests {
         );
         assert_eq!(in_antibody("Invitrogen MA513473"), None);
         assert_eq!(in_antibody("lot 03/05/2024"), Some("a date"));
+    }
+
+    #[test]
+    fn numbers_of_the_gene_expression_omnibus_are_public() {
+        for n in ["GSM9529929", "GSE311609", "GSM10116353_P22_cells.csv"] {
+            assert_eq!(looks_like(n), None, "{n}");
+        }
+        let accession = Some("an accession number");
+        for n in [
+            // Beside one, all else is still found.
+            "GSM9529929_S24-01234",
+            "S24-01234 GSM9529929",
+            // Not numbers it gives out.
+            "GSE24-01234",
+            "GSM24-01234",
+            "GSM0012345",
+            "GSE3116091",
+            "GS2401234",
+            "gsm9529929",
+        ] {
+            assert_eq!(looks_like(n), accession, "{n}");
+        }
+        assert_eq!(looks_like("GSM9529929_20240305"), Some("a date"));
+        assert_eq!(looks_like("GSM9529929 12345678"), Some("a record number"));
+        assert_eq!(without_public_numbers("é GSM9529929 b"), "é xxxxxxxxxx b");
     }
 }

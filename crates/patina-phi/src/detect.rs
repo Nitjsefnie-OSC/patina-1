@@ -56,9 +56,11 @@ fn detect_in(value: &str, site: &[SitePattern], numeric: bool) -> Vec<Hit> {
     // character to `\b`; read it as a space. Same length, so offsets hold.
     let spaced = value.replace('_', " ");
     let value = spaced.as_str();
+    // A site's own patterns see all of it.
+    let private = patina_core::personal::without_public_numbers(value);
     let mut hits = Vec::new();
     for d in DETECTORS.iter().filter(|d| !(numeric && d.kind == "mrn")) {
-        for c in d.re.captures_iter(value) {
+        for c in d.re.captures_iter(&private) {
             // A group (the MRN digits) narrows the hit to the identifier.
             let m = c.get(1).unwrap_or_else(|| c.get(0).expect("whole match"));
             hits.push(Hit {
@@ -167,6 +169,22 @@ mod tests {
         ] {
             assert!(kinds(v).is_empty(), "{v}: {:?}", kinds(v));
         }
+    }
+
+    #[test]
+    fn public_numbers_pass_and_what_is_beside_them_does_not() {
+        assert!(kinds("GSM9529929").is_empty());
+        assert!(kinds("GSE311609_RAW").is_empty());
+        assert_eq!(kinds("GSM9529929_S24-01234"), ["accession"]);
+        assert_eq!(kinds("GSM9529929 pt 12345678"), ["mrn"]);
+        let h = &detect("GSM9529929_S24-01234", &[])[0];
+        assert_eq!((h.start, h.end), (11, 20));
+        // Unless a site says that its own numbers look so.
+        let p = SitePattern {
+            name: "local".into(),
+            re: Regex::new(r"\bGSM\d{7}\b").unwrap(),
+        };
+        assert_eq!(detect("GSM9529929", &[p])[0].kind, "site:local");
     }
 
     #[test]
