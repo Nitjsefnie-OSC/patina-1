@@ -373,6 +373,15 @@ mod tests {
                         break;
                     }
                 }
+                // As 10x Genomics' does at times: all of it, not the part.
+                if n % 4 == 2 {
+                    let head = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        data.len()
+                    );
+                    let _ = s.write_all(head.as_bytes());
+                    continue;
+                }
                 let mut part = &data[want.0..=want.1.min(data.len() - 1)];
                 let head = format!(
                     "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {}-{}/{}\r\nConnection: close\r\n\r\n",
