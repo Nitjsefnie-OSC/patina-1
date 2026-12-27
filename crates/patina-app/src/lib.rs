@@ -99,6 +99,8 @@ mod terms_ui;
 mod theme;
 mod toasts;
 #[cfg(not(target_arch = "wasm32"))]
+mod transcripts;
+#[cfg(not(target_arch = "wasm32"))]
 mod trident;
 mod viewer;
 mod wand;
