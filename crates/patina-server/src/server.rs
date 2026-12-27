@@ -116,6 +116,8 @@ pub struct Config {
     pub phi_mode: bool,
     /// What AI agents may see (`[agents]`).
     pub agents: crate::agents::AgentsConfig,
+    /// Who projects can be shared with (`[sharing]`).
+    pub sharing: crate::shares::SharingConfig,
     /// Where the records are kept (`[database]`).
     pub database: crate::stores::DatabaseConfig,
 }
@@ -866,13 +868,24 @@ impl Server {
     }
 
     pub(crate) async fn access(&self, user: &User, row: &ProjectRow) -> ApiResult<Access> {
+        let role = self.db.role(row.group.id, user.id).await?;
+        // Whom it changes nothing for is not looked up.
+        let shared = if user.admin
+            || role == Some(GroupRole::Owner)
+            || (role.is_none() && self.cfg.sharing() != crate::shares::Sharing::Anyone)
+        {
+            None
+        } else {
+            self.db.shared_level(&row.uuid, user.id).await?
+        };
         Ok(Access {
             user: user.login.clone(),
             owner: row.owner.clone(),
             group: Some(row.group.name.clone()),
             level: Some(row.group.level),
-            role: self.db.role(row.group.id, user.id).await?,
+            role,
             admin: user.admin,
+            shared,
         })
     }
 
@@ -1244,6 +1257,9 @@ pub struct ServerInfo {
     /// connections) or `off`.
     #[serde(default = "any")]
     pub agents: String,
+    /// Who projects can be shared with (`[sharing]`).
+    #[serde(default = "no_sharing")]
+    pub sharing: crate::shares::Sharing,
     /// Nobody signs in: every request is anonymous (a published read-only
     /// snapshot, `patina-server publish-static`). Clients skip sign-in.
     #[serde(default)]
@@ -1262,6 +1278,10 @@ pub struct PhiRulesVersion {
     pub rules: String,
     /// The ink rules, starting with their date.
     pub ink: String,
+}
+
+fn no_sharing() -> crate::shares::Sharing {
+    crate::shares::Sharing::Off
 }
 
 fn any() -> String {
@@ -1322,6 +1342,7 @@ pub(crate) async fn server_info(State(st): St) -> Json<ServerInfo> {
         own_accounts: st.personal.is_some(),
         phi_mode: st.cfg.phi_mode,
         agents: st.cfg.agents.name().into(),
+        sharing: st.cfg.sharing(),
         anonymous: false,
         max_request_bytes: st.cfg.limits.max_request_bytes() as u64,
     })
@@ -1950,7 +1971,7 @@ pub(crate) async fn create_group(
 }
 
 /// Group owners manage members; only admins change the level.
-async fn require_group_owner(st: &Server, u: &User, group: i64) -> ApiResult<()> {
+pub(crate) async fn require_group_owner(st: &Server, u: &User, group: i64) -> ApiResult<()> {
     if u.admin || st.db.role(group, u.id).await? == Some(GroupRole::Owner) {
         Ok(())
     } else {
@@ -2102,12 +2123,22 @@ pub struct ServerProject {
     /// before then (`[limits] idle_days`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expires_at: Option<String>,
+    /// People who asked for access and wait for an answer, for those who
+    /// may give one.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub requests: usize,
 }
 
+fn is_zero(n: &usize) -> bool {
+    *n == 0
+}
+
+/// `asked`: the requests for access each project has open.
 async fn server_project(
     st: &Server,
     c: &User,
     row: &ProjectRow,
+    asked: &HashMap<String, usize>,
 ) -> ApiResult<Option<ServerProject>> {
     let access = st.access(c, row).await?;
     if !access.allows(Action::View) {
@@ -2128,6 +2159,11 @@ async fn server_project(
         },
         group: row.group.clone(),
         owner: row.owner.clone(),
+        requests: if access.allows(Action::Manage) {
+            asked.get(&row.uuid).copied().unwrap_or(0)
+        } else {
+            0
+        },
         access,
         expires_at: st.expires_at(row).await,
     }))
@@ -2142,8 +2178,9 @@ async fn server_project(
 )]
 pub(crate) async fn list_projects(State(st): St, c: Caller) -> ApiResult<Json<Vec<ServerProject>>> {
     let mut out = Vec::new();
+    let asked = st.db.access_requests().await?;
     for row in st.db.projects().await? {
-        if let Some(p) = server_project(&st, &c.user, &row).await? {
+        if let Some(p) = server_project(&st, &c.user, &row, &asked).await? {
             out.push(p);
         }
     }
@@ -2255,7 +2292,7 @@ pub(crate) async fn create_project(
         .project(&uuid)
         .await?
         .ok_or_else(|| ApiError::internal("project vanished"))?;
-    let p = server_project(&st, &c.user, &row)
+    let p = server_project(&st, &c.user, &row, &st.db.access_requests().await?)
         .await?
         .ok_or_else(|| ApiError::internal("cannot see own project"))?;
     Ok(Json(p))
@@ -2319,7 +2356,7 @@ pub(crate) async fn get_project(
     UrlPath(p): UrlPath<String>,
 ) -> ApiResult<Json<ServerProject>> {
     let (row, ..) = st.visible(&c.user, &p).await?;
-    let sp = server_project(&st, &c.user, &row)
+    let sp = server_project(&st, &c.user, &row, &st.db.access_requests().await?)
         .await?
         .ok_or_else(|| ApiError::not_found(&p))?;
     Ok(Json(sp))
@@ -2403,7 +2440,7 @@ pub(crate) async fn update_project(
         .await;
     }
     let (row, ..) = st.visible(&c.user, &p).await?;
-    let sp = server_project(&st, &c.user, &row)
+    let sp = server_project(&st, &c.user, &row, &st.db.access_requests().await?)
         .await?
         .ok_or_else(|| ApiError::not_found(&p))?;
     Ok(Json(sp))
@@ -4866,6 +4903,7 @@ pub fn api(server: Arc<Server>) -> Router {
         .merge(crate::review::routes())
         .merge(crate::workflows::routes())
         .merge(crate::figures::routes())
+        .merge(crate::shares::routes())
         .merge(crate::findings::routes())
         .merge(crate::regions::routes())
         .merge(crate::dicomweb::routes())
