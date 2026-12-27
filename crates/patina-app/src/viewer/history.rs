@@ -738,9 +738,10 @@ fn keep_swapped(steps: &mut Vec<Step>) {
     });
 }
 
-/// "1 cell", "155 cells".
+/// "1 cell", "1,155 cells".
 pub(super) fn cells(n: usize) -> String {
-    format!("{n} {}", if n == 1 { "cell" } else { "cells" })
+    let word = if n == 1 { "cell" } else { "cells" };
+    format!("{} {word}", crate::annotate::thousands(n))
 }
 
 /// The decision on a finding before a command ran.

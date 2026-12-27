@@ -7,8 +7,13 @@ the transcripts of each gene in each cell. Patina opens the folder it writes, pu
 cells on the image and colours them by a gene.
 
 Patina is a separate project: 10x Genomics doesn't make or endorse it. This works in the
-Mac app and was tested with public example runs of a human lung, a human breast and a
-mouse ileum section, written by versions 2 and 3 of the Xenium software.
+Mac app and was tested with public example runs of a human lung, two human breast and a
+mouse ileum section, written by versions 2 and 3 of the Xenium software. The largest is a whole
+breast cancer section with 699,110 cells and 109 million transcripts
+([Xenium_Prime_Breast_Cancer_FFPE](https://www.10xgenomics.com/datasets)). On a computer with
+four processor cores, its cells and counts were read in about 10 seconds and the transcripts of four genes in 4.
+Patina used up to 3 GB of memory, and 435 MB on disk to keep the cells and counts. With a million transcripts or
+more on show, zooming can pause for a fifth of a second.
 
 ![Part of a human breast section with its cells coloured by EPCAM transcripts](screenshots/xenium.png)
 
@@ -59,8 +64,9 @@ each with its own colour and shape. The eye hides a gene and the cross removes i
 - **The number beside a gene counts all its transcripts on the slide.** Point at it to see what share lies in
   a cell. Those in cells add up to the counts that **Colour by** shows.
 - **Transcripts of a quality score under 20 are left out**, as the Xenium software leaves them out of its counts.
-- Zoomed out, points overlap, so an area can look full with few transcripts. Zoom in, or colour the
-  cells, before you compare how much there is.
+- Zoomed out, points overlap, so an area can look full with few transcripts. Where several fall on the same
+  spot, one of them is shown, picked at random, so the mixture of colours follows the mixture of
+  transcripts. Zoom in, or colour the cells, before you compare how much there is.
 - The points are read from the run's folder each time and are not kept with the project. If the folder has moved,
   they can't be shown.
 

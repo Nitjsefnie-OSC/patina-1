@@ -22,9 +22,31 @@ const EDGES: usize = 20_000;
 /// A point for each square of a slide that has any, in the order of the
 /// squares. Drawing one mark a square looks the same as drawing all of
 /// them, and takes no longer for millions.
+///
+/// Where a square has several, one is picked as if by lot. So a gene gets
+/// marks by its share of the transcripts there, not by when it is drawn.
 struct Thinned {
     level: i32,
-    points: Vec<(u64, [f32; 2])>,
+    /// The genes in it, by their looks.
+    looks: Vec<usize>,
+    points: Vec<Point>,
+}
+
+#[derive(Clone, Copy)]
+struct Point {
+    place: u64,
+    /// Its lot: the lowest in a square is picked.
+    lot: u32,
+    look: usize,
+    at: [f32; 2],
+}
+
+/// A number that looks random, but is the same each time.
+fn lot(look: usize, i: usize) -> u32 {
+    let mut n = ((look as u64) << 40 | i as u64).wrapping_add(0x9e37_79b9_7f4a_7c15);
+    n = (n ^ (n >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    n = (n ^ (n >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    (n >> 32) as u32
 }
 
 /// Squares are sorted by the block of 64 x 64 they are in, so that those in
@@ -40,23 +62,35 @@ fn block(x: u64, y: u64) -> u64 {
 }
 
 impl Thinned {
-    fn new(points: &[[f32; 2]], level: i32) -> Self {
-        let mut points: Vec<_> = points.iter().map(|&p| (place(p, level), p)).collect();
-        points.sort_unstable_by_key(|p| p.0);
+    fn new(genes: &[(usize, &[[f32; 2]])], level: i32) -> Self {
+        let of = |&(look, points): &(usize, &[[f32; 2]])| -> Vec<Point> {
+            let one = |(i, &at): (usize, &[f32; 2])| Point {
+                place: place(at, level),
+                lot: lot(look, i),
+                look,
+                at,
+            };
+            points.iter().enumerate().map(one).collect()
+        };
+        let mut points: Vec<Point> = genes.iter().flat_map(of).collect();
+        points.sort_unstable_by_key(|p| (p.place, p.lot));
         if level > FINEST {
-            points.dedup_by_key(|p| p.0);
+            points.dedup_by_key(|p| p.place);
         }
-        Self { level, points }
+        Self {
+            level,
+            looks: genes.iter().map(|g| g.0).collect(),
+            points,
+        }
     }
 
     /// The points in `[x0, y0, x1, y1]`, and some around it.
-    fn within(&self, rect: [f64; 4]) -> impl Iterator<Item = [f32; 2]> {
+    fn within(&self, rect: [f64; 4]) -> impl Iterator<Item = &Point> {
         let side = 64.0 * 2f64.powi(self.level);
         let [x0, y0, x1, y1] = rect.map(|v| (v.max(0.0) / side) as u64);
         (y0..=y1).flat_map(move |y| {
-            let at = |b: u64| self.points.partition_point(|p| p.0 >> 12 < b);
-            let row = &self.points[at(block(x0, y))..at(block(x1, y) + 1)];
-            row.iter().map(|p| p.1)
+            let at = |b: u64| self.points.partition_point(|p| p.place >> 12 < b);
+            &self.points[at(block(x0, y))..at(block(x1, y) + 1)]
         })
     }
 }
@@ -68,7 +102,6 @@ struct Gene {
     on: bool,
     /// None while it is being read.
     found: Option<Found>,
-    drawn: Option<Thinned>,
 }
 
 type Job = crate::loader::Job<Result<Vec<Found>, String>>;
@@ -80,6 +113,7 @@ pub struct Shown {
     genes: Vec<Gene>,
     job: Option<Job>,
     problem: Option<String>,
+    drawn: Option<Thinned>,
 }
 
 impl Shown {
@@ -100,6 +134,8 @@ impl Shown {
     /// Show these genes and no others.
     pub fn choose(&mut self, names: Vec<String>, run: &Folder, ctx: &egui::Context) {
         self.problem = None;
+        // A new gene can get the looks of one that left.
+        self.drawn = None;
         self.genes.retain(|g| names.contains(&g.name));
         for name in names {
             if self.genes.iter().any(|g| g.name == name) {
@@ -111,7 +147,6 @@ impl Shown {
                 look: free.unwrap_or_default(),
                 on: true,
                 found: None,
-                drawn: None,
             });
         }
         self.read(run, ctx);
@@ -198,47 +233,56 @@ impl Shown {
         }
     }
 
-    /// Draw the points in view, the most common gene undermost.
+    /// Draw the points in view.
     pub fn paint(&mut self, painter: &egui::Painter, vp: &Viewport, screen: Rect) {
-        let count = |g: &Gene| g.found.as_ref().map_or(0, |f| f.points.len());
-        let mut genes: Vec<&mut Gene> = self.genes.iter_mut().filter(|g| g.on).collect();
-        genes.sort_by_key(|g| std::cmp::Reverse(count(g)));
+        let genes = self.genes.iter().filter(|g| g.on);
+        let genes: Vec<(usize, &[[f32; 2]])> = genes
+            .filter_map(|g| Some((g.look, g.found.as_ref()?.points.as_slice())))
+            .collect();
+        if genes.is_empty() {
+            self.drawn = None;
+            return;
+        }
         // Across, in points: larger the closer one looks.
         let size = (vp.zoom * 8.0).clamp(3.0, 7.0);
         let level = (size / vp.zoom).log2().floor() as i32;
         let level = level.max(FINEST);
-        let vis = vp.visible_slide_rect(screen);
-        let rect = [vis.min.x, vis.min.y, vis.max.x, vis.max.y];
-        for g in genes {
-            let Some(found) = &g.found else { continue };
-            if g.drawn.as_ref().is_none_or(|d| d.level != level) {
-                g.drawn = Some(Thinned::new(&found.points, level));
-            }
-            let drawn = g.drawn.as_ref().expect("just made");
-            let at: Vec<Pos2> = drawn
-                .within(rect)
-                .map(|[x, y]| {
-                    let p = vp.slide_to_screen(Vec2::new(f64::from(x), f64::from(y)), screen);
-                    Pos2::new(p.x as f32, p.y as f32)
-                })
-                .collect();
-            let mut mesh = egui::Mesh::default();
-            let r = size as f32 / 2.0;
-            for &p in &at {
-                if at.len() <= EDGES && r > 2.0 {
-                    mark(
-                        &mut mesh,
-                        p,
-                        r + 1.0,
-                        g.look,
-                        Color32::from_black_alpha(200),
-                    );
-                }
-                let [red, green, blue] = POINT_COLORS[g.look % POINT_COLORS.len()];
-                mark(&mut mesh, p, r, g.look, Color32::from_rgb(red, green, blue));
-            }
-            painter.add(mesh);
+        let same =
+            |d: &Thinned| d.level == level && d.looks.iter().copied().eq(genes.iter().map(|g| g.0));
+        if !self.drawn.as_ref().is_some_and(same) {
+            self.drawn = Some(Thinned::new(&genes, level));
         }
+        let drawn = self.drawn.as_ref().expect("just made");
+        let vis = vp.visible_slide_rect(screen);
+        let seen: Vec<&Point> = drawn
+            .within([vis.min.x, vis.min.y, vis.max.x, vis.max.y])
+            .collect();
+        let mut mesh = egui::Mesh::default();
+        let r = size as f32 / 2.0;
+        let edges = seen.len() <= EDGES && r > 2.0;
+        for p in seen {
+            let [x, y] = p.at.map(f64::from);
+            let at = vp.slide_to_screen(Vec2::new(x, y), screen);
+            let at = Pos2::new(at.x as f32, at.y as f32);
+            if edges {
+                mark(
+                    &mut mesh,
+                    at,
+                    r + 1.0,
+                    p.look,
+                    Color32::from_black_alpha(200),
+                );
+            }
+            let [red, green, blue] = POINT_COLORS[p.look % POINT_COLORS.len()];
+            mark(
+                &mut mesh,
+                at,
+                r,
+                p.look,
+                Color32::from_rgb(red, green, blue),
+            );
+        }
+        painter.add(mesh);
     }
 }
 
@@ -257,11 +301,11 @@ mod tests {
         // Close by, every point, also two in one place.
         let mut twice = points.clone();
         twice.extend(&points);
-        let all = Thinned::new(&twice, FINEST);
-        let seen = all.within(view).filter(inside).count();
+        let all = Thinned::new(&[(0, &twice)], FINEST);
+        let seen = all.within(view).filter(|p| inside(&p.at)).count();
         assert_eq!(seen, 2 * points.iter().filter(|p| inside(p)).count());
         // From afar, one for every square of 32 pixels that has any.
-        let far = Thinned::new(&points, 5);
+        let far = Thinned::new(&[(0, &points)], 5);
         let square = |p: &[f32; 2]| p.map(|v| (v / 32.0) as u32);
         let squares = |p: Vec<[f32; 2]>| {
             let mut s: Vec<_> = p.iter().map(square).collect();
@@ -271,8 +315,27 @@ mod tests {
         let mut want = squares(points);
         want.dedup();
         assert_eq!(
-            squares(far.within([0.0, 0.0, 2000.0, 2000.0]).collect()),
+            squares(
+                far.within([0.0, 0.0, 2000.0, 2000.0])
+                    .map(|p| p.at)
+                    .collect()
+            ),
             want
         );
+    }
+
+    /// Two genes over each other, one ten times as common: from afar, the
+    /// rare one must not hide it.
+    #[test]
+    fn from_afar_a_gene_has_marks_by_its_share() {
+        let spread = |n: usize| -> Vec<[f32; 2]> {
+            let at = |i: usize, k: usize| (lot(k, i) % 6400) as f32;
+            (0..n).map(|i| [at(i, 7), at(i, 8)]).collect()
+        };
+        let (common, rare) = (spread(1_000_000), spread(100_000));
+        let far = Thinned::new(&[(0, &common), (1, &rare)], 6);
+        assert_eq!(far.points.len(), 100 * 100);
+        let marks = far.points.iter().filter(|p| p.look == 1).count();
+        assert!((700..1100).contains(&marks), "{marks} of 10,000");
     }
 }

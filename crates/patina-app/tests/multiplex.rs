@@ -694,8 +694,9 @@ fn gates_and_populations_can_be_undone() {
     run(&mut h, "multiplex.set-gate", gate(500.0));
     let gated = now(&mut h);
     let n = run(&mut h, "detections.clear", json!({}))["removed"].clone();
+    assert_eq!(n, 1129);
     let r = run(&mut h, "edit.undo", json!({}));
-    assert_eq!(r["undone"], format!("Clear {n} cells"));
+    assert_eq!(r["undone"], "Clear 1,129 cells");
     assert_eq!(now(&mut h), gated);
     run(&mut h, "edit.undo", json!({}));
     assert_eq!(now(&mut h), start);
@@ -704,7 +705,7 @@ fn gates_and_populations_can_be_undone() {
     run(&mut h, "multiplex.set-gate", gate(500.0));
     detect(&mut h);
     let r = run(&mut h, "edit.undo", json!({}));
-    assert_eq!(r["undone"], format!("Find {n} cells"));
+    assert_eq!(r["undone"], "Find 1,129 cells");
     assert_eq!(now(&mut h), gated);
     run(&mut h, "edit.undo", json!({}));
     assert_eq!(now(&mut h), start);
