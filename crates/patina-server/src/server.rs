@@ -1006,6 +1006,17 @@ impl Server {
         }
     }
 
+    /// Whether `uri` is a streamed slide address from a public dataset in this
+    /// server's catalog.
+    fn in_public_catalog(&self, uri: &str) -> bool {
+        if !patina_slide::is_stream_url(uri) || patina_slide::is_account_url(uri) {
+            return false;
+        }
+        self.catalog_entries()
+            .iter()
+            .any(|e| e.owns_public_stream_url(uri))
+    }
+
     /// May a member add this slide file? Admins may add anything readable.
     fn check_slide_path(&self, user: &User, uri: &str) -> ApiResult<()> {
         if self.personal.is_none() {
@@ -1016,7 +1027,7 @@ impl Server {
             return self
                 .cfg
                 .slides
-                .allows(uri, false)
+                .allows(uri, self.in_public_catalog(uri))
                 .map_err(ApiError::forbidden);
         }
         if uri == DEMO_URI
@@ -1032,6 +1043,17 @@ impl Server {
             return patina_slide::locations::resolve(uri)
                 .map(|_| ())
                 .map_err(|e| ApiError::forbidden(e.to_string()));
+        }
+        // Public datasets in the server's catalog are open to members too,
+        // just as the server's own catalog load allows them.
+        if self.in_public_catalog(uri) {
+            return Ok(());
+        }
+        // Any other remote address is for administrators, not a path on disk.
+        if uri.contains("://") || patina_slide::is_stream_url(uri) {
+            return Err(ApiError::forbidden(format!(
+                "{uri} is not in the server's catalog; only an administrator may add other remote addresses"
+            )));
         }
         let p = Path::new(uri)
             .canonicalize()
