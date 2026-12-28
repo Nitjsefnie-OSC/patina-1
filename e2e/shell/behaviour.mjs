@@ -837,6 +837,37 @@ const BEHAVIOURS = [
       const rect = (await t.run("compare.state")).panes[1].rect;
       await t.strip("Damaged").dragTo(t.page.locator("#patina"), { targetPosition: { x: rect[0] + rect[2] / 2, y: rect[1] + rect[3] / 2 } });
       await t.until("the right side is replaced", async () => (await t.look()).panes.join() === "Multiplex,Damaged");
+      const box = t.page.getByLabel("Compare with").locator("option:checked");
+      await t.until("the card names the slide that is there", async () => (await box.textContent()) === "Damaged");
+    },
+  },
+  {
+    rule: "WORD-3",
+    title: "the cells say how they were found, and with what settings",
+    slide: "Multiplex",
+    async play(t) {
+      await t.run("analysis.detect", { detector: "nuclei-threshold", rect: [20000, 15000, 1500, 1000], params: { cell_expansion_um: 3 } });
+      await t.task("Cells");
+      await t.page.getByText("How the cells were found").click({ timeout: 60000 });
+      await t.page.getByText(/nuclei-threshold.*cell expansion: 3 µm/).waitFor({ timeout: 10000 });
+    },
+  },
+  {
+    rule: "PANE-5",
+    title: "opening another patient's slide takes the earlier patient's slide away",
+    async play(t) {
+      const of = (slides, Case) => t.run("project.set-metadata", { slides: slides.map((n) => String(t.project.slides[n])), pairs: { Case } });
+      await of(["Multiplex", "H&E"], "A");
+      await of(["Damaged"], "B");
+      await t.compare();
+      await t.task("Look");
+      await t.strip("H&E").click();
+      await t.until("the same patient's slide is open", async () => (await t.look()).open === "H&E");
+      await t.strip("Damaged").click();
+      await t.until("the other patient's slide is open", async () => (await t.look()).open === "Damaged");
+      await t.task("Compare");
+      await t.page.waitForTimeout(1000);
+      same(["Damaged"], (await t.look()).panes, "a slide of the first patient is still up");
     },
   },
   {
