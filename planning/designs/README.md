@@ -56,6 +56,7 @@ Some of each is built. The page says what is left.
 | [Outlines, volumes and radiomics on scans](scan-outlines.md) | 2026-12-24 | Drawing across slices | [plan](https://claude.ai/artifact/QVQqGbhjsSaqBTwk314jAo) |
 | [All of HTAN's images and clinical data](htan-images.md) | 2026-12-27 | The General Commons, two formats | [plan](https://claude.ai/artifact/WuzdLBetbNBwe8S7iBqNbS) |
 | [A simulated clinician review](clinician-review.md) | 2026-12-28 | 22 bugs, the seven worst fixed, and 16 missing features in the backlog | [report](https://claude.ai/artifact/Q7nuL85nRq9Q61MPYzDgHq) |
+| [External methods and prediction layers](external-methods.md) | 2026-12-28 | Proposed, not agreed: external Python/container method runner and first-class prediction overlays | |
 
 ## Kept elsewhere in this repository
 
