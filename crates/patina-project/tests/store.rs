@@ -679,3 +679,87 @@ fn catalog_slides_start_public_source() {
     let id = r.slides[0].id.clone().unwrap();
     assert!(block_on(store.set_phi(&p, &[id], "public_source", "")).is_err());
 }
+
+#[test]
+fn prediction_layers_roundtrip_and_survive_reopen() {
+    use patina_core::prediction::{
+        ColorMap, PredictionData, PredictionDisplay, PredictionLayer, PredictionMap,
+        PredictionProvenance, PredictionTile, ScoredPoint, ScoredPoints,
+    };
+
+    let dir = temp_dir("predictions");
+    let path = dir.join("preds.patina");
+    let store = LocalStore::create(&path, "Preds", "tester").unwrap();
+    let p = store.id().to_owned();
+    let s = add(&store, &p, "s1");
+
+    let map_layer = PredictionLayer {
+        id: "tumour-map".into(),
+        name: "Tumour map".into(),
+        provenance: PredictionProvenance {
+            method: "conch".into(),
+            version: "1.0".into(),
+            reviewed: false,
+            ..Default::default()
+        },
+        display: PredictionDisplay {
+            colormap: ColorMap::Viridis,
+            opacity: 0.6,
+            ..Default::default()
+        },
+        data: PredictionData::Map(PredictionMap {
+            channels: vec!["Tumour".into()],
+            tiles: vec![PredictionTile {
+                x: 0.0,
+                y: 0.0,
+                w: 256.0,
+                h: 256.0,
+            }],
+            values: vec![0.85],
+            class_colors: Default::default(),
+        }),
+    };
+    let pts_layer = PredictionLayer {
+        id: "mitoses".into(),
+        name: "Mitoses".into(),
+        provenance: PredictionProvenance::default(),
+        display: PredictionDisplay::default(),
+        data: PredictionData::Points(ScoredPoints {
+            points: vec![ScoredPoint {
+                x: 50.0,
+                y: 75.0,
+                score: 0.91,
+                class: "Mitosis".into(),
+                radius: 14.0,
+            }],
+            class_colors: Default::default(),
+        }),
+    };
+
+    block_on(store.save_prediction(&p, &s, "tumour-map", Some(map_layer.encode()))).unwrap();
+    block_on(store.save_prediction(&p, &s, "mitoses", Some(pts_layer.encode()))).unwrap();
+
+    // Survives reopening the SQLite project file.
+    drop(store);
+    let store = LocalStore::open(&path, "tester").unwrap();
+    let list = block_on(store.list_predictions(&p, &s)).unwrap();
+    assert_eq!(list.len(), 2);
+    assert_eq!(list[0].id, "mitoses");
+    assert_eq!(list[1].id, "tumour-map");
+
+    let raw = block_on(store.load_prediction(&p, &s, "tumour-map"))
+        .unwrap()
+        .expect("saved bytes");
+    let decoded = PredictionLayer::decode(&raw).unwrap();
+    assert_eq!(decoded.name, "Tumour map");
+
+    // Deleting one layer leaves the other intact.
+    block_on(store.save_prediction(&p, &s, "mitoses", None)).unwrap();
+    let list = block_on(store.list_predictions(&p, &s)).unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].id, "tumour-map");
+
+    // Removing the slide cascades to its prediction layers.
+    block_on(store.remove_slides(&p, std::slice::from_ref(&s))).unwrap();
+    assert!(block_on(store.load_prediction(&p, &s, "tumour-map")).is_err());
+}

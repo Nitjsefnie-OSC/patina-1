@@ -429,6 +429,18 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `population.combine` | Combine populations | yes |  |  | Make a population from two others: their union, intersection or difference. |
 | `population.apply-class` | Classify population | yes |  |  | Set the class of a population's cells (default: the population's name), so it shows in counts and QuPath-compatible exports. Gating again re-classifies them. |
 
+## `predictions`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `predictions.list` | List prediction layers | yes | yes |  | List every prediction layer (PredictionMap or ScoredPoints) on the open slide, with its provenance, channels, display settings and value range. |
+| `predictions.add` | Add prediction layer | yes |  |  | Add or replace a prediction layer (PredictionMap or ScoredPoints) on the open slide without overwriting cell detections. Supports Undo and saves to the project. |
+| `predictions.remove` | Remove prediction layer | yes |  |  | Remove a prediction layer from the open slide (with Undo). |
+| `predictions.set` | Adjust prediction layer | yes |  |  | Change how a prediction layer is shown: visibility, opacity, colourmap, channel, threshold cut-off or value range. |
+| `predictions.top` | Top prediction tiles or points | yes |  |  | Return the highest-scoring tiles or points of a prediction layer, and optionally jump the viewport straight to one of them. |
+| `predictions.compare` | Compare two prediction maps | yes |  |  | Create a diverging difference map (A - B) across matching tiles of two prediction maps on the open slide. |
+| `predictions.export` | Export prediction layer | yes |  |  | Export a prediction layer as GeoJSON, CSV or JSON (returned directly or saved to a file on desktop). |
+
 ## `project`
 
 | Command | Label | Args | Read | Notes | What it does |
@@ -705,6 +717,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `view.measurements` | Measurement table |  |  |  | Show or hide the measurement table of the detections. |
 | `view.lens` | Channel lens |  |  |  | Show or hide the channel lens: a magnifier under the pointer that shows other channels of the same image. |
 | `view.density-maps` | Show density maps |  |  |  | Show or hide the density maps over the slide. |
+| `view.predictions` | Show predictions |  |  |  | Show or hide all prediction layers (score maps and scored points) on the open slide. |
 
 ## `work`
 

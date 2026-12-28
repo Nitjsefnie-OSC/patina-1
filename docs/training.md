@@ -47,8 +47,9 @@ complete. No pathologist has checked the scores.*
   counts as a patient of its own.
 - **A folder holds one version for good.** When outlines have changed, make the next version in another folder. The set
   records the version of each slide's outlines.
-- **Scores take the place of the cells** on a slide. If there are any, `show_scores` says so and stops, unless you add
-  `replace=True`.
+- **Scores live in their own prediction layers** beside a slide's cells, so `show_scores` never overwrites cell detections and
+  several models' score maps can be shown and compared on the same slide. Use `show_points` for scored candidate points and
+  `remove_scores(slide, name)` to remove one layer (or all prediction layers when `name` is omitted).
 - **Slides are taken as identified** unless their [data tag](compute.md#where-data-may-go) says otherwise. The set carries the
   strictest tag of its slides.
 

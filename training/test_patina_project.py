@@ -133,21 +133,36 @@ class ProjectToTilesAndBack(unittest.TestCase):
         of_pancreas = part.tiles[part.tiles["slide"] == number]
         self.assertEqual(set(of_pancreas["label"]), {0})
 
-        # Scores come back as tiles in colour, and take nobody's cells away.
-        path = f"/slides/{pancreas.id}/detections/summary"
+        # Scores come back as first-class prediction layers: multiple score maps
+        # coexist on one slide and never overwrite cell detections.
         scores = np.linspace(0, 1, len(mine))
+        layer_id = project.show_scores(pancreas, one, mine, scores, "Left score")
+        self.assertEqual(layer_id, "left-score")
+        layers = project.predictions(pancreas)
+        self.assertEqual(len(layers), 1)
+        self.assertEqual(
+            (layers[0]["id"], layers[0]["name"], layers[0]["kind"], layers[0]["count"]),
+            ("left-score", "Left score", "map", len(mine)),
+        )
+        # Replacing the same name updates it in place; a second name coexists.
         project.show_scores(pancreas, one, mine, scores, "Left score")
-        there = project._call("GET", path)
-        self.assertEqual(there["count"], len(mine))
-        [column] = there["measurements"]
-        self.assertEqual((column["name"], column["min"], column["max"]), ("Left score", 0, 1))
-        project.show_scores(pancreas, one, mine, scores, "Left score")
-        with self.assertRaisesRegex(PatinaError, "already"):
-            project.show_scores(pancreas, one, mine, scores, "Another")
+        project.show_scores(pancreas, one, mine, 1.0 - scores, "Another")
+        project.show_points(pancreas, [(10.0, 20.0, 0.9, "Mitosis")], "Mitoses")
+        self.assertEqual(
+            {l["id"] for l in project.predictions(pancreas)},
+            {"left-score", "another", "mitoses"},
+        )
+        # Cell detections were never overwritten or created by show_scores.
+        self.assertEqual(project._call("GET", f"/slides/{pancreas.id}/detections/summary")["count"], 0)
         with self.assertRaises(ValueError):
             project.show_scores(slides["artery"], one, mine, scores, "Left score")
+        project.remove_scores(pancreas, "Another")
+        self.assertEqual(
+            {l["id"] for l in project.predictions(pancreas)},
+            {"left-score", "mitoses"},
+        )
         project.remove_scores(pancreas)
-        self.assertEqual(project._call("GET", path)["count"], 0)
+        self.assertEqual(project.predictions(pancreas), [])
 
         project.ask(pancreas, one, mine[0], "Is this an islet?")
         [note] = project._call("GET", f"/slides/{pancreas.id}/notes")["notes"]

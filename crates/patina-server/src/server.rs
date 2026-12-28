@@ -4054,6 +4054,177 @@ pub(crate) async fn delete_detections(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Deserialize, Default)]
+pub(crate) struct PredictionFormatQuery {
+    /// Export format: omitted or `binary` (`PPRD`), `json`, `geojson`, or `csv`.
+    #[serde(default)]
+    format: Option<String>,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/slides/{s}/predictions",
+    tag = "annotations",
+    summary = "List the prediction layers (score maps and scored points) saved on a slide",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
+    responses((status = 200, body = Vec<patina_core::PredictionSummary>), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn list_predictions(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, s)): UrlPath<(String, String)>,
+) -> ApiResult<Json<Vec<patina_core::PredictionSummary>>> {
+    let (_, _, h) = st.visible(&c.user, &p).await?;
+    Ok(Json(h.store.list_predictions(&p_id(&h), &s).await?))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/slides/{s}/predictions/{layer}",
+    tag = "annotations",
+    summary = "Fetch a slide's prediction layer as compact binary (PPRD), JSON, GeoJSON or CSV",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id"), ("layer" = String, Path, description = "Prediction layer id"), ("format" = Option<String>, Query, description = "binary (default, compact PPRD), json, geojson, or csv")),
+    responses((status = 200, description = "The prediction layer", content_type = "application/octet-stream"), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn get_prediction(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, s, layer)): UrlPath<(String, String, String)>,
+    Query(q): Query<PredictionFormatQuery>,
+) -> ApiResult<Response> {
+    patina_core::prediction::validate_layer_id(&layer).map_err(ApiError::bad)?;
+    let (_, _, h) = st.visible(&c.user, &p).await?;
+    let Some(data) = h.store.load_prediction(&p_id(&h), &s, &layer).await? else {
+        return Err(ApiError::not_found(format!(
+            "prediction layer {layer:?} not found"
+        )));
+    };
+    let fmt = q.format.as_deref().unwrap_or("binary");
+    match fmt {
+        "" | "binary" => {
+            Ok(([(header::CONTENT_TYPE, "application/octet-stream")], data).into_response())
+        }
+        "json" => {
+            let decoded =
+                patina_core::PredictionLayer::decode(&data).map_err(ApiError::internal)?;
+            Ok(Json(decoded.to_json()).into_response())
+        }
+        "geojson" => {
+            let decoded =
+                patina_core::PredictionLayer::decode(&data).map_err(ApiError::internal)?;
+            let body = serde_json::to_vec(&decoded.to_geojson()).map_err(ApiError::internal)?;
+            Ok(([(header::CONTENT_TYPE, "application/geo+json")], body).into_response())
+        }
+        "csv" => {
+            let decoded =
+                patina_core::PredictionLayer::decode(&data).map_err(ApiError::internal)?;
+            Ok((
+                [(header::CONTENT_TYPE, "text/csv; charset=utf-8")],
+                decoded.to_csv(),
+            )
+                .into_response())
+        }
+        other => Err(ApiError::bad(format!(
+            "prediction format is binary, json, geojson or csv, not {other:?}"
+        ))),
+    }
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/v1/projects/{p}/slides/{s}/predictions/{layer}",
+    tag = "annotations",
+    summary = "Save or replace a prediction layer on a slide (compact PPRD binary or JSON)",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id"), ("layer" = String, Path, description = "Prediction layer id")),
+    request_body(content((Vec<u8> = "application/octet-stream"), (Value = "application/json")), description = "Compact PPRD binary or structured JSON (`kind`: `map` or `points`)"),
+    responses((status = 200, body = patina_core::PredictionSummary), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn set_prediction(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, s, layer)): UrlPath<(String, String, String)>,
+    headers: axum::http::HeaderMap,
+    body: axum::body::Bytes,
+) -> ApiResult<Json<patina_core::PredictionSummary>> {
+    patina_core::prediction::validate_layer_id(&layer).map_err(ApiError::bad)?;
+    let kind = headers.get(header::CONTENT_TYPE).map(|v| v.to_str());
+    let is_json = matches!(kind, Some(Ok(k)) if k.starts_with("application/json"));
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
+    let mut parsed = if is_json {
+        let v: Value = serde_json::from_slice(&body)
+            .map_err(|e| ApiError::bad(format!("invalid JSON: {e}")))?;
+        patina_core::PredictionLayer::from_json(&v, Some(&layer)).map_err(ApiError::bad)?
+    } else {
+        patina_core::PredictionLayer::decode(&body).map_err(ApiError::bad)?
+    };
+    parsed.id = layer.clone();
+    if parsed.provenance.created_by.is_empty() {
+        parsed.provenance.created_by = c.user.login.clone();
+    }
+    if parsed.provenance.created_at.is_empty() {
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        parsed.provenance.created_at = patina_core::time::rfc3339(secs);
+    }
+    parsed.validate().map_err(ApiError::bad)?;
+    let encoded = parsed.encode();
+    let fp = patina_core::prediction::fingerprint(&encoded);
+    let summary = parsed.summary_with_fingerprint(fp.clone());
+    h.store
+        .save_prediction(&p_id(&h), &s, &layer, Some(encoded))
+        .await?;
+    st.audit(
+        &c.user,
+        "prediction_save",
+        Some(&p),
+        Some(&s),
+        json!({ "layer": layer, "kind": summary.kind, "count": summary.count }),
+    )
+    .await;
+    st.notify_changed(
+        &p,
+        &s,
+        json!({ "what": "predictions", "layer": layer, "fingerprint": fp }),
+    )
+    .await;
+    Ok(Json(summary))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/api/v1/projects/{p}/slides/{s}/predictions/{layer}",
+    tag = "annotations",
+    summary = "Remove a prediction layer from a slide",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id"), ("layer" = String, Path, description = "Prediction layer id")),
+    responses((status = 204, description = "Done"), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn delete_prediction(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, s, layer)): UrlPath<(String, String, String)>,
+) -> ApiResult<StatusCode> {
+    patina_core::prediction::validate_layer_id(&layer).map_err(ApiError::bad)?;
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
+    h.store.save_prediction(&p_id(&h), &s, &layer, None).await?;
+    st.audit(
+        &c.user,
+        "prediction_delete",
+        Some(&p),
+        Some(&s),
+        json!({ "layer": layer }),
+    )
+    .await;
+    st.notify_changed(
+        &p,
+        &s,
+        json!({ "what": "predictions", "layer": layer, "fingerprint": null }),
+    )
+    .await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 #[utoipa::path(
     get,
     path = "/api/v1/projects/{p}/trash",
@@ -4989,6 +5160,13 @@ pub fn api(server: Arc<Server>) -> Router {
             get(get_detections)
                 .put(set_detections)
                 .delete(delete_detections),
+        )
+        .route(&format!("{slide}/predictions"), get(list_predictions))
+        .route(
+            &format!("{slide}/predictions/{{layer}}"),
+            get(get_prediction)
+                .put(set_prediction)
+                .delete(delete_prediction),
         )
         .route(
             &format!("{slide}/annotations"),

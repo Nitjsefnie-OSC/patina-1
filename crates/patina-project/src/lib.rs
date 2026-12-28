@@ -480,6 +480,13 @@ impl LocalStore {
                 data BLOB NOT NULL,
                 PRIMARY KEY (slide_id, part)
             );
+            CREATE TABLE IF NOT EXISTS prediction_layer (
+                slide_id INTEGER NOT NULL REFERENCES slide(id) ON DELETE CASCADE,
+                layer_id TEXT NOT NULL,
+                data BLOB NOT NULL,
+                created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+                PRIMARY KEY (slide_id, layer_id)
+            );
             CREATE TABLE IF NOT EXISTS gene_set (
                 slide_id INTEGER PRIMARY KEY REFERENCES detection_set(slide_id) ON DELETE CASCADE,
                 fingerprint TEXT NOT NULL,
@@ -1556,6 +1563,78 @@ impl ProjectStore for LocalStore {
                     .map(|_| ())
             }),
             Some(d) => self.put_detections(id, d.len(), |w| w.write_all(&d)),
+        }
+    }
+
+    async fn list_predictions(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+    ) -> Result<Vec<patina_core::PredictionSummary>> {
+        let w = self.within(project)?;
+        let id = self.slide_ids(w, std::slice::from_ref(slide))?[0];
+        let blobs: Vec<Vec<u8>> = self.with(|c| {
+            let mut stmt = c.prepare(
+                "SELECT data FROM prediction_layer WHERE slide_id = ?1 ORDER BY layer_id",
+            )?;
+            let rows = stmt.query_map([id], |r| r.get::<_, Vec<u8>>(0))?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()
+        })?;
+        blobs
+            .iter()
+            .map(|b| patina_core::PredictionLayer::decode_summary(b).map_err(PatinaError::Backend))
+            .collect()
+    }
+
+    async fn load_prediction(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        layer_id: &str,
+    ) -> Result<Option<Vec<u8>>> {
+        let w = self.within(project)?;
+        let id = self.slide_ids(w, std::slice::from_ref(slide))?[0];
+        self.with(|c| {
+            c.query_row(
+                "SELECT data FROM prediction_layer WHERE slide_id = ?1 AND layer_id = ?2",
+                params![id, layer_id],
+                |r| r.get(0),
+            )
+            .optional()
+        })
+    }
+
+    async fn save_prediction(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        layer_id: &str,
+        data: Option<Vec<u8>>,
+    ) -> Result<()> {
+        patina_core::prediction::validate_layer_id(layer_id).map_err(PatinaError::Backend)?;
+        let w = self.within(project)?;
+        let id = self.slide_ids(w, std::slice::from_ref(slide))?[0];
+        match data {
+            None => self.with(|c| {
+                c.execute(
+                    "DELETE FROM prediction_layer WHERE slide_id = ?1 AND layer_id = ?2",
+                    params![id, layer_id],
+                )
+                .map(|_| ())
+            }),
+            Some(d) => {
+                let ts = now();
+                let by = self.actor.lock().expect("actor lock").clone();
+                self.with(|c| {
+                    c.execute(
+                        "INSERT INTO prediction_layer (slide_id, layer_id, data, created_by, created_at, updated_at)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?5)
+                         ON CONFLICT (slide_id, layer_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at",
+                        params![id, layer_id, d, by, ts],
+                    )
+                    .map(|_| ())
+                })
+            }
         }
     }
 

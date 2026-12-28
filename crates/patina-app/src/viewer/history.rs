@@ -93,6 +93,13 @@ enum What {
         /// What the file held, or none where there was no file.
         to: Option<Vec<u8>>,
     },
+    /// A prediction layer added, replaced or removed on the open slide.
+    Prediction {
+        slide: Weak<dyn TileSource>,
+        layer_id: String,
+        to: Option<Box<patina_core::PredictionLayer>>,
+        now: Option<Box<patina_core::PredictionLayer>>,
+    },
     Project {
         /// Where the project is, and its id there.
         project: (String, String),
@@ -138,7 +145,8 @@ impl State {
             What::Look { slide, .. } => self.shown_at(slide).is_some(),
             What::Cells { slide, .. }
             | What::Swapped { slide, .. }
-            | What::Finding { slide, .. } => self.slide.as_ref().is_some_and(|s| is(s, slide)),
+            | What::Finding { slide, .. }
+            | What::Prediction { slide, .. } => self.slide.as_ref().is_some_and(|s| is(s, slide)),
             #[cfg(not(target_arch = "wasm32"))]
             What::Classifier { .. } => true,
             #[cfg(not(target_arch = "wasm32"))]
@@ -249,7 +257,8 @@ impl State {
             What::Look { slide, .. }
             | What::Cells { slide, .. }
             | What::Swapped { slide, .. }
-            | What::Finding { slide, .. } => slide.strong_count() > 0,
+            | What::Finding { slide, .. }
+            | What::Prediction { slide, .. } => slide.strong_count() > 0,
             #[cfg(not(target_arch = "wasm32"))]
             What::Classifier { .. } | What::Anatomy { .. } => true,
             What::Project { .. } => true,
@@ -258,6 +267,7 @@ impl State {
         keep(&mut h.done, SWAPPED_STEPS, |w| {
             matches!(w, What::Anatomy { .. })
         });
+        keep(&mut h.done, 10, |w| matches!(w, What::Prediction { .. }));
         keep(&mut h.done, CELL_STEPS, |w| matches!(w, What::Cells { .. }));
         keep_swapped(&mut h.done);
         if h.done.len() > STEPS {
@@ -463,6 +473,24 @@ impl State {
         }
     }
 
+    /// A prediction layer was added, replaced or removed on the open slide.
+    pub(super) fn remember_prediction(
+        &mut self,
+        label: impl Into<String>,
+        layer_id: String,
+        before: Option<patina_core::PredictionLayer>,
+        after: Option<patina_core::PredictionLayer>,
+    ) {
+        let Some(s) = &self.slide else { return };
+        let what = What::Prediction {
+            slide: Arc::downgrade(&s.source),
+            layer_id,
+            to: before.map(Box::new),
+            now: after.map(Box::new),
+        };
+        self.add_step(label.into(), what);
+    }
+
     /// Undo the last change, or with `again` redo the last one undone.
     pub(super) fn go_back(&mut self, again: bool) -> Result<Option<String>, String> {
         let next = if again {
@@ -606,6 +634,32 @@ impl State {
                         v.outlines.keep(file, &self.ctx);
                     }
                 }
+                self.notify(done_again(&label, verb));
+                Ok(())
+            }
+            What::Prediction {
+                slide: _,
+                layer_id,
+                to,
+                now,
+            } => {
+                self.check_may_annotate()?;
+                if let Err(e) = self.save_prediction_to_store(layer_id, to.as_deref()) {
+                    let h = &mut self.history;
+                    if again { &mut h.undone } else { &mut h.done }.insert(i, s);
+                    return Err(format!("\"{label}\" could not be {verb}: {e}"));
+                }
+                if let Some(sl) = &mut self.slide {
+                    match to.as_deref() {
+                        Some(layer) => {
+                            sl.predictions.upsert(layer.clone());
+                        }
+                        None => {
+                            sl.predictions.remove(layer_id);
+                        }
+                    }
+                }
+                std::mem::swap(to, now);
                 self.notify(done_again(&label, verb));
                 Ok(())
             }
