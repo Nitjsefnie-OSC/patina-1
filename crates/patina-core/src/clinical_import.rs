@@ -433,13 +433,16 @@ fn identifies(csv: &Csv, i: usize) -> Option<&'static str> {
 
 /// How a published table is read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "kebab-case")]
 pub enum Format {
     Csv,
     Xlsx,
     Parquet,
     /// The Genomic Data Commons' service, asked about the project's patients.
     Gdc,
+    /// NCI's General Commons, asked about the project's patients in one of
+    /// its studies.
+    GeneralCommons,
 }
 
 /// A table a catalog study publishes: one file of `catalog/clinical/`.
@@ -459,6 +462,9 @@ pub struct Published {
     /// one for each centre: what tells their addresses apart.
     #[serde(default)]
     pub parts: Vec<String>,
+    /// The study's number in the General Commons.
+    #[serde(default)]
+    pub study: String,
     pub page: String,
     pub licence: String,
     /// Where the licence of the table itself was read, and when.
@@ -493,6 +499,14 @@ const PUBLISHED: &[(&str, &str)] = &[
     (
         "duke-breast-cancer-mri.toml",
         include_str!("../../../catalog/clinical/duke-breast-cancer-mri.toml"),
+    ),
+    (
+        "htan-commons-ohsu.toml",
+        include_str!("../../../catalog/clinical/htan-commons-ohsu.toml"),
+    ),
+    (
+        "htan-commons-visium.toml",
+        include_str!("../../../catalog/clinical/htan-commons-visium.toml"),
     ),
     (
         "htan-diagnoses.toml",
@@ -617,10 +631,10 @@ impl Published {
                 }
             }
         }
-        // A column with nothing in it is not stored. The commons leaves such
-        // columns out by itself; a file without one has changed.
+        // A column with nothing in it is not stored. The two commons leave such
+        // columns out by themselves; a file without one has changed.
         let mut columns = self.columns.clone();
-        if self.format != Format::Gdc
+        if !matches!(self.format, Format::Gdc | Format::GeneralCommons)
             && let Some(c) = columns.iter().find(|c| !csv.headers.contains(&c.source))
         {
             return Err(format!(

@@ -1125,6 +1125,17 @@ impl Extension for CatalogCommands {
             "Open a slide or a scan from a public dataset. A slide streams from its source with range requests and a local block cache (nothing is downloaded whole). A CT, MRI or PET scan, or a Xenium run, is fetched whole into the config folder in the background (follow with catalog.job); then the scan opens in the slice viewer, and the run as a slide with its cells and genes. A slide opens by itself, in the slide library: an open project stays open behind it (go.projects goes back to it), and catalog.add-open adds the slide to it. Give id and slide (a scan or a run by its key), or url.",
         );
         add(
+            "catalog.section",
+            "Go to a section of the stack",
+            json!({
+                "number": {"type": "integer", "minimum": 0, "description": "The section with this number, as its publisher numbered it"},
+                "step": {"type": "integer", "description": "Or how many sections to move on, or back if negative; it stops at the first and the last"}
+            }),
+            &[],
+            false,
+            "Open another section of the same stack, when the open slide is one of a series of sections through the same tissue (the catalog's htan-em-stacks; state's stack then says which section it is, of how many). The view and the display settings stay. Each section is a slide of its own in the slide library, with its own annotations, and is fetched when it is opened (12 to 92 MB). The sections are as the publisher aligned them.",
+        );
+        add(
             "catalog.add-open",
             "Add the open catalog slide to the project",
             json!({}),
@@ -1132,6 +1143,37 @@ impl Extension for CatalogCommands {
             false,
             "Add the slide that catalog.open opened by itself to the project that was open before it, and show it there. Refused when no project is open behind it.",
         );
+        for (id, title, step, key, describe) in [
+            (
+                "catalog.previous-section",
+                "Previous section of the stack",
+                -1,
+                egui::Key::OpenBracket,
+                "Open the section before this one in the stack it belongs to, with the view kept.",
+            ),
+            (
+                "catalog.next-section",
+                "Next section of the stack",
+                1,
+                egui::Key::CloseBracket,
+                "Open the section after this one in the stack it belongs to, with the view kept.",
+            ),
+        ] {
+            r.add(
+                Command::with_args(
+                    id,
+                    title,
+                    Menu::View,
+                    obj(json!({}), &[]),
+                    move |v: &mut dyn Viewer, _: &Value| {
+                        v.catalog("section", &json!({"step": step}))
+                    },
+                )
+                .shortcut(egui::Modifiers::NONE, key)
+                .needs_slide()
+                .describe(describe),
+            );
+        }
         let mut to_project = json!({"id": {"type": "string", "description": "A dataset id from catalog.list, such as camelyon16"}});
         to_project["slides"] = json!({"type": "array", "items": {"type": "string"}, "description": "Slide names or keys from catalog.slides; by default every slide that matches filter"});
         to_project["filter"] = json!({"type": "string", "description": "Words: only slides whose case, slide, label or stain contains each"});

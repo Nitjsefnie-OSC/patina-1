@@ -1,0 +1,32 @@
+# Read from Synapse with the person's own account. A stack is one row in
+# tables/htan-em-stacks.tsv, its middle section; stacks/htan-em-stacks.tsv
+# lists all 36,051 sections, as HTAN's portal listed them on 2026-12-27. Sizes
+# and MD5 are Synapse's, for the middle sections. Synapse also holds a section
+# 0 of some stacks and section 284 of HTA9_15_33, which the portal doesn't list.
+schema = 1
+id = "htan-em-stacks"
+version = "2026-12-27"
+title = "HTAN OHSU: electron microscopy stacks of breast cancer"
+homepage = "https://humantumoratlas.org/explore"
+citation = "Rozenblatt-Rosen et al. 2020, https://doi.org/10.1016/j.cell.2020.03.053; HTAN OHSU"
+licence = "NOASSERTION"
+licence_note = "HTAN lists these files as open access on Synapse and names no licence for them. Its images at the Imaging Data Commons are CC BY 4.0."
+terms = "login"
+modalities = ["electron microscopy"]
+stains = []
+slides = 22
+size_bytes = 638478010
+description = "22 stacks of electron microscopy sections through breast cancer samples from 11 patients of the HTAN OHSU atlas, 36,051 sections in all. Each stack has 307 to 2,525 sections through the same small piece of tissue, one after another. A stack is listed as one slide, the section in its middle; once it is open, the Section control under the image goes to any other. Each section is fetched when you go to it, 12 to 92 MB. All of them together are about 940 GB. You need your own Synapse account, which is free."
+organs = ["breast"]
+contents = ["slides"]
+
+[source]
+adapter = "synapse"
+record = "syn31780838.1/HTA9_1_35_3DEM_1263.ome.tif"
+table = "htan-em-stacks.tsv"
+anonymous = false
+
+[[files]]
+match = "{name}"
+role = "slide"
+action = "stream"

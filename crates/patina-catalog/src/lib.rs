@@ -38,6 +38,7 @@ mod resolve;
 mod runs;
 pub mod search;
 pub mod slides;
+pub mod stacks;
 pub mod table;
 mod zipped;
 
@@ -55,6 +56,7 @@ pub use resolve::{Listing, Object, list_keys, list_s3, resolve, resolve_listing}
 pub use runs::run_name;
 pub use search::{Facet, FacetCount, Query, facet_counts, search};
 pub use slides::{SlideQuery, SlideRow, slide_facets, slide_rows};
+pub use stacks::is_electron_microscopy;
 pub use table::{SlideTable, resolve_table, table};
 
 /// The catalog format version this crate reads.

@@ -1,0 +1,50 @@
+# Checked 2026-12-27: it has all 119 patients. For the 21 WUSTL patients who are
+# also in HTAN's tables at the Imaging Data Commons (htan-diagnoses.toml), age,
+# sex, diagnosis, grade and vital status are the same in both.
+schema = 1
+id = "htan-commons-visium"
+name = "HTAN: patients and diagnoses, for the Visium images"
+datasets = ["htan-visium-lung", "htan-visium-ovary", "htan-visium-vanderbilt", "htan-visium-wustl"]
+format = "general-commons"
+url = "https://general.datacommons.cancer.gov/v1/graphql/"
+study = "phs002371"
+page = "https://general.datacommons.cancer.gov"
+licence = "Open data, no licence stated for the tables"
+licence_seen = "HTAN's documentation lists de-identified clinical data as open access, and the General Commons gives it without signing in; neither names a licence for it, 2026-12-27"
+citation = "Rozenblatt-Rosen et al. 2020, https://doi.org/10.1016/j.cell.2020.03.053; tables: NCI General Commons, study phs002371"
+patient = "participant_id"
+notes = [
+    "Vanderbilt gives no diagnosis or grade. Its age is 0 or 18 for everyone, which is a placeholder, so both are read as not stated.",
+    "26 of the 79 WUSTL patients have no sex, and most have no grade or vital status.",
+    "progression_or_recurrence is not compared. For the 21 WUSTL patients who are in both sources it says No, and HTAN's follow-up table says Yes for 8 of them.",
+    "The grading system is not stated.",
+]
+
+[[columns]]
+source = "sex"
+field = "sex"
+values = { "Not specified in data" = "" }
+
+[[columns]]
+source = "age_at_diagnosis"
+field = "age"
+detail = "at diagnosis"
+values = { "0" = "", "18" = "" }
+
+[[columns]]
+source = "primary_diagnosis"
+field = "diagnosis"
+values = { "Not specified in data" = "" }
+
+[[columns]]
+source = "tissue_or_organ_of_origin"
+field = "site"
+
+[[columns]]
+source = "tumor_grade"
+field = "grade"
+detail = "system not stated"
+
+[[columns]]
+source = "vital_status"
+field = "vital-status"

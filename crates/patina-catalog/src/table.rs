@@ -299,7 +299,7 @@ mod tests {
             .iter()
             .filter(|e| e.source.adapter == "synapse")
             .collect();
-        assert_eq!(mine.len(), 5);
+        assert_eq!(mine.len(), 6);
         for e in mine {
             // No server takes them, not even one where people have accounts.
             assert!(e.server_refusal(false).is_some() && e.server_refusal(true).is_some());

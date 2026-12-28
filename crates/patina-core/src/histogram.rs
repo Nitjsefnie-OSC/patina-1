@@ -38,6 +38,10 @@ pub struct ChannelStats {
     pub hist_hi: f32,
     /// [`BINS`] counts spread evenly over `hist_lo..hist_hi`.
     pub bins: Vec<u64>,
+    /// The image has no dark, empty background: its most common value is
+    /// part of the picture, as in electron microscopy.
+    #[serde(skip)]
+    pub no_background: bool,
 }
 
 impl ChannelStats {
@@ -82,6 +86,7 @@ impl ChannelStats {
             hist_lo,
             hist_hi,
             bins,
+            no_background: false,
         }
     }
 
@@ -116,6 +121,9 @@ impl ChannelStats {
     /// can hold the darkest 0.1% on its own, so a percentile alone shows
     /// the empty glass as a bright haze.
     pub fn background(&self) -> Option<f32> {
+        if self.no_background {
+            return None;
+        }
         let (i, _) = self
             .bins
             .iter()
@@ -325,6 +333,10 @@ mod tests {
         px.extend([284.0; 700]);
         let s = ChannelStats::from_samples(t, &px);
         assert!(RangePreset::Auto.range(t, Some(&s)).0 > 180.0);
+        // Electron microscopy: the darker half is the dense parts of cells.
+        let mut s = s;
+        s.no_background = true;
+        assert!(RangePreset::Auto.range(t, Some(&s)).0 < 10.0);
         // Mostly bright signal is not taken for background.
         let mut px: Vec<f32> = (0..1_000).map(|i| i as f32).collect();
         px.extend([900.0; 5_000]);

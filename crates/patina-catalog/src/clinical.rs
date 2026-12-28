@@ -33,6 +33,7 @@ pub fn fetch(p: &Published, cases: &[String]) -> Result<Csv, String> {
         Format::Csv => parse(&text_of(&get(&p.url)?)),
         Format::Xlsx => sheet(&get(&p.url)?, &p.sheet, p.header_row, p.first_row),
         Format::Gdc => gdc(&p.url, p.level, cases),
+        Format::GeneralCommons => general_commons(&p.url, &p.study, cases),
     }
     .map_err(|e| format!("{}: {e}", p.name))
 }
@@ -423,6 +424,88 @@ fn columns(rows: Vec<Named>) -> Csv {
     Csv { headers, rows }
 }
 
+// ---- NCI's General Commons ----
+
+/// What a patient and a diagnosis are asked for. Its days are left out: they
+/// count from a different day at each centre, and it does not say which.
+const PATIENT: &str = "participant_id sex race ethnicity";
+const DIAGNOSIS: &str = "participant_id diagnosis_id age_at_diagnosis primary_diagnosis morphology tumor_grade tissue_or_organ_of_origin site_of_resection_or_biopsy progression_or_recurrence last_known_disease_status vital_status";
+/// The most rows it gives in one answer that Patina asks for.
+const PAGE: usize = 1000;
+
+/// Its patients `cases` of `study`, one row for each diagnosis.
+fn general_commons(url: &str, study: &str, cases: &[String]) -> Result<Csv, String> {
+    let list = |what: &str, fields: &str, some: &[String]| -> Result<Vec<Value>, String> {
+        let mut all = Vec::new();
+        let mut failed = 0;
+        loop {
+            let ask = json!({
+                "query": format!("query($study: String!, $of: [String], $from: Int) {{ {what}(phs_accession: $study, participant_ids: $of, first: {PAGE}, offset: $from) {{ {fields} }} }}"),
+                "variables": {"study": study, "of": some, "from": all.len()},
+            });
+            let answer = body(
+                download_agent()
+                    .post(url)
+                    .header("Content-Type", "application/json")
+                    .send(ask.to_string()),
+            )?;
+            let answer: Value = serde_json::from_slice(&answer)
+                .map_err(|e| format!("not the expected answer: {e}"))?;
+            let Some(got) = answer["data"][what].as_array() else {
+                // Its database drops out for a moment now and then.
+                failed += 1;
+                if failed < 3 {
+                    std::thread::sleep(std::time::Duration::from_secs(1));
+                    continue;
+                }
+                let why = answer["errors"][0]["message"].as_str();
+                return Err(why.unwrap_or("the answer has no list").to_owned());
+            };
+            all.extend(got.iter().cloned());
+            if got.len() < PAGE {
+                return Ok(all);
+            }
+        }
+    };
+    let mut rows = Vec::new();
+    for some in cases.chunks(AT_ONCE) {
+        rows.extend(diagnosed(
+            &list("participants", PATIENT, some)?,
+            &list("diagnoses", DIAGNOSIS, some)?,
+        ));
+    }
+    Ok(columns(rows))
+}
+
+/// One row for each diagnosis, with what is said of its patient, and one for
+/// each patient without any.
+fn diagnosed(patients: &[Value], diagnoses: &[Value]) -> Vec<Named> {
+    let id = |v: &Value, key: &str| v[key].as_str().unwrap_or_default().trim().to_owned();
+    let row = |patient: &Value, diagnosis: &Value| {
+        let mut out = Named::new();
+        flat("", patient, &mut out);
+        flat("", diagnosis, &mut out);
+        // `flat` leaves out names ending in `_id`.
+        out.insert("participant_id".into(), id(patient, "participant_id"));
+        out.insert("diagnosis_id".into(), id(diagnosis, "diagnosis_id"));
+        out
+    };
+    let mut out = Vec::new();
+    for p in patients {
+        let mut of: Vec<&Value> = diagnoses
+            .iter()
+            .filter(|d| id(d, "participant_id") == id(p, "participant_id"))
+            .collect();
+        // The fuller record is named after the patient alone, so it is first.
+        of.sort_by_key(|d| id(d, "diagnosis_id"));
+        if of.is_empty() {
+            out.push(row(p, &Value::Null));
+        }
+        out.extend(of.into_iter().map(|d| row(p, d)));
+    }
+    out
+}
+
 // ---- spreadsheets ----
 
 fn part(zip: &mut zip::ZipArchive<Cursor<&[u8]>>, name: &str) -> Result<String, String> {
@@ -700,6 +783,41 @@ mod tests {
     }
 
     #[test]
+    fn a_patient_of_the_general_commons_has_a_row_for_each_diagnosis() {
+        let patients = json!([
+            {"participant_id": "HTA9_1", "sex": "Female", "race": null},
+            {"participant_id": "HTA9_4", "sex": "Female", "race": "White"},
+        ]);
+        let diagnoses = json!([
+            {"participant_id": "HTA9_1", "diagnosis_id": "HTA9_1_diag", "tumor_grade": null},
+            {"participant_id": "HTA9_1", "diagnosis_id": "HTA9_1", "tumor_grade": "G3"},
+            {"participant_id": "HTA9_7", "diagnosis_id": "HTA9_7", "tumor_grade": "G1"},
+        ]);
+        let csv = columns(diagnosed(
+            patients.as_array().unwrap(),
+            diagnoses.as_array().unwrap(),
+        ));
+        assert_eq!(
+            csv.headers,
+            [
+                "diagnosis_id",
+                "participant_id",
+                "race",
+                "sex",
+                "tumor_grade"
+            ]
+        );
+        assert_eq!(
+            csv.rows,
+            [
+                ["HTA9_1", "HTA9_1", "", "Female", "G3"],
+                ["HTA9_1_diag", "HTA9_1", "", "Female", ""],
+                ["", "HTA9_4", "White", "Female", ""],
+            ]
+        );
+    }
+
+    #[test]
     fn every_tcga_study_of_the_catalog_has_its_clinical_tables() {
         let mut ids: Vec<String> = crate::builtin()
             .iter()
@@ -780,7 +898,12 @@ mod tests {
         use patina_core::clinical::{SAMPLE_KEY, patients};
         use patina_core::project::{KeyValue, Slide};
         for p in published() {
-            let ask = ["TCGA-CJ-6033".to_owned(), "TCGA-3Z-A93Z".into()];
+            let ask = [
+                "TCGA-CJ-6033".to_owned(),
+                "TCGA-3Z-A93Z".into(),
+                "HTA9_2".into(),
+                "HTA12_22".into(),
+            ];
             let csv = fetch(p, &ask).unwrap_or_else(|e| panic!("{e}"));
             let i = csv.headers.iter().position(|h| *h == p.patient).unwrap();
             let sample = p
@@ -835,26 +958,9 @@ mod tests {
     #[ignore = "reads from the publishers"]
     fn the_htan_tables_have_every_patient_with_slides() {
         use patina_core::clinical::{Patient, patients};
-        use patina_core::project::KeyValue;
         let mut slides = Vec::new();
         for study in &published_table("htan-patients").datasets {
-            let list = format!(
-                "{}/../../catalog/tables/{study}.tsv",
-                env!("CARGO_MANIFEST_DIR")
-            );
-            let text = std::fs::read_to_string(list).unwrap();
-            let mut lines = text.lines().filter(|l| !l.starts_with('#'));
-            let mut names = lines.next().unwrap().split('\t');
-            let case = names.position(|n| n == "case").unwrap();
-            slides.extend(lines.map(|l| Slide {
-                id: l.split('\t').next().unwrap().to_owned(),
-                metadata: vec![KeyValue {
-                    source: format!("catalog:{study}"),
-                    key: CASE_KEY.into(),
-                    value: l.split('\t').nth(case).unwrap().to_owned(),
-                }],
-                ..Slide::default()
-            }));
+            slides.extend(slides_of(study));
         }
         let (told, tables) = add_published(&slides, &[]).unwrap();
         assert_eq!((told.len(), tables.len()), (9, 9), "{told:#?}");
@@ -898,6 +1004,83 @@ mod tests {
             .iter()
             .filter(|p| p.study == "htan-wustl" && of(p, "recurrence").as_deref() == Some("yes"));
         assert_eq!(relapsed.count(), 8);
+    }
+
+    /// The same for the HTAN images on Synapse, whose patients are in the
+    /// General Commons.
+    #[test]
+    #[ignore = "reads from the publishers"]
+    fn the_htan_images_on_synapse_have_their_patients() {
+        use patina_core::clinical::patients;
+        let mut slides = Vec::new();
+        for id in ["htan-commons-ohsu", "htan-commons-visium"] {
+            for study in &published_table(id).datasets {
+                slides.extend(slides_of(study));
+            }
+        }
+        let (told, tables) = add_published(&slides, &[]).unwrap();
+        assert_eq!((told.len(), tables.len()), (2, 2), "{told:#?}");
+        let matched: Vec<_> = told.iter().map(|t| &t["plan"]["matched"]).collect();
+        assert_eq!(matched, [11, 119], "every patient");
+        for c in told
+            .iter()
+            .flat_map(|t| t["plan"]["columns"].as_array().unwrap())
+        {
+            assert_eq!(c["unfit"], 0, "{c}");
+        }
+        let all = patients(&tables, &slides);
+        let with = |study: &str, field: &str| {
+            all.iter()
+                .filter(|p| p.study == study)
+                .filter(|p| {
+                    p.values
+                        .iter()
+                        .any(|v| v.field == field && v.value.is_some())
+                })
+                .count()
+        };
+        for f in clinical::fields() {
+            let n: Vec<_> = tables
+                .iter()
+                .flat_map(|t| &t.reach.catalog)
+                .map(|d| (d.trim_start_matches("htan-"), with(d, &f.id)))
+                .collect();
+            if n.iter().any(|(_, n)| *n > 0) {
+                println!("{:<16} {n:?}", f.id);
+            }
+        }
+        // Vanderbilt's ages are 0 or 18 for everyone, so they are none.
+        assert_eq!(with("htan-visium-vanderbilt", "age"), 0);
+        assert_eq!(with("htan-visium-lung", "age"), 8);
+        // One of the two sources says this patient is dead and one alive.
+        assert_eq!(with("htan-em-overviews", "vital-status"), 0);
+        assert_eq!(with("htan-em-stacks", "diagnosis"), 11);
+    }
+
+    /// The slides of a study's table that name their patient.
+    fn slides_of(study: &str) -> Vec<Slide> {
+        use patina_core::project::KeyValue;
+        let list = format!(
+            "{}/../../catalog/tables/{study}.tsv",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let text = std::fs::read_to_string(list).unwrap();
+        let mut lines = text.lines().filter(|l| !l.starts_with('#'));
+        let mut names = lines.next().unwrap().split('\t');
+        let case = names.position(|n| n == "case").unwrap();
+        let slide = |l: &str| Slide {
+            id: l.split('\t').next().unwrap().to_owned(),
+            metadata: vec![KeyValue {
+                source: format!("catalog:{study}"),
+                key: CASE_KEY.into(),
+                value: l.split('\t').nth(case).unwrap().to_owned(),
+            }],
+            ..Slide::default()
+        };
+        lines
+            .map(slide)
+            .filter(|s| s.value(CASE_KEY).is_some_and(|c| !c.is_empty()))
+            .collect()
     }
 
     fn published_table(id: &str) -> &'static Published {

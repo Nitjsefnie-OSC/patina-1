@@ -1,6 +1,7 @@
 //! Compiles the repository's `catalog/` folder in: every entry as text, and
-//! every slide table gzipped (the tables are 29 MB of TSV, 9 MB packed), so
-//! a new dataset is only new files there.
+//! every slide table gzipped (the tables are 29 MB of TSV, 9 MB packed), with
+//! the lists of sections of its stacks, so a new dataset is only new files
+//! there.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -40,18 +41,22 @@ fn main() {
             p.display().to_string()
         ));
     }
-    code.push_str("];\n\npub(crate) const TABLES: &[(&str, &[u8])] = &[\n");
-    for p in files(&root.join("tables"), "tsv") {
-        let gz = out.join(format!("{}.gz", name(&p)));
-        let raw = std::fs::read(&p).expect("a slide table");
-        let mut w = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::new(7));
-        w.write_all(&raw).expect("gzip");
-        std::fs::write(&gz, w.finish().expect("gzip")).expect("write");
+    for (list, folder) in [("TABLES", "tables"), ("STACKS", "stacks")] {
         code.push_str(&format!(
-            "    ({:?}, include_bytes!({:?})),\n",
-            name(&p),
-            gz.display().to_string()
+            "];\n\npub(crate) const {list}: &[(&str, &[u8])] = &[\n"
         ));
+        for p in files(&root.join(folder), "tsv") {
+            let gz = out.join(format!("{folder}-{}.gz", name(&p)));
+            let raw = std::fs::read(&p).expect("a table");
+            let mut w = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::new(7));
+            w.write_all(&raw).expect("gzip");
+            std::fs::write(&gz, w.finish().expect("gzip")).expect("write");
+            code.push_str(&format!(
+                "    ({:?}, include_bytes!({:?})),\n",
+                name(&p),
+                gz.display().to_string()
+            ));
+        }
     }
     code.push_str("];\n");
     std::fs::write(out.join("builtin.rs"), code).expect("write");

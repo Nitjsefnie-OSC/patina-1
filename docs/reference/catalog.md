@@ -100,6 +100,7 @@ patina catalog fetch tcga-chol@2026-12-13.lock.tsv --all --filter DX1 --to data/
 | `catalog.resolve` | List the source, save the lock file, report drift since the last one |
 | `catalog.slides` | Slides of a resolved dataset, with a filter |
 | `catalog.open` | Stream a slide (`id` and `slide`, or `url`), or fetch a scan in the background and open it. A slide opens by itself, with an open project kept behind it |
+| `catalog.section` | Go to another section of the stack the open slide belongs to, by `number` or by `step`; `catalog.next-section` and `catalog.previous-section` move by one |
 | `catalog.add-open` | Add the slide `catalog.open` opened to that project, and show it there |
 | `catalog.add-to-project` | Add a resolved dataset's slides (all, a `filter`, or named `slides`) to the open project, streamed, with catalog info, a dataset per label and its annotation layers |
 | `catalog.add-layer` | Put a dataset's annotation layers on the project's slides from it (see below) |
@@ -175,15 +176,35 @@ these files ask for no other terms.
 | Dataset | Images | Opens |
 | --- | --- | --- |
 | `htan-em-overviews` | 21 electron microscopy overviews of breast cancer, 463 GB | Streams |
+| `htan-em-stacks` | 22 stacks of electron microscopy sections of breast cancer, 36,051 sections, about 940 GB | Streams, one section at a time: [Go through a stack](#go-through-a-stack-of-sections) |
 | `htan-visium-ovary`, `htan-visium-lung`, `htan-visium-wustl`, `htan-visium-vanderbilt` | 233 H&E images of the sections used for 10x Visium | From a local copy: each file is one full-size image, so streaming it would fetch nearly all of it |
 
-HTAN names no licence for these files. Left out are the stacks of electron
-microscopy sections, 97 GeoMx slides that HTAN lists but Synapse does not
-let an ordinary account download, and one overview that is cut short at the
-source.
+HTAN names no licence for these files. Left out are 97 GeoMx slides that HTAN
+lists but Synapse does not let an ordinary account download, and one overview
+that is cut short at the source.
 
 Servers refuse Synapse slides for now, also those with people's own accounts
 turned on.
+
+### Go through a stack of sections
+
+Some tissue is imaged as a stack: hundreds or thousands of sections of the same
+small block, one after another, each an image of its own. `htan-em-stacks`
+lists each stack as one slide, the section in its middle. Open it, and a
+control under the image says which section you see, such as **Section 1,263 of
+2,525**:
+
+- The arrows, or the keys `[` and `]`, go to the section before or after.
+- The slider goes further. The section opens when you let go.
+
+The place, the zoom and the display settings stay as you go. Each section is a
+slide of its own in your slide library, so what you draw on one stays on that
+one. Patina fetches a section when you go to it, 12 to 92 MB each.
+
+Limits: adding a stack to a project, or keeping a local copy, takes only its
+middle section. There is no view from the side or in 3D. The stacks are as the
+source aligned them; the distance between sections is not stated reliably there,
+so Patina doesn't show one. The control is in the desktop app only.
 
 ### Keep a local copy
 

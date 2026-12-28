@@ -282,6 +282,9 @@ pub fn what(
         }
         "file.demo" | "file.demo-multiplex" => "open a demo slide".into(),
         "catalog.open" => "open a slide from the Catalog".into(),
+        "catalog.section" | "catalog.next-section" | "catalog.previous-section" => {
+            "go to another section of the stack".into()
+        }
         "series.open" => "open a scan".into(),
         "project.open" | "server.open-project" => "open another project".into(),
         "project.new" | "server.new-project" => named("start the project", text("name")),
