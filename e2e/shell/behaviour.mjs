@@ -1008,6 +1008,38 @@ const BEHAVIOURS = [
       same([], [...new Set(wrong)], "these break CTRL-3 or CTRL-4");
     },
   })),
+  {
+    rule: "MSG-5",
+    title: "the cell plot switches to the measurements the new cells have",
+    async play(t) {
+      await t.run("analysis.detect", { detector: "tiny-stardist", rect: [20000, 15000, 1500, 1000] });
+      await t.until("there are cells", async () => (await t.look()).cells > 0, 60000);
+      await t.task("Cells");
+      const across = t.page.getByLabel("Across");
+      const up = t.page.getByLabel("Up");
+      await t.until("the plot picks intensity measurements", async () => {
+        const [x, y] = [await across.inputValue(), await up.inputValue()];
+        return / mean$/.test(x) && / mean$/.test(y);
+      }, 15000);
+      // Replace with threshold nuclei in the same area (shape only, no stain/channel intensities).
+      await t.run("analysis.detect", { detector: "nuclei-threshold", rect: [20000, 15000, 1500, 1000] });
+      await t.until("the plot falls back to measurements the new cells have", async () => {
+        const [x, y] = [await across.inputValue(), await up.inputValue()];
+        return !!x && !!y && !/ mean$/.test(x) && !/ mean$/.test(y);
+      }, 15000);
+      await t.page.getByText(/no stain measured/i).waitFor({ timeout: 10000 });
+      // Dragging a box on the plot selects cells without an error alert.
+      const plot = t.page.locator(".explore .plot canvas");
+      const r = await plot.boundingBox();
+      await t.page.mouse.move(r.x + 10, r.y + 10);
+      await t.page.mouse.down();
+      await t.page.mouse.move(r.x + r.width - 10, r.y + r.height - 10, { steps: 5 });
+      await t.page.mouse.up();
+      await t.until("dragging a box picks cells", async () =>
+        (await t.page.evaluate(() => window.patina.page().slide.cells_selected)) > 0, 10000);
+      check(!(await t.page.getByRole("alert").isVisible()), "an error alert appeared");
+    },
+  },
 ];
 
 // ---- the server, with the slides the behaviours use ----
