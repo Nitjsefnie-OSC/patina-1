@@ -364,8 +364,13 @@ try {
   // ---- Home, then a project, then a slide, with no sign-in ----
   {
     const { page, context, errors } = await freshPage();
+    let demos = 0;
+    page.on("request", (r) => (demos += r.url().endsWith("/guides/tours/index.json")));
     await page.goto(`${siteOrigin}/app/`);
     await page.getByRole("link", { name: /^Examples/ }).waitFor({ timeout: 30000 });
+    // This copy of the site has no demos: it asks for them, but not again and again.
+    await page.waitForTimeout(1500);
+    check(demos >= 1 && demos <= 2, `Home asked for the list of demos ${demos} times`);
     check(!(await page.getByRole("heading", { name: /Sign in/ }).count()), "a view-only site asks to sign in");
     check(await page.getByText(/view only/).isVisible(), "Home does not say the site is view only");
     await shot(page, "home");
@@ -1314,6 +1319,7 @@ try {
       layers_describe: { id: layer },
       objects_select: { ids: [ann] },
       detections_select: { index: 0 },
+      detections_color_by: { by: column },
       detections_show_class: { class: "", shown: true },
       multiplex_histogram: { marker },
       stats_histogram: { measurement: column },
@@ -1333,6 +1339,7 @@ try {
     // These need what this small project lacks, and say so.
     const lacking = {
       channels_view: [{ name: "none" }, /view/i],
+      genes_list: [{ search: "EPCAM" }, /gene counts/i],
       compare_map_point: [{ point_px: [10, 10] }, /regist/i],
       view_qc_blackout: [{ on: true }, /slide QC/i],
       registration_show: [{ registration: "none" }, /regist/i],
