@@ -1,6 +1,6 @@
 # External methods and prediction layers
 
-**Proposed, not agreed.** Written 2026-12-28. For review before any code starts.
+**Proposed, awaiting final sign-off before code starts.** Written 2026-12-28.
 Related: [One compute layer](compute.md),
 [Institutional storage and compute](storage-and-studies.md),
 [Adding a method](../../docs/new-methods.md),
@@ -19,7 +19,7 @@ spatial transcriptomics and radiology happens in Python, PyTorch, MONAI and
 containers:
 
 - Whole-slide foundation encoders and MIL models (Virchow, Prov-GigaPath,
-  H-optimus, TITAN, PRISM, ABMIL, CLAM, TRIDENT).
+  H-optimus, TITAN, PRISM, ABMIL, CLAM).
 - Joint H&E cell segmentation and classification (CellViT, HoVer-Net, InstanSeg)
   and rare-event detectors (mitoses per mm², microorganisms).
 - Organ- and artefact-specific tissue segmenters (GrandQC, gland and TLS
@@ -33,8 +33,8 @@ A second, closely linked gap is how model outputs live on a slide. Today the
 viewer has `Annotations`, `Detections`, `DensityMaps`, `Notes` and `QcOutlines`,
 but no general prediction overlay layer. As a result, `project.show_scores` in
 [training](../../docs/training.md#from-a-notebook) replaces the slide's cell
-detections to draw patch scores, and [Trident](../../docs/trident.md) folders
-cannot run from Patina or show their patch features.
+detections to draw patch scores, and folders of patches and features made by
+other tools cannot be run from Patina or explored by feature.
 
 Meanwhile, Patina already has the hardest infrastructure pieces:
 
@@ -76,10 +76,10 @@ radiology maps onto six standard outputs:
 
 | Primitive | Status today | Examples | How Patina stores and renders it |
 | --- | --- | --- | --- |
-| 1. **Detections / cells** | Exists (`Detections`) | CellViT, HoVer-Net, InstanSeg, Mesmer, Baysor, Nimbus | Outlines, classes, measurement table, Explore plots, stored as a named detection layer/source |
+| 1. **Detections / cells** | Exists (`Detections`) | CellViT, HoVer-Net, InstanSeg, Mesmer, Baysor, Nimbus | Outlines, classes, measurement table, Explore plots, extended to multiple named detection layers so a new model never replaces earlier results (Phase 1b) |
 | 2. **Scored points** | New (lightweight layer) | Mitosis candidates, rare cells, landmarks | Point coordinates + class + score + optional radius; threshold slider; jump-to-top-candidates (ready for a contact-sheet gallery later) |
 | 3. **Predicted regions** | Exists as draft annotations | GrandQC, gland/TLS segmenters, SAM2, spatial niches | GeoJSON polygons tagged with method provenance and `reviewed: false`; kept apart from human annotations until approved |
-| 4. **Tiled / patch score map** (`PredictionMap`) | **New** | MIL attention (ABMIL/CLAM/TITAN), patch classifiers, uncertainty maps, foundation-model PCA/RGB | Grid or arbitrary level-0 patch boxes + 1..K float channels (scores, class probabilities, RGB features); translucent GPU overlay with colourmap, opacity, threshold, hover readout and "top tiles" navigation |
+| 4. **Tiled / patch score map** (`PredictionMap`) | **New** | MIL attention (ABMIL/CLAM/TITAN), patch classifiers, uncertainty maps, foundation-model PCA/RGB | Grid or arbitrary level-0 patch boxes + 1..K float channels in a small compact binary format (with export to GeoJSON, CSV and OME-TIFF); translucent GPU overlay with colourmap, opacity, threshold, hover readout and "top tiles" navigation |
 | 5. **Dense pixel / voxel mask** | Partial (DICOM SEG on CT; missing on slides) | Semantic tissue segmentation, virtual staining, nnU-Net / VISTA-3D | Pyramid-tiled multi-class raster (OME-TIFF / OME-Zarr) for slides; DICOM SEG (or NIfTI converted on import) for scans |
 | 6. **Slide / patient / cell tables** | Partial (slide key-values + CSV import) | Slide-level MIL predictions, Ki-67/PD-L1 estimates, spatial niche metrics, Squidpy/scimap outputs | Structured slide/case cards (value, unit, denominator, area, model provenance) + columns merged into cohort tables or joined to existing cells by `Object ID` |
 
@@ -104,20 +104,20 @@ modalities = ["brightfield"]         # brightfield | multiplex | xenium | ct | m
 scope = "roi"                        # roi | slide | scan | project | interactive_prompt
 
 [runtime]
-kind = "container"                   # command | container | http
-image = "ghcr.io/example/mitosis@sha256:..."
-network = "none"                     # none (default) | host (requires admin approval on server)
+kind = "command"                     # command (Phase 2, developers) | container (Phase 3, server/cluster) | http (Phase 4)
+argv = ["uv", "run", "--frozen", "--script", "run.py"]
 gpu = "optional"                     # none | optional | required
 
-# Alternative: kind = "command"
-# argv = ["uv", "run", "--frozen", "--script", "run.py"]
+# Server / cluster alternative (Phase 3): kind = "container"
+# image = "ghcr.io/example/mitosis@sha256:..."
+# network = "none"                   # none (default) | host (requires admin approval on server)
 #
-# Alternative: kind = "http"
+# Interactive alternative (Phase 4): kind = "http"
 # endpoint = "http://127.0.0.1:8090/v1/infer"
 # auth = "none"                      # none | bearer_env | keychain
 
 [inputs]
-slide = "tiles"                      # tiles | file_ro | none
+slide = "file_ro"                    # file_ro (Phase 2) | tiles (Phase 3) | none
 um_per_px = 0.25                     # optional requested pixel size
 tile_px = 512
 overlap_px = 64
@@ -166,16 +166,18 @@ inside a container) containing:
   in level-0 pixels, and paths to any requested input snapshots
   (`annotations.geojson`, `detections.parquet` or `.csv`, `prompts.json`).
 - **Reading image pixels** — two modes, chosen by `[inputs].slide`:
-  - `tiles` (default): Patina exposes a local read-only tile bridge (reusing the
-    `patina_tiles` protocol over a Unix domain socket or stdin/stdout pipe, with
-    a tiny zero-dependency Python helper `patina_method` wrapping it). The
-    method requests level-0 regions or grid tiles at any requested µm/px and
-    channel list. **Advantage:** the external method automatically inherits
+  - `file_ro` (**Phase 2 default**): read-only path (or read-only bind-mount in
+    a container) to the slide file or DICOM folder on disk, matching tools such
+    as nnU-Net and standalone Python scripts with zero extra plumbing. Because
+    Phase 2 starts with `file_ro`, methods cannot run on slides that exist only
+    on a remote server until the tile bridge lands in Phase 3.
+  - `tiles` (**added in Phase 3**): Patina exposes a local read-only tile
+    bridge (reusing the `patina_tiles` protocol over a Unix domain socket or
+    stdin/stdout pipe, with a tiny zero-dependency Python helper
+    `patina_method` wrapping it). The method requests level-0 regions or grid
+    tiles at any requested µm/px and channel list, automatically inheriting
     every format Patina reads (SVS, NDPI, MRXS, OME-Zarr, DICOM, remote server
     tiles) without installing OpenSlide, bioformats or storage credentials.
-  - `file_ro`: read-only bind-mount of the slide file or DICOM folder (for tools
-    like nnU-Net or TRIDENT that insist on a path on disk). Refused when the
-    slide only exists on a remote server unless policy allows a local copy.
 - `out/` — the method writes any declared outputs:
   - `detections.geojson` (or Patina's compact detection binary)
   - `scored_points.json` (or `.parquet`)
@@ -196,7 +198,7 @@ inside a container) containing:
   structured `{"error": "..."}` message—matching the conformance tests in
   [docs/compute.md](../../docs/compute.md#the-conformance-tests).
 
-### 3. Server and Slurm execution
+### 3. Server and Slurm execution (Phase 3)
 
 No new server architecture is needed:
 
@@ -208,8 +210,8 @@ No new server architecture is needed:
   (keyed on `method_id + manifest_sha256 + params`), movement log, and data-tag
   enforcement.
 - Existing `Launcher` implementations (`Processes`, `Slurm`, future cloud batch)
-  run `patina-server worker exec`, which delegates to the external runtime
-  adapter (`command` / `container` / `http`) inside the worker.
+  run `patina-server worker exec`, which delegates to the container runtime
+  adapter inside the worker.
 
 ### 4. Interactive prompt methods (Phase 4)
 
@@ -229,6 +231,11 @@ On the viewer side (`patina-core`, `patina-app`, `web-shell`):
   Detections. Each entry shows: method name, version/digest, timestamp,
   "Unreviewed model output" badge, visibility eye, opacity slider, and Remove
   (with Undo).
+- **`PredictionMap` storage and export:** stored in a small custom compact
+  binary format (versioned header + compressed float32 grid/boxes, like compact
+  detections `format=4`) so `patina-core` (`wasm32`) stays free of heavy
+  dependencies and maps stream quickly to browsers and phones. Standard-format
+  export (GeoJSON, CSV, OME-TIFF) lets external tools read any saved map.
 - **`PredictionMap` rendering:** drawn via the GPU renderer from a compact tile
   grid or quadtree (no 100k egui meshes), supporting continuous colourmaps
   (viridis, magma, diverging blue-red for diff maps), categorical class colours,
@@ -252,29 +259,38 @@ fail-closed:
    re-prompting if the manifest or command changes). On a server, only methods
    listed by an administrator in `server.toml` (with pinned container digests or
    approved paths) can be run.
-2. **Network off by default.** Container runs default to `--network none` with
-   `PATINA_MODELS` mounted read-only, so a method cannot exfiltrate slide pixels
-   or phone home. Enabling network access requires an explicit manifest flag and
-   admin approval.
-3. **PHI locality rules apply identically.** Using the same locality model as
+2. **Plain `command` methods have no network sandbox, so they require cleared
+   slides.** A local `command` process runs as the user and can reach the
+   network regardless of what its manifest says. Patina therefore refuses
+   `command` methods on slides whose PHI status is `unknown`, `flagged` or
+   `contains_phi`, allowing them only on `public_source`, `deidentified` or
+   synthetic demo slides. Identified slides require sandboxed server/cluster
+   containers (Phase 3).
+3. **Network off by default for containers.** Server and cluster container runs
+   default to `--network none` with `PATINA_MODELS` mounted read-only, so a
+   method cannot exfiltrate slide pixels or phone home. Enabling network access
+   requires an explicit manifest flag and admin approval.
+4. **PHI locality rules apply identically.** Using the same locality model as
    [built-in AI](../../docs/reference/built-in-ai.md) (`machine`, `institution`,
    `external`) and `patina_core::phi`: identified slides never leave `machine`
    or an admin-attested `institution` worker/endpoint; untagged data counts as
    identified.
-4. **Audit and reproducibility.** Every server run logs user, method ID,
+5. **Audit and reproducibility.** Every server run logs user, method ID,
    manifest SHA-256, container/model digest, parameters, slide IDs, device, and
    output layer ID.
 
 ## Phased delivery
 
-Each phase delivers standalone value and can be reviewed and shipped on its own:
+Each phase delivers standalone value and waits to start until real usage of the
+previous phase justifies the next:
 
-| Phase | Scope | Immediate payoff |
-| --- | --- | --- |
-| **1. Prediction layers** | `PredictionMap` and `ScoredPoints` data model, storage, desktop + browser rendering, MCP commands, and updating `training/patina_project.py` `show_scores` + Trident patch views | Stops overwriting cells with patch scores; gives PyTorch notebooks and Trident folders a real heatmap & top-tile viewer |
-| **2. Local runner (`command` + `container`)** | `method.toml` loader, tile-bridge helper (`patina_method` Python package), parameter dialog, progress/cancel, Undo, provenance, `method.*` MCP commands, plus 2 reference methods (a fast test method + one real open-weight pathology method) | Method developers can run their own Python/container models from the desktop app without touching Rust |
-| **3. Server, Slurm & workflows** | Admin allowlist, worker capability advertisement, project batch runs (`step = "method:<id>"`), workflow review step for external outputs, scalar metrics into patient/cohort tables | Labs and core facilities can run custom/SOTA models across whole cohorts with full PHI governance and human review |
-| **4. Dense masks & interactive HTTP sidecars** | Pyramid mask overlays on slides, DICOM SEG round-trip on scans, persistent `http` / sidecar adapter for SAM2 / MedSAM / MONAI Label | Enables interactive click-to-segment foundation models and full semantic/3D segmentation |
+| Phase | Scope | Immediate payoff | Gate before starting the next phase |
+| --- | --- | --- | --- |
+| **1. Prediction layers** | `PredictionMap` (compact binary format + GeoJSON/CSV/OME-TIFF export) and `ScoredPoints` data model, storage, desktop + browser rendering, MCP commands, and updating `training/patina_project.py` `show_scores` + folders of patches and features made by other tools | Stops overwriting cells with patch scores; gives PyTorch notebooks and external patch folders a real heatmap & top-tile viewer | At least two outside notebooks or workflows use Phase 1 in practice |
+| **1b. Named detection layers** | Multiple named detection layers per slide (storage, Undo, UI switcher and comparison) | Running a second cell model never replaces earlier results and allows model-vs-model cell comparison | — (prepares for external cell detectors in Phase 2) |
+| **2. Local developer runner (`command` + `file_ro`)** | `method.toml` loader, local Python `command` runtime on read-only local files (`file_ro`, local disk slides only; fail-closed PHI rule allowing cleared/public slides only), parameter dialog, progress/cancel, Undo, provenance, `method.*` MCP commands, plus 2 reference methods (a fast test method + one real open-weight pathology method) | Method developers can run their own Python models from the desktop app without touching Rust | At least two external methods from outside are running on Phase 2 |
+| **3. Server, Slurm, containers & tile bridge** | `container` runtime (`docker`/`apptainer`, `--network none` default) on servers and clusters, admin allowlist, worker capability advertisement, project batch runs (`step = "method:<id>"`), workflow review step, scalar metrics into patient/cohort tables, and the read-only `tiles` bridge (unlocking remote-only server slides) | Labs and core facilities can run custom/SOTA models across whole cohorts—including identified and remote-only slides—with full PHI governance and human review | Real server/cohort usage shows clear demand for dense masks or interactive prompt models |
+| **4. Dense masks & interactive HTTP sidecars** | Pyramid mask overlays on slides, DICOM SEG round-trip on scans, persistent `http` / sidecar adapter for SAM2 / MedSAM / MONAI Label | Enables interactive click-to-segment foundation models and full semantic/3D segmentation | — |
 
 ## Out of scope (for now)
 
@@ -283,34 +299,27 @@ Each phase delivers standalone value and can be reviewed and shipped on its own:
 - Replacing the built-in Rust models (StarDist, Cellpose-SAM, TotalSegmentator,
   IBSI radiomics): built-ins stay zero-setup and work offline out of the box;
   external methods are the open tier above them.
-- In-app training orchestration (training stays on Slurm/PyTorch via
-  [docs/training.md](../../docs/training.md); this design closes the inference,
-  inspection and correction half of the loop).
+- In-app training orchestration, patient-level cohort splits and held-out model
+  evaluation (training stays on Slurm/PyTorch via
+  [docs/training.md](../../docs/training.md); cohort evaluation is tracked
+  separately in [adoption gaps (#762)](https://github.com/jim-bo/patina/pull/762)).
 
-## Open questions for review
+## Settled decisions
 
-1. **Tile bridge vs. file paths as the primary interface:** Should Phase 2 start
-   with the Rust tile-bridge (`patina_tiles` socket/pipe, so methods work on
-   every Patina format and remote server automatically), or start with read-only
-   local file paths (`file_ro`) for zero-friction wrapping of existing tools
-   like TRIDENT/nnU-Net, and add the tile bridge second?
-2. **`PredictionMap` storage format for desktop + browser:** What is the best
-   compact representation that streams cleanly to `patina.bio` (including phones)
-   without pulling heavy dependencies into `patina-core` (wasm32)—a simple
-   custom binary header + gzipped float32 grid/box array (like compact
-   detections `format=4`), or Parquet/OME-Zarr?
-3. **Desktop onboarding for non-developers:** Containers (`docker`/`apptainer`)
-   are cleanest for reproducibility and `--network none` isolation, but many
-   pathologists and bench scientists do not have Docker Desktop installed (and
-   hospital IT often restricts it). Should Phase 2 support both `command`
-   (e.g. `uv` / local venv) and `container`, or focus first on server/cluster
-   containers plus local Python `command` for developers?
-4. **Relationship to `Detections` layers:** When an external cell model (e.g.
-   CellViT or Mesmer) runs on a slide that already has StarDist cells, should
-   Patina support **multiple named detection layers** on one slide (enabling
-   direct model-vs-model comparison), or keep one active detection set with
-   named snapshots?
-5. **Scope of Phase 1:** Does starting with `PredictionMap` + `ScoredPoints`
-   (and migrating `training/patina_project.py` `show_scores` onto it) feel like
-   the right first PR to de-risk the data model and UI before introducing
-   out-of-process execution?
+1. **Files first (`file_ro`), tile bridge later:** Phase 2 starts with
+   read-only local files (`file_ro`), so remote-only server slides are not
+   supported until the tile bridge arrives in Phase 3.
+2. **Compact custom storage for `PredictionMap` + standard export:** A small
+   custom binary format (like compact detections `format=4`) keeps desktop,
+   browser and phone streaming fast without heavy dependencies, while export to
+   GeoJSON, CSV and OME-TIFF ensures interoperability with external tools.
+3. **Developer `command` locally, `container` on servers and clusters:** Phase
+   2 supports local Python `command` for developers (gated by the fail-closed
+   PHI check); containers move to Phase 3 for servers and clusters.
+4. **Multiple named detection layers:** A new cell model never overwrites
+   earlier detections; introduced as Phase 1b so Phase 1 stays strictly
+   additive (`PredictionMap` + `ScoredPoints`).
+5. **Phase 1 first, gated progression:** Ship `PredictionMap` and
+   `ScoredPoints` (and migrate `training/patina_project.py` `show_scores`)
+   first, and gate each subsequent phase on real external usage of the previous
+   one.
