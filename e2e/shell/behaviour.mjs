@@ -1035,7 +1035,7 @@ const BEHAVIOURS = [
     },
   })),
   ...[LAPTOP, PHONE].map((size) => ({
-    rule: "DATA-1",
+    rule: "UNDO-1",
     title: `scores saved elsewhere show at once and are never put back (${size === PHONE ? "phone" : "laptop"})`,
     size,
     async play(t) {
