@@ -46,8 +46,10 @@ keeps it (`cautions`):
 
 - **Coarse pixels.** StarDist needs 1 µm per pixel or finer, and Nuclei by
   threshold 0.6.
-- **Immunostains.** The H&E model was trained on H&E only, and Nuclei by
-  threshold misses many strongly brown nuclei.
+- **Immunostains.** The H&E model was trained on H&E only. On Ki-67 it
+  outlined the dark brown nuclei and left out most of the blue, negative ones,
+  so a percentage of positive cells comes out too high. Nuclei by threshold
+  misses many strongly brown nuclei.
 
 Nothing is said for Cellpose-SAM, which was not measured, or when the slide's
 pixel size or stain isn't known.

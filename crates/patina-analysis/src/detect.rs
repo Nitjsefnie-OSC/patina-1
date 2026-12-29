@@ -458,8 +458,9 @@ impl Detector for StarDistDetector {
     fn made_for(&self) -> MadeFor {
         let mut stains = std::collections::BTreeMap::new();
         if self.card.input == InputKind::Rgb {
-            let text = "This model was trained on H&E, not on immunostains: on this slide it can \
-                        miss many nuclei. Check the outlines before you use the numbers.";
+            let text = "This model was trained on H&E, not on immunostains. It misses many nuclei, \
+                        and most of the blue, negative ones, so a percentage of positive cells \
+                        comes out too high.";
             stains.insert(Stain::HDab.id().to_owned(), text.to_owned());
         }
         MadeFor {
