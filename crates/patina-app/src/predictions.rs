@@ -16,6 +16,9 @@ use serde_json::Value;
 
 use crate::theme::tokens;
 
+/// The method that a comparison made here is saved with.
+const COMPARE: &str = "compare";
+
 /// One loaded prediction layer on the open slide with its interactive view state.
 ///
 /// How it is shown here (`layer.display`, `visible`) is this window's own: a
@@ -61,6 +64,46 @@ impl PredictionEntry {
         self.ranges.get(ch).copied().unwrap_or([0.0, 1.0])
     }
 
+    fn is_map(&self) -> bool {
+        matches!(self.layer.data, PredictionData::Map(_))
+    }
+
+    /// Whether another layer can be compared with this one: a map that isn't
+    /// a comparison itself.
+    fn comparable(&self) -> bool {
+        self.is_map() && self.layer.provenance.method != COMPARE
+    }
+
+    /// The tiles or points that are shown, with the ones to look at first in
+    /// front: the highest, or in a difference the largest either way.
+    pub fn ranked(&self) -> Vec<(usize, f32)> {
+        let d = &self.layer.display;
+        let mut all = match &self.layer.data {
+            PredictionData::Map(m) => {
+                let ch = d.channel.min(m.channels.len().saturating_sub(1));
+                m.top_tiles(ch, usize::MAX)
+            }
+            PredictionData::Points(p) => p.top_points(usize::MAX),
+        };
+        all.retain(|&(_, v)| v.is_finite() && d.threshold.is_none_or(|th| v >= th));
+        if d.colormap == ColorMap::Diverging {
+            all.sort_by(|a, b| b.1.abs().total_cmp(&a.1.abs()).then(a.0.cmp(&b.0)));
+        }
+        all
+    }
+
+    /// How many tiles or points the cut-off leaves.
+    fn shown(&self) -> usize {
+        let count = match &self.layer.data {
+            PredictionData::Map(m) => m.tiles.len(),
+            PredictionData::Points(p) => p.points.len(),
+        };
+        match self.layer.display.threshold {
+            Some(_) => self.ranked().len(),
+            None => count,
+        }
+    }
+
     pub fn summary_json(&self) -> Value {
         let (kind, count, channels) = match &self.layer.data {
             PredictionData::Map(m) => ("map", m.tiles.len(), m.channels.as_slice()),
@@ -71,6 +114,7 @@ impl PredictionEntry {
             "name": self.layer.name,
             "kind": kind,
             "count": count,
+            "shown": self.shown(),
             "channels": channels,
             "provenance": self.layer.provenance,
             "display": self.layer.display,
@@ -88,6 +132,9 @@ pub struct PredictionState {
     pub entries: Vec<PredictionEntry>,
     /// Bumped whenever a layer or its display settings change so GPU textures rebuild.
     pub generation: u64,
+    /// The place whose score is shown while no pointer is on the slide: where
+    /// a finger tapped, or the last "Top tile". In slide pixels.
+    pub pinned: Option<[f32; 2]>,
 }
 
 impl PredictionState {
@@ -104,6 +151,7 @@ impl PredictionState {
     }
 
     /// Insert or replace a layer by `id`, returning the previous layer if one existed.
+    /// A new map takes the place of the maps that were showing.
     pub fn upsert(&mut self, layer: PredictionLayer) -> Option<PredictionLayer> {
         self.generation = self.generation.wrapping_add(1);
         if let Some(slot) = self.entries.iter_mut().find(|e| e.layer.id == layer.id) {
@@ -113,7 +161,14 @@ impl PredictionState {
             };
             Some(std::mem::replace(slot, new).layer)
         } else {
-            self.entries.push(PredictionEntry::new(layer));
+            let new = PredictionEntry::new(layer);
+            // Two maps on top of each other have colours that neither has.
+            if new.is_map() {
+                for e in self.entries.iter_mut().filter(|e| e.is_map()) {
+                    e.visible = false;
+                }
+            }
+            self.entries.push(new);
             self.entries.sort_by(|a, b| a.layer.id.cmp(&b.layer.id));
             None
         }
@@ -123,7 +178,22 @@ impl PredictionState {
     pub fn remove(&mut self, id: &str) -> Option<PredictionLayer> {
         let idx = self.entries.iter().position(|e| e.layer.id == id)?;
         self.generation = self.generation.wrapping_add(1);
-        Some(self.entries.remove(idx).layer)
+        let gone = self.entries.remove(idx);
+        if gone.is_map() && gone.visible {
+            self.show_a_map();
+        }
+        Some(gone.layer)
+    }
+
+    /// Show the first map if none is showing.
+    fn show_a_map(&mut self) {
+        let mut maps = self.entries.iter_mut().filter(|e| e.is_map());
+        if let Some(first) = maps.next()
+            && !first.visible
+            && !maps.any(|e| e.visible)
+        {
+            first.visible = true;
+        }
     }
 
     pub fn bump(&mut self) {
@@ -137,7 +207,17 @@ impl PredictionState {
         let same = |e: &PredictionEntry| e.fingerprint == layer.content_fingerprint();
         let news = !self.get(&id).is_some_and(same);
         if news {
+            // One that arrives by itself doesn't replace what someone looks at.
+            let showing: Vec<String> = (self.entries.iter())
+                .filter(|e| e.is_map() && e.visible)
+                .map(|e| e.layer.id.clone())
+                .collect();
             self.upsert(layer);
+            if !showing.is_empty() {
+                for e in self.entries.iter_mut().filter(|e| e.is_map()) {
+                    e.visible = showing.contains(&e.layer.id);
+                }
+            }
         } else if let Some(e) = self.get_mut(&id) {
             e.layer.provenance = layer.provenance;
         }
@@ -242,14 +322,25 @@ pub fn paint(
 ) {
     let generation = state.generation;
     let vis = vp.visible_slide_rect(screen);
-    let hover_slide = hover.and_then(|p| {
-        canvas.contains(p).then(|| {
-            let s = vp.screen_to_slide(Vec2::new(f64::from(p.x), f64::from(p.y)), screen);
-            [s.x as f32, s.y as f32]
-        })
+    let to_slide = |p: Pos2| {
+        let s = vp.screen_to_slide(Vec2::new(f64::from(p.x), f64::from(p.y)), screen);
+        [s.x as f32, s.y as f32]
+    };
+    if let Some(p) = finger_tap(ctx).filter(|p| canvas.contains(*p)) {
+        state.pinned = Some(to_slide(p));
+    }
+    let hover = hover.filter(|p| canvas.contains(*p));
+    let pinned = state.pinned.filter(|_| hover.is_none());
+    let hover_slide = hover.map(to_slide).or(pinned);
+    let hover = hover.or_else(|| {
+        let [x, y] = pinned?;
+        let p = vp.slide_to_screen(Vec2::new(f64::from(x), f64::from(y)), screen);
+        let p = Pos2::new(p.x as f32, p.y as f32);
+        canvas.contains(p).then_some(p)
     });
 
     let mut legend: Option<(String, ColorMap, [f32; 2])> = None;
+    let mut maps_shown = 0;
     let mut tooltip_lines: Vec<String> = Vec::new();
 
     for entry in &mut state.entries {
@@ -366,12 +457,24 @@ pub fn paint(
                     };
                     legend = Some((title, entry.layer.display.colormap, range));
                 }
+                maps_shown += 1;
 
                 if let Some([hx, hy]) = hover_slide
                     && let Some(ti) = map.tile_at(hx, hy)
                     && let Some(v) = map.value(ti, ch)
                     && entry.layer.display.threshold.is_none_or(|th| v >= th)
                 {
+                    if pinned.is_some() {
+                        let t = map.tiles[ti];
+                        let at = |x: f32, y: f32| {
+                            let p = Vec2::new(f64::from(x), f64::from(y));
+                            let p = vp.slide_to_screen(p, screen);
+                            Pos2::new(p.x as f32, p.y as f32)
+                        };
+                        let r = ERect::from_two_pos(at(t.x, t.y), at(t.x + t.w, t.y + t.h));
+                        let line = egui::Stroke::new(1.5, Color32::WHITE);
+                        painter.rect_stroke(r, 0.0, line, egui::StrokeKind::Inside);
+                    }
                     if map.channels.len() == 1 {
                         tooltip_lines.push(format!("{}: {}", entry.layer.name, fmt_val(v)));
                     } else {
@@ -404,7 +507,10 @@ pub fn paint(
         }
     }
 
-    if let Some((title, cmap, range)) = legend {
+    if let Some((mut title, cmap, range)) = legend {
+        if maps_shown > 1 {
+            title += &format!(" (top one of {maps_shown} maps)");
+        }
         // At the top, because the cells' colour bar is at the bottom.
         let o = clear.left_top() + EVec2::new(12.0, 12.0);
         paint_color_bar(painter, o, &title, cmap, range);
@@ -416,6 +522,28 @@ pub fn paint(
         paint_tooltip(painter, canvas, pos, &tooltip_lines);
     }
 }
+
+/// Where a finger tapped in this frame. A finger leaves no pointer behind, so
+/// what it pointed at has to be remembered.
+fn finger_tap(ctx: &egui::Context) -> Option<Pos2> {
+    ctx.input(|i| {
+        let touch = |e: &egui::Event| matches!(e, egui::Event::Touch { .. });
+        if !i.pointer.primary_clicked() || !i.events.iter().any(touch) {
+            return None;
+        }
+        i.events.iter().rev().find_map(|e| match e {
+            egui::Event::PointerButton {
+                pos,
+                pressed: false,
+                ..
+            } => Some(*pos),
+            _ => None,
+        })
+    })
+}
+
+/// The radius drawn for a point without one of its own, in slide pixels.
+const POINT_RADIUS: f32 = 16.0;
 
 #[allow(clippy::too_many_arguments)]
 fn paint_points(
@@ -430,7 +558,6 @@ fn paint_points(
     tooltip_lines: &mut Vec<String>,
 ) {
     let range = layer.display.range.unwrap_or_else(|| pts.score_range());
-    let a_fill = (alpha * 230.0).round() as u8;
     let a_ring = (alpha * 255.0).round() as u8;
     let mut class_idx: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
     let mut next_cls = 0usize;
@@ -452,11 +579,12 @@ fn paint_points(
         }
         let s = vp.slide_to_screen(Vec2::new(f64::from(pt.x), f64::from(pt.y)), screen);
         let center = Pos2::new(s.x as f32, s.y as f32);
-        let r_px = if pt.radius > 0.0 {
-            ((f64::from(pt.radius) * vp.zoom) as f32).clamp(3.5, 28.0)
+        let radius = if pt.radius > 0.0 {
+            pt.radius
         } else {
-            5.0
+            POINT_RADIUS
         };
+        let r_px = ((f64::from(radius) * vp.zoom) as f32).max(4.0);
         let rgb = if !pt.class.is_empty() && layer.display.colormap == ColorMap::Categorical {
             pts.class_colors
                 .iter()
@@ -473,12 +601,11 @@ fn paint_points(
         } else {
             colormap_rgb(layer.display.colormap, pt.score, range, &[])
         };
-        painter.circle(
-            center,
-            r_px,
-            Color32::from_rgba_unmultiplied(rgb[0], rgb[1], rgb[2], a_fill),
-            egui::Stroke::new(1.25, Color32::from_rgba_unmultiplied(15, 17, 22, a_ring)),
-        );
+        // A ring, so that the nucleus inside it can be seen.
+        let ink = Color32::from_rgba_unmultiplied(15, 17, 22, a_ring);
+        painter.circle_stroke(center, r_px, egui::Stroke::new(4.0, ink));
+        let colour = Color32::from_rgba_unmultiplied(rgb[0], rgb[1], rgb[2], a_ring);
+        painter.circle_stroke(center, r_px, egui::Stroke::new(2.25, colour));
         drawn += 1;
         if drawn >= 50_000 {
             break;
@@ -493,7 +620,7 @@ fn paint_points(
                 tooltip_lines.push(format!("{}: {}", layer.name, fmt_val(pt.score)));
             } else {
                 tooltip_lines.push(format!(
-                    "{}: {} ({})",
+                    "{}: model says {}, score {}",
                     layer.name,
                     pt.class,
                     fmt_val(pt.score)
@@ -599,7 +726,7 @@ pub fn panel_section(
     let map_ids: Vec<(String, String)> = state
         .entries
         .iter()
-        .filter(|e| matches!(e.layer.data, PredictionData::Map(_)))
+        .filter(|e| e.comparable())
         .map(|e| (e.layer.id.clone(), e.layer.name.clone()))
         .collect();
 
@@ -618,9 +745,13 @@ pub fn panel_section(
                         });
                     }
                     ui.strong(&layer.name);
-                    let count_text = match &layer.data {
-                        PredictionData::Map(m) => format!("{} tiles", m.tiles.len()),
-                        PredictionData::Points(p) => format!("{} points", p.points.len()),
+                    let (count, what) = match &layer.data {
+                        PredictionData::Map(m) => (m.tiles.len(), "tiles"),
+                        PredictionData::Points(p) => (p.points.len(), "points"),
+                    };
+                    let count_text = match entry.shown() {
+                        n if n < count => format!("{n} of {count} {what}"),
+                        _ => format!("{count} {what}"),
                     };
                     ui.weak(count_text);
                 });
@@ -736,10 +867,7 @@ pub fn panel_section(
                 }
 
                 // "Top tiles" / "Top points" navigator + Remove.
-                let total = match &layer.data {
-                    PredictionData::Map(m) => m.tiles.len(),
-                    PredictionData::Points(p) => p.points.len(),
-                };
+                let total = entry.shown();
                 ui.horizontal(|ui| {
                     if total > 0 {
                         let what = match &layer.data {
@@ -800,6 +928,13 @@ pub fn panel_section(
 
 /// Apply `predictions.set` arguments to a [`PredictionEntry`].
 pub fn apply_set(entry: &mut PredictionEntry, args: &Value) -> Result<(), String> {
+    // Another ranking starts from its first again.
+    if ["colormap", "channel", "threshold"]
+        .iter()
+        .any(|k| args.get(k).is_some())
+    {
+        entry.top_index = None;
+    }
     if let Some(v) = args["visible"].as_bool() {
         entry.visible = v;
     }
@@ -876,7 +1011,7 @@ pub fn build_diff_layer(
         id,
         name,
         provenance: PredictionProvenance {
-            method: "compare".into(),
+            method: COMPARE.into(),
             version: format!("{} - {}", a.id, b.id),
             digest: format!("{}:{}", fingerprint(&a.encode()), fingerprint(&b.encode())),
             created_at: String::new(),
@@ -1022,7 +1157,7 @@ impl Extension for PredictionsCommands {
             )
             .needs_slide()
             .hidden()
-            .describe("Return the highest-scoring tiles or points of a prediction layer, and optionally jump the viewport straight to one of them."),
+            .describe("Return the highest-scoring tiles or points of a prediction layer that the cut-off leaves (in a difference map, the largest differences either way), and optionally jump the viewport straight to one of them."),
         );
 
         r.add(

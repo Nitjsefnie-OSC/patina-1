@@ -5493,119 +5493,48 @@ impl Viewer for State {
                     .get_mut(id)
                     .ok_or_else(|| format!("no prediction layer {id:?}"))?;
                 type JumpTarget = (f64, f64, f64, f64, Value);
-                let (items, target): (Vec<Value>, Option<JumpTarget>) = match &entry.layer.data {
-                    PredictionData::Map(m) => {
-                        let ch = entry
-                            .layer
-                            .display
-                            .channel
-                            .min(m.channels.len().saturating_sub(1));
-                        let mut ranked: Vec<(usize, f32)> = (0..m.tiles.len())
-                            .filter_map(|i| {
-                                let v = m.value(i, ch)?;
-                                v.is_finite().then_some((i, v))
-                            })
-                            .collect();
-                        ranked.sort_by(|a, b| {
-                            b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal)
-                        });
-                        let items: Vec<Value> = ranked
-                            .iter()
-                            .take(limit)
-                            .enumerate()
-                            .map(|(rank, &(ti, val))| {
-                                let t = &m.tiles[ti];
-                                serde_json::json!({
-                                    "rank": rank,
-                                    "index": ti,
-                                    "value": val,
-                                    "x": t.x,
-                                    "y": t.y,
-                                    "w": t.w,
-                                    "h": t.h,
-                                })
-                            })
-                            .collect();
-                        let target = jump_idx.and_then(|req| {
-                            if ranked.is_empty() {
-                                return None;
-                            }
-                            let idx = req.min(ranked.len() - 1);
-                            entry.top_index = Some(idx);
-                            let (ti, val) = ranked[idx];
-                            let t = &m.tiles[ti];
-                            let cx = f64::from(t.x) + f64::from(t.w) * 0.5;
-                            let cy = f64::from(t.y) + f64::from(t.h) * 0.5;
-                            Some((
-                                cx,
-                                cy,
-                                f64::from(t.w),
-                                f64::from(t.h),
-                                serde_json::json!({
-                                    "rank": idx,
-                                    "index": ti,
-                                    "value": val,
-                                    "x": t.x,
-                                    "y": t.y,
-                                    "w": t.w,
-                                    "h": t.h,
-                                }),
-                            ))
-                        });
-                        (items, target)
-                    }
-                    PredictionData::Points(p) => {
-                        let mut ranked: Vec<(usize, f32)> = p
-                            .points
-                            .iter()
-                            .enumerate()
-                            .filter_map(|(i, pt)| pt.score.is_finite().then_some((i, pt.score)))
-                            .collect();
-                        ranked.sort_by(|a, b| {
-                            b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal)
-                        });
-                        let items: Vec<Value> = ranked
-                            .iter()
-                            .take(limit)
-                            .enumerate()
-                            .map(|(rank, &(pi, score))| {
-                                let pt = &p.points[pi];
-                                serde_json::json!({
-                                    "rank": rank,
-                                    "index": pi,
-                                    "score": score,
-                                    "x": pt.x,
-                                    "y": pt.y,
-                                    "class": pt.class,
-                                })
-                            })
-                            .collect();
-                        let target = jump_idx.and_then(|req| {
-                            if ranked.is_empty() {
-                                return None;
-                            }
-                            let idx = req.min(ranked.len() - 1);
-                            entry.top_index = Some(idx);
-                            let (pi, score) = ranked[idx];
-                            let pt = &p.points[pi];
-                            Some((
-                                f64::from(pt.x),
-                                f64::from(pt.y),
-                                f64::from(pt.radius.max(32.0)) * 2.0,
-                                f64::from(pt.radius.max(32.0)) * 2.0,
-                                serde_json::json!({
-                                    "rank": idx,
-                                    "index": pi,
-                                    "score": score,
-                                    "x": pt.x,
-                                    "y": pt.y,
-                                    "class": pt.class,
-                                }),
-                            ))
-                        });
-                        (items, target)
+                let ranked = entry.ranked();
+                // Where one is, and what to say about it.
+                let data = &entry.layer.data;
+                let place = |rank: usize| -> JumpTarget {
+                    let (i, val) = ranked[rank];
+                    match data {
+                        PredictionData::Map(m) => {
+                            let t = &m.tiles[i];
+                            let [cx, cy] = t.center();
+                            let info = serde_json::json!({
+                                "rank": rank,
+                                "index": i,
+                                "value": val,
+                                "x": t.x,
+                                "y": t.y,
+                                "w": t.w,
+                                "h": t.h,
+                            });
+                            (cx, cy, f64::from(t.w), f64::from(t.h), info)
+                        }
+                        PredictionData::Points(p) => {
+                            let pt = &p.points[i];
+                            let side = f64::from(pt.radius.max(32.0)) * 2.0;
+                            let info = serde_json::json!({
+                                "rank": rank,
+                                "index": i,
+                                "score": val,
+                                "x": pt.x,
+                                "y": pt.y,
+                                "class": pt.class,
+                            });
+                            (f64::from(pt.x), f64::from(pt.y), side, side, info)
+                        }
                     }
                 };
+                let items: Vec<Value> = (0..ranked.len().min(limit)).map(|r| place(r).4).collect();
+                let rank = jump_idx.filter(|_| !ranked.is_empty());
+                let rank = rank.map(|i| i.min(ranked.len() - 1));
+                let target = rank.map(place);
+                if rank.is_some() {
+                    entry.top_index = rank;
+                }
                 let jumped = if let Some((cx, cy, w, h, info)) = target {
                     if let Some(vp) = &mut s.viewport {
                         vp.center = Vec2::new(cx, cy);
@@ -5614,6 +5543,7 @@ impl Viewer for State {
                         let want = (cw / (w.max(1.0) * 4.0)).min(ch / (h.max(1.0) * 4.0));
                         vp.zoom = want.clamp(0.01, 4.0);
                     }
+                    s.predictions.pinned = Some([cx as f32, cy as f32]);
                     s.auto_fit = None;
                     self.ctx.request_repaint();
                     Some(info)

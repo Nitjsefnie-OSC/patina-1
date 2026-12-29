@@ -21,7 +21,7 @@
       return { p, display, range, opacity, threshold, what, prov };
     }),
   );
-  const maps = $derived(layers.filter((l) => l.kind === "map"));
+  const maps = $derived(layers.filter((l) => l.kind === "map" && l.provenance?.method !== "compare"));
   const editable = $derived(!viewOnly());
 
   const COLORMAPS = [
@@ -50,7 +50,7 @@
   }
 
   function jumpTop(p, delta) {
-    const total = p.count ?? 0;
+    const total = p.shown ?? p.count ?? 0;
     if (!total) return;
     // The first press goes to the best one.
     const next = p.top_index == null ? 0 : Math.max(0, Math.min(total - 1, p.top_index + delta));
@@ -80,7 +80,7 @@
             flip={() => setLayer(p.id, { visible: p.visible === false })}
           />
           <strong class="pred-name" title={p.id}>{p.name}</strong>
-          <small class="pred-count">{(p.count ?? 0).toLocaleString()} {what}{p.count === 1 ? "" : "s"}</small>
+          <small class="pred-count">{(p.shown ?? p.count) < p.count ? `${p.shown.toLocaleString()} of ` : ""}{(p.count ?? 0).toLocaleString()} {what}{p.count === 1 ? "" : "s"}</small>
         </div>
 
         {#if !p.provenance?.reviewed}
@@ -160,7 +160,7 @@
             {/if}
 
             <div class="pred-actions">
-              {#if (p.count ?? 0) > 0}
+              {#if (p.shown ?? p.count ?? 0) > 0}
                 <button
                   type="button"
                   class="quiet"
@@ -232,9 +232,7 @@
   .pred-name {
     flex: 1;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
     font-size: 13px;
   }
   .pred-count {
