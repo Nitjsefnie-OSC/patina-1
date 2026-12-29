@@ -257,6 +257,7 @@ async function look(size, r) {
       await link.waitFor({ timeout: 20_000 });
       const loaded = await link.locator("img").evaluate((i) => (i.scrollIntoView(), i.decode().then(() => true, () => false)));
       check(loaded, `${at}: the front page's picture of the run does not load`);
+      check(/view=[\d.]+,[\d.]+,[\d.]+&gene=PTPRC/.test(await link.getAttribute("href")), `${at}: the front page does not open its run at the place it shows`);
       await link.click();
       await until("the gene the front page chose", () => window.patina.page()?.slide?.color_by?.column === "Gene: PTPRC");
     }
