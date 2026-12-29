@@ -1457,13 +1457,40 @@ pub fn second_check_of(slide: &Slide) -> Option<SecondCheck<'_>> {
     ))
 }
 
+/// Why the sheet can't be confirmed by a second check yet, with how much is
+/// left: a check covers every question, as a sign-off does.
+pub fn unconfirmable(sheet: &Sheet) -> Option<String> {
+    let o = sheet.outcome();
+    if o.answered < o.total {
+        let n = o.total - o.answered;
+        return Some(format!(
+            "{} still need{} an answer",
+            plural(n, "question"),
+            if n == 1 { "s" } else { "" }
+        ));
+    }
+    (o.unsure > 0).then(|| {
+        format!(
+            "{} answered unsure: change the answer, or send the slide back",
+            if o.unsure == 1 {
+                "1 question is".to_owned()
+            } else {
+                format!("{} questions are", o.unsure)
+            }
+        )
+    })
+}
+
 /// What a second check writes: pairs to set, keys to remove and, when it
 /// sends the slide back, the PHI status it returns to. Refused unless the
-/// slide is signed off, by the person who signed it, or with no reason for
-/// a send-back.
+/// slide is signed off, by the person who signed it, with a question on the
+/// sheet still open for a confirmation, or with no reason for a send-back.
+/// On a copy nobody signed off itself, its maker is the one who can't: who
+/// signed the original off may (decided in #773).
 #[allow(clippy::type_complexity)]
 pub fn second_check(
     slide: &Slide,
+    sheet: &Sheet,
     by: &str,
     at: Option<String>,
     verdict: Verdict,
@@ -1473,10 +1500,23 @@ pub fn second_check(
         return Err("only a signed-off slide can have a second check".into());
     }
     if review::pair(slide, review::KEY_BY) == Some(by) {
-        return Err("a second check is by someone other than the person who signed it off".into());
+        let carried = sheet.copy.as_ref().is_some_and(|c| !c.signed_itself);
+        return Err(format!(
+            "a second check is by someone other than the person who {}",
+            if carried {
+                "made the copy"
+            } else {
+                "signed it off"
+            }
+        ));
     }
     if review::pair(slide, KEY_SECOND) == Some(Verdict::Confirm.id()) {
         return Err("this slide's second check is done already".into());
+    }
+    if verdict == Verdict::Confirm
+        && let Some(why) = unconfirmable(sheet)
+    {
+        return Err(format!("this slide can't be confirmed yet: {why}"));
     }
     let note = note.map(|n| n.trim().to_owned()).filter(|n| !n.is_empty());
     if verdict == Verdict::SendBack && note.is_none() {
@@ -1544,9 +1584,10 @@ pub async fn write_second_check(
     verdict: Verdict,
     note: Option<String>,
 ) -> crate::Result<Option<&'static str>> {
-    let s = store.get_slide(project, slide).await?;
-    let (pairs, remove, status) = second_check(&s, by, crate::time::now_rfc3339(), verdict, note)
-        .map_err(crate::PatinaError::Forbidden)?;
+    let (s, sheet) = load(store, project, slide).await?;
+    let (pairs, remove, status) =
+        second_check(&s, &sheet, by, crate::time::now_rfc3339(), verdict, note)
+            .map_err(crate::PatinaError::Forbidden)?;
     store
         .set_metadata(project, std::slice::from_ref(slide), review::SOURCE, &pairs)
         .await?;
@@ -2266,5 +2307,53 @@ mod tests {
         let sheet = build(&s, &features());
         assert_eq!(sheet.signed_off.unwrap().by.as_deref(), Some("cyd"));
         assert!(sheet.copy.unwrap().signed_itself);
+    }
+
+    /// #773: a second check covers the whole sheet, and a copy's is by
+    /// anyone but its maker.
+    #[test]
+    fn a_second_check_waits_for_every_answer() {
+        let mut copy = slide(
+            report(),
+            &[("field:tiff/ifd[0]/tag 270/aperio/Date", "keep")],
+        );
+        for (k, v) in [
+            (KEY_OUTCOME, "deidentified"),
+            (crate::work::KEY_COPY_PROFILE, "p"),
+            (KEY_COPY_SIGNED_BY, "ann"),
+            (review::KEY_BY, "bob"),
+        ] {
+            copy.metadata.push(KeyValue {
+                key: k.into(),
+                value: v.into(),
+                source: review::SOURCE.into(),
+            });
+        }
+        let mut sheet = build(&copy, &features());
+        let left = sheet.outcome().total - sheet.outcome().answered;
+        assert!(left > 1);
+        let check = |sheet: &Sheet, by: &str, v: Verdict| {
+            second_check(&copy, sheet, by, None, v, Some("why".into())).map(|_| ())
+        };
+        let why = check(&sheet, "cyd", Verdict::Confirm).unwrap_err();
+        assert!(
+            why.contains(&format!("{left} questions still need an answer")),
+            "{why}"
+        );
+        // Sending it back needs no answers.
+        check(&sheet, "cyd", Verdict::SendBack).unwrap();
+
+        for i in &mut sheet.items {
+            i.answer.get_or_insert(Answer::Dismiss);
+        }
+        // The original's signer may check a copy that bob made.
+        for by in ["cyd", "ann"] {
+            check(&sheet, by, Verdict::Confirm).unwrap();
+        }
+        let why = check(&sheet, "bob", Verdict::Confirm).unwrap_err();
+        assert!(why.contains("made the copy"), "{why}");
+        sheet.items[0].answer = Some(Answer::Unsure);
+        let why = check(&sheet, "cyd", Verdict::Confirm).unwrap_err();
+        assert!(why.contains("1 question is answered unsure"), "{why}");
     }
 }

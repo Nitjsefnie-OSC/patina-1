@@ -57,7 +57,8 @@ comes later.
 - **Questions** show the agent's suggested answers as buttons, and a reply box. A reply is saved
   as a note the agent reads back with `notes.list`.
 - **Pins** on the slide, numbered like the cards, with a dashed outline of the region; hover a
-  pin for the note. View > Show agent notes hides them.
+  pin for the note, or press it to open the note in the panel (in the browser, under **Review**).
+  View > Show agent notes hides them.
 - **Focus box**: a labelled box where the agent is looking, from `notes.focus` or when the agent
   moves the view or captures a region. It fades after 10 seconds.
 - **Pause, Resume and Stop** under each agent session. Paused, the agent's next calls to this

@@ -8251,9 +8251,18 @@ impl ViewerApp {
                 )
                 .labelled_by(l.id);
                 ui.data_mut(|d| d.insert_temp(id, note.clone()));
+                // A check covers every question, as a sign-off does.
+                let waits = patina_core::review_sheet::unconfirmable(sheet);
+                if let Some(why) = &waits {
+                    ui.colored_label(WARNING, format!("Before you can confirm: {why}."));
+                }
                 ui.horizontal_wrapped(|ui| {
                     if ui
-                        .add(egui::Button::new("Confirm sign-off").selected(true))
+                        .add_enabled(
+                            waits.is_none(),
+                            egui::Button::new("Confirm sign-off").selected(true),
+                        )
+                        .on_disabled_hover_text(waits.as_deref().unwrap_or_default())
                         .clicked()
                     {
                         run = Some((
@@ -9524,10 +9533,39 @@ impl ViewerApp {
             }
             out
         };
-        self.pending.extend(tools.edits);
+        // A click on a note's pin opens the note, and picks nothing under it.
+        let pin = response
+            .interact_pointer_pos()
+            .filter(|_| {
+                response.clicked() && st.tool == Tool::Move && !st.hidden.contains(&Layer::Notes)
+            })
+            .and_then(|p| {
+                let to_screen = |p: [f64; 2]| {
+                    let q = vp.slide_to_screen(Vec2::new(p[0], p[1]), screen);
+                    Pos2::new(q.x as f32, q.y as f32)
+                };
+                // A finger is less exact than a mouse.
+                let reach = if ctx.input(|i| i.any_touches() || i.has_touch_screen()) {
+                    22.0
+                } else {
+                    12.0
+                };
+                s.notes.pin_under(&to_screen, p, reach)
+            });
+        let on_pin = pin.is_some();
+        if let Some(id) = pin {
+            s.notes.pick(id);
+            // In the browser the page shows the note.
+            if !shell {
+                st.hidden.remove(&Layer::NotesPanel);
+            }
+        } else {
+            self.pending.extend(tools.edits);
+        }
         // A click on a detection (and no annotation) selects it in the
         // measurement table, as in QuPath.
         if response.clicked()
+            && !on_pin
             && st.tool == Tool::Move
             && !st.hidden.contains(&Layer::Detections)
             && !s.detections.is_empty()
@@ -10230,6 +10268,10 @@ impl ViewerApp {
                 // Agent notes: bumped on every change, and the count.
                 "notes_rev": sl.notes.generation,
                 "notes": sl.notes.set.notes.len(),
+                // The note whose pin was pressed last; `n` goes up each time.
+                "note_picked": sl.notes.picked.as_ref().map(|(id, n)| {
+                    serde_json::json!({ "id": id, "n": n })
+                }),
                 "size": [sl.info().width(), sl.info().height()],
                 "mpp": sl.info().microns_per_pixel,
                 "hidden_cells": s.det_filter.hidden_classes,

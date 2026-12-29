@@ -1,0 +1,27 @@
+rule = "PAR-1"
+title = "Pressing a note's pin on the slide opens the note, and picks nothing under it"
+issue = 699
+start = "multiplex"
+
+[[steps]]
+run = { command = "objects.add", args = { rectangle = [19000, 14000, 2000, 2000] } }
+
+[[steps]]
+run = { command = "objects.select", args = { ids = [] } }
+
+[[steps]]
+run = { command = "notes.post", args = { kind = "observation", text = "Is this necrosis?", anchor = { point = [20000, 15000] } } }
+
+[[steps]]
+run = { command = "notes.panel", args = { open = false } }
+not_see = ["Is this necrosis?"]
+
+[[steps]]
+run = { command = "view.set", args = { center = [20000, 15000], zoom = 0.1 } }
+
+# The pin stands just above its point, which is in the middle of the canvas, not
+# of what the cards leave free.
+[[steps]]
+click_slide = [0.324, 0.443]
+see = ["Is this necrosis?"]
+expect = { annotations = 1, selected = [] }
