@@ -5,6 +5,7 @@
 //! test set is opened by itself, scored by the mean of all networks, and
 //! every look at it is written down.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -79,6 +80,22 @@ pub struct Opened {
 struct Baselines {
     average: Fit,
     clinical: Option<(Vec<Coding>, Fit)>,
+}
+
+/// What a fold leaves behind once it is done, beside its network. A training
+/// that was stopped goes on after the last of these.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct Fold {
+    /// What it was made with. A fold made with anything else is not used.
+    locked: String,
+    encoder: Option<String>,
+    dim: usize,
+    learning: Learning,
+    clinical: Vec<String>,
+    seconds: f64,
+    baselines: Baselines,
+    /// Its own patients, whom its models have not seen.
+    scores: Vec<Score>,
 }
 
 /// All slides of a patient, one after another.
@@ -211,7 +228,6 @@ pub fn train(
             t.trained
         ));
     }
-    let start = Instant::now();
     let times = before.map_or(0, |t| t.times) + 1;
     let device = patina_analysis::device::device();
     let keep = models(folder, times);
@@ -223,13 +239,31 @@ pub fn train(
         return Err("the locked places are not of these patients".into());
     }
     let read = |i: usize| tiles_of(all[i], made.dim);
-    let averages: Vec<Vec<f64>> = (0..all.len())
-        .map(|i| Ok(average(&read(i)?)))
-        .collect::<Result<_>>()?;
-    say(format!("Read the slides of {} patients", all.len()));
-
-    let mut scores: Vec<Option<Score>> = vec![None; all.len()];
+    let encoder = made.encoder.clone().or_else(|| recipe.encoder.clone());
+    let network = |fold: usize| keep.join(format!("fold-{fold}.safetensors"));
+    let mut averages: Vec<Vec<f64>> = Vec::new();
+    let mut finished: Vec<Fold> = Vec::new();
     for fold in 1..=recipe.split.folds {
+        let record = keep.join(format!("fold-{fold}.json"));
+        if let Some(f) = load::<Fold>(&record)?
+            && network(fold).is_file()
+            && f.locked == locked.locked
+            && f.encoder == encoder
+            && f.dim == made.dim
+            && f.learning == recipe.learning
+            && f.clinical == recipe.clinical
+        {
+            say(format!("Fold {fold} was finished before"));
+            finished.push(f);
+            continue;
+        }
+        let start = Instant::now();
+        if averages.is_empty() {
+            averages = (0..all.len())
+                .map(|i| Ok(average(&read(i)?)))
+                .collect::<Result<_>>()?;
+            say(format!("Read the slides of {} patients", all.len()));
+        }
         let (mine, others): (Vec<usize>, Vec<usize>) =
             (0..all.len()).partition(|i| folds[*i] == fold);
         let from: Vec<_> = others.iter().map(|i| (all[*i], &averages[*i])).collect();
@@ -249,8 +283,9 @@ pub fn train(
                 ));
             },
         )?;
+        let mut scores = Vec::new();
         for i in mine {
-            scores[i] = Some(Score {
+            scores.push(Score {
                 patient: all[i].name.clone(),
                 positive: all[i].positive,
                 hospital: all[i].hospital.clone(),
@@ -260,21 +295,41 @@ pub fn train(
                 clinical: baselines.clinical(all[i]),
             });
         }
-        net.save(&keep.join(format!("fold-{fold}.safetensors")))?;
-        save(&keep.join(format!("fold-{fold}.json")), &baselines)?;
+        net.save(&network(fold))?;
+        let done = Fold {
+            locked: locked.locked.clone(),
+            encoder: encoder.clone(),
+            dim: made.dim,
+            learning: recipe.learning.clone(),
+            clinical: recipe.clinical.clone(),
+            seconds: start.elapsed().as_secs_f64(),
+            baselines,
+            scores,
+        };
+        save(&record, &done)?;
+        finished.push(done);
     }
-    let scores: Vec<Score> = scores.into_iter().flatten().collect();
+    let seconds = finished.iter().map(|f| f.seconds).sum();
+    let mut of: BTreeMap<String, Score> = finished
+        .into_iter()
+        .flat_map(|f| f.scores)
+        .map(|s| (s.patient.clone(), s))
+        .collect();
+    let scores: Vec<Score> = all.iter().filter_map(|p| of.remove(&p.name)).collect();
+    if scores.len() != all.len() {
+        return Err("the finished folds do not cover these patients".into());
+    }
     let done = Trained {
         trained: now(),
         locked: locked.locked.clone(),
         times,
-        encoder: made.encoder.clone().or_else(|| recipe.encoder.clone()),
+        encoder,
         dim: made.dim,
         learning: recipe.learning.clone(),
         clinical: recipe.clinical.clone(),
         sensitivity: recipe.sensitivity,
         cut_off: cut_off(&scores, recipe.sensitivity),
-        seconds: start.elapsed().as_secs_f64(),
+        seconds,
         scores,
     };
     save(&folder.join(TRAINED), &done)?;
@@ -300,7 +355,10 @@ pub fn test(patients: &Patients, folds: usize, made: &About, folder: &Path) -> R
         let baselines = from.join(format!("fold-{fold}.json"));
         let missing = || format!("{} is missing", baselines.display());
         let net = Attention::load(&from.join(format!("fold-{fold}.safetensors")), &device)?;
-        nets.push((net, load::<Baselines>(&baselines)?.ok_or_else(missing)?));
+        nets.push((
+            net,
+            load::<Fold>(&baselines)?.ok_or_else(missing)?.baselines,
+        ));
     }
     let mean = |v: Vec<f64>| v.iter().sum::<f64>() / v.len() as f64;
     let mut scores = Vec::new();

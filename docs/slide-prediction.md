@@ -93,8 +93,8 @@ from the weighted average. Two simpler models are trained beside it: one on the 
 columns. **If the attention model isn't better than those, the slides' details added nothing.**
 
 Allow a few hours for some hundreds of patients on an ordinary computer. A step on 4,096 tiles of 1,536 numbers took about 0.4
-seconds on a cloud machine with 4 processors, and 500 patients at the usual settings need about 40,000 steps. Training that is
-stopped starts from the beginning.
+seconds on a cloud machine with 4 processors, and 500 patients at the usual settings need about 40,000 steps. If training is
+stopped, run the same command again: it goes on after the last fold it finished, unless a setting changed.
 
 Training again needs `--again`. The report says how often a study was trained.
 
