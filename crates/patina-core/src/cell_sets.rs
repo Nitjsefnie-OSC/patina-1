@@ -18,8 +18,9 @@ use crate::analysis::{Region, run_name, runs_behind};
 use crate::multiplex::cohen_kappa;
 use crate::prediction::{
     KeptCells, PredictionData, PredictionDisplay, PredictionLayer, PredictionProvenance,
-    slugify_layer_id,
+    PredictionSummary, slugify_layer_id,
 };
+use crate::{PatinaError, ProjectId, ProjectStore, SlideId};
 
 /// What a set of cells is called: what a person named it, or else the model
 /// that found the newest of its cells.
@@ -98,6 +99,94 @@ pub fn holds(kept: &Detections, cells: &Detections, which: &[usize]) -> bool {
             let v = cells.value(i, c);
             v.is_nan() || there.is_some_and(|there| kept.value(k, there) == v)
         })
+    })
+}
+
+/// Before a `run` in `region` puts its cells in the place of these: if that
+/// would take away another model's cells which no kept set has, the layer
+/// that keeps them. `kept` are the sets there are, `load` reads one.
+pub async fn before_run<F>(
+    cells: &Detections,
+    region: &Region,
+    run: &serde_json::Value,
+    kept: &[PredictionSummary],
+    load: impl Fn(String) -> F,
+    by: &str,
+) -> crate::Result<Option<PredictionLayer>>
+where
+    F: Future<Output = crate::Result<Option<Arc<Detections>>>>,
+{
+    let lost = replaced(cells, region, run_name(run));
+    if lost.is_empty() {
+        return Ok(None);
+    }
+    let sets = kept.iter().filter(|s| s.kind == "cells");
+    for s in sets.filter(|s| s.count >= lost.len()) {
+        if load(s.id.clone())
+            .await?
+            .is_some_and(|k| holds(&k, cells, &lost))
+        {
+            return Ok(None);
+        }
+    }
+    let name = free_name(&name_of(cells), |id| kept.iter().any(|s| s.id == id));
+    let at = crate::time::now_rfc3339().unwrap_or_default();
+    Ok(Some(keep(cells, &name, by, &at)))
+}
+
+/// [`before_run`] for a slide of a project, where the layer is saved too.
+pub async fn keep_before_run(
+    store: &dyn ProjectStore,
+    (project, slide): (&ProjectId, &SlideId),
+    cells: &Detections,
+    region: &Region,
+    run: &serde_json::Value,
+    by: &str,
+) -> crate::Result<Option<PredictionLayer>> {
+    if cells.is_empty() {
+        return Ok(None);
+    }
+    let kept = store.list_predictions(project, slide).await?;
+    let load = |id: String| async move {
+        let bytes = store.load_prediction(project, slide, &id).await?;
+        let layer = bytes.map(|b| PredictionLayer::decode(&b)).transpose();
+        Ok(layer.map_err(PatinaError::Backend)?.and_then(cells_of))
+    };
+    let layer = before_run(cells, region, run, &kept, load, by).await?;
+    if let Some(l) = &layer {
+        let bytes = Some(l.encode());
+        store.save_prediction(project, slide, &l.id, bytes).await?;
+    }
+    Ok(layer)
+}
+
+/// The cells of a layer that keeps some.
+pub fn cells_of(layer: PredictionLayer) -> Option<Arc<Detections>> {
+    match layer.data {
+        PredictionData::Cells(KeptCells(cells)) => Some(cells),
+        _ => None,
+    }
+}
+
+/// The rectangles in which cells were looked for, or `None` when that isn't
+/// known for some of them (imported cells, say).
+pub fn searched(cells: &Detections) -> Option<Vec<[f64; 4]>> {
+    let runs = runs_behind(cells, |_| true);
+    // One that found nothing also looked.
+    let all = cells.runs.iter().filter(|r| run_name(r).is_some());
+    if runs.iter().any(|(run, _)| run.is_none()) {
+        return None;
+    }
+    all.map(|r| serde_json::from_value(r["region"].clone()).ok())
+        .collect()
+}
+
+/// Whether a point is in a place that [`searched`] gave.
+pub fn within(places: Option<&[[f64; 4]]>, c: [f32; 2]) -> bool {
+    let [x, y] = c.map(f64::from);
+    places.is_none_or(|p| {
+        p.iter()
+            .any(|b| (b[0]..=b[2]).contains(&x) && (b[1]..=b[3]).contains(&y))
     })
 }
 
@@ -302,6 +391,19 @@ mod tests {
         assert_eq!(free_name("New", |id| taken.iter().any(|t| t == id)), "New");
         let next = free_name("A b", |id| taken.iter().any(|t| t == id));
         assert_eq!(next, "A b (2)");
+    }
+
+    #[test]
+    fn sets_are_compared_only_where_both_looked() {
+        let mut d = Detections::new();
+        run(&mut d, "A", ALL, &[(10.0, 10.0)]);
+        assert_eq!(searched(&d), None, "the run doesn't say");
+        d.runs[0]["region"] = serde_json::json!([0, 0, 100, 100]);
+        let places = searched(&d).unwrap();
+        assert!(within(Some(&places), [100.0, 5.0]));
+        assert!(!within(Some(&places), [101.0, 5.0]));
+        assert!(within(None, [101.0, 5.0]));
+        assert_eq!(searched(&at(&[(1.0, 1.0)])), None, "imported");
     }
 
     #[test]

@@ -41,6 +41,8 @@ impl PredictionEntry {
         let (ranges, grid) = match &layer.data {
             PredictionData::Map(m) => (m.channel_ranges(), m.grid_layout()),
             PredictionData::Points(p) => (vec![p.score_range()], None),
+            // Kept with the cells: see cell_sets.rs.
+            PredictionData::Cells(_) => (Vec::new(), None),
         };
         Self {
             fingerprint: layer.content_fingerprint(),
@@ -65,6 +67,7 @@ impl PredictionEntry {
         let (kind, count, channels) = match &self.layer.data {
             PredictionData::Map(m) => ("map", m.tiles.len(), m.channels.as_slice()),
             PredictionData::Points(p) => ("points", p.points.len(), [].as_slice()),
+            PredictionData::Cells(c) => ("cells", c.0.len(), [].as_slice()),
         };
         json!({
             "id": self.layer.id,
@@ -262,6 +265,7 @@ pub fn paint(
             continue;
         }
         match &entry.layer.data {
+            PredictionData::Cells(_) => {}
             PredictionData::Map(map) => {
                 if map.tiles.is_empty() || map.channels.is_empty() {
                     continue;
@@ -621,6 +625,7 @@ pub fn panel_section(
                     let count_text = match &layer.data {
                         PredictionData::Map(m) => format!("{} tiles", m.tiles.len()),
                         PredictionData::Points(p) => format!("{} points", p.points.len()),
+                        PredictionData::Cells(c) => format!("{} cells", c.0.len()),
                     };
                     ui.weak(count_text);
                 });
@@ -739,12 +744,14 @@ pub fn panel_section(
                 let total = match &layer.data {
                     PredictionData::Map(m) => m.tiles.len(),
                     PredictionData::Points(p) => p.points.len(),
+                    PredictionData::Cells(_) => 0,
                 };
                 ui.horizontal(|ui| {
                     if total > 0 {
                         let what = match &layer.data {
                             PredictionData::Map(_) => "Top tile",
                             PredictionData::Points(_) => "Top point",
+                            PredictionData::Cells(_) => "Top cell",
                         };
                         if ui.small_button(format!("{what} ◀")).clicked() {
                             let next = entry.top_index.map_or(0, |i| i.saturating_sub(1));

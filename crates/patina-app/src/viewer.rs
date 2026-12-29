@@ -41,12 +41,14 @@ mod alignments;
 #[cfg(not(target_arch = "wasm32"))]
 mod anatomy;
 mod asks;
+mod cell_sets;
 mod compare;
 #[cfg(not(target_arch = "wasm32"))]
 mod features;
 #[cfg(not(target_arch = "wasm32"))]
 mod guide;
 mod history;
+pub use history::cells as count_cells;
 #[cfg(not(target_arch = "wasm32"))]
 mod sections;
 mod work_mode;
@@ -479,6 +481,8 @@ struct OpenSlide {
     detections: Detections,
     /// First-class prediction layers (score maps and scored points).
     predictions: crate::predictions::PredictionState,
+    /// Sets of cells kept beside the current ones.
+    cell_sets: crate::cell_sets::KeptSets,
     /// Explore plots and density layers (view state, not saved).
     explore: patina_core::explore::ExploreState,
     blackout: crate::blackout::Blackout,
@@ -540,6 +544,7 @@ impl OpenSlide {
             annotations: Annotations::new(actions::id_seed()),
             detections: Detections::new(),
             predictions: Default::default(),
+            cell_sets: Default::default(),
             explore: Default::default(),
             blackout: Default::default(),
             differ: Default::default(),
@@ -964,6 +969,8 @@ pub(crate) struct State {
     put_away: Vec<Layer>,
     /// Detection sources and classes switched off in the layer list.
     det_filter: analysis::DetectionFilter,
+    /// The set of cells being given another name in the panel.
+    renaming_set: crate::cell_sets::Renaming,
     /// Annotations coloured by person, and whose are hidden.
     people: patina_core::people::PeopleView,
     /// Whether slide QC's outlines show, once someone has chosen.
@@ -1440,7 +1447,8 @@ impl State {
         }
         #[cfg(not(target_arch = "wasm32"))]
         if let Ok(summaries) = crate::loader::block_on(store.list_predictions(&id, &slide)) {
-            for sum in summaries {
+            s.cell_sets.follow(&summaries);
+            for sum in summaries.into_iter().filter(|s| s.kind != "cells") {
                 match crate::loader::block_on(store.load_prediction(&id, &slide, &sum.id)) {
                     Ok(Some(bytes)) => match patina_core::PredictionLayer::decode(&bytes) {
                         Ok(layer) => {
@@ -3343,6 +3351,10 @@ impl State {
                             self.remember_swapped(label, before);
                         }
                         self.hidden.remove(&Layer::Detections);
+                        if let Some(name) = job.status.result["kept"]["name"].as_str() {
+                            self.sync_predictions();
+                            self.notify(format!("The cells from before are kept as {name}"));
+                        }
                         if job.status.kind == "detect" {
                             self.hidden.remove(&Layer::MeasurementPanel);
                         }
@@ -3626,7 +3638,7 @@ impl State {
                     Err(e) => return Err(e.to_string()),
                 };
                 let mut new = Vec::new();
-                for s in &all {
+                for s in all.iter().filter(|s| s.kind != "cells") {
                     if have.contains(&s.fingerprint) {
                         continue;
                     }
@@ -3676,6 +3688,7 @@ impl State {
         match result {
             Ok(found) => {
                 s.predictions.keep(&found.all);
+                s.cell_sets.follow(&found.all);
                 for (layer, stored) in found.new {
                     s.predictions.absorb(layer, stored);
                 }
@@ -3727,7 +3740,8 @@ impl State {
             Err(e) => return log::warn!("prediction layers: {e}"),
         };
         s.predictions.keep(&list);
-        for sum in list {
+        s.cell_sets.follow(&list);
+        for sum in list.into_iter().filter(|s| s.kind != "cells") {
             if s.predictions.has(&sum) {
                 continue;
             }
@@ -4048,16 +4062,19 @@ impl State {
                     .is_some_and(|s| Arc::ptr_eq(&s.source, &run.source));
                 let summary = out.run.clone();
                 if same {
+                    let kept = self.keep_before_run(&run.region, &out.run);
                     let s = self.slide.as_mut().expect("checked");
                     let before = s.detections.clone();
                     let n = analysis::apply(&mut s.detections, &run.region, out);
-                    if n > 0 || s.detections.len() != before.len() {
-                        self.remember_swapped(format!("Find {}", history::cells(n)), before);
+                    let mut news = format!("{}: {n} objects in {secs:.1} s", run.label);
+                    if let Some(l) = kept.first().and_then(|k| k.now.as_ref()) {
+                        news += &format!(". The cells from before are kept as {}", l.name);
                     }
-                    self.notice = Some(Notice::news(format!(
-                        "{}: {n} objects in {secs:.1} s",
-                        run.label
-                    )));
+                    if n > 0 || s.detections.len() != before.len() {
+                        let cells = Some((before, s.detections.marks()));
+                        self.remember_sets(format!("Find {}", history::cells(n)), kept, cells);
+                    }
+                    self.notice = Some(Notice::news(news));
                     self.hidden.remove(&Layer::Detections);
                     self.hidden.remove(&Layer::MeasurementPanel);
                     self.log.push(
@@ -5392,6 +5409,10 @@ impl Viewer for State {
         Ok(self.transcripts.status())
     }
 
+    fn cell_sets(&mut self, op: &str, args: &Value) -> Result<Value, String> {
+        State::cell_sets(self, op, args)
+    }
+
     fn predictions(&mut self, op: &str, args: &Value) -> Result<Value, String> {
         use patina_core::prediction::{PredictionData, PredictionLayer};
 
@@ -5405,6 +5426,19 @@ impl Viewer for State {
             }
             "add" => {
                 let mut layer = PredictionLayer::from_json(args, None)?;
+                if matches!(layer.data, PredictionData::Cells(_)) {
+                    return Err("add a set of cells with cell-sets.add".into());
+                }
+                if self
+                    .slide
+                    .as_ref()
+                    .is_some_and(|s| s.cell_sets.has(&layer.id))
+                {
+                    return Err(format!(
+                        "the slide has a set of cells under the id {:?}: give this layer another name",
+                        layer.id
+                    ));
+                }
                 if layer.provenance.created_by.is_empty() {
                     layer.provenance.created_by = self.actor();
                 }
@@ -5491,6 +5525,7 @@ impl Viewer for State {
                     .ok_or_else(|| format!("no prediction layer {id:?}"))?;
                 type JumpTarget = (f64, f64, f64, f64, Value);
                 let (items, target): (Vec<Value>, Option<JumpTarget>) = match &entry.layer.data {
+                    PredictionData::Cells(_) => return Err("cells have no scores".into()),
                     PredictionData::Map(m) => {
                         let ch = entry
                             .layer
@@ -7135,6 +7170,7 @@ impl ViewerApp {
                 hidden,
                 put_away: Vec::new(),
                 det_filter: Default::default(),
+                renaming_set: None,
                 people: Default::default(),
                 color_afar: None,
                 qc_outlines: None,
@@ -10340,6 +10376,7 @@ impl ViewerApp {
             ),
         };
         if !st.hidden.contains(&Layer::Detections) {
+            s.cell_sets.paint(&painter, &vp, screen, st.draw.opacity);
             st.color_afar = analysis::paint(
                 &painter,
                 &s.detections,
@@ -10821,6 +10858,8 @@ impl ViewerApp {
                 // Prediction layers (score maps and scored points).
                 "predictions": sl.predictions.list_json(),
                 "predictions_rev": sl.predictions.generation,
+                // The current cells and the sets kept beside them.
+                "cell_sets": sl.cell_sets.json(&sl.detections),
                 "predictions_visible": !s.hidden.contains(&Layer::Predictions),
                 "size": [sl.info().width(), sl.info().height()],
                 "mpp": sl.info().microns_per_pixel,
@@ -11239,11 +11278,18 @@ impl ViewerApp {
         };
         let edits = annotate::layers(ui, &s.annotations, &mut st.draw, &mut layers, show);
         self.pending.extend(edits);
+        let editable = st
+            .project
+            .as_ref()
+            .is_none_or(|p| p.access.allows(patina_core::Action::Annotate));
+        self.pending.extend(crate::cell_sets::panel_section(
+            ui,
+            &s.cell_sets,
+            &s.detections,
+            &mut st.renaming_set,
+            editable,
+        ));
         if !s.predictions.is_empty() {
-            let editable = st
-                .project
-                .as_ref()
-                .is_none_or(|p| p.access.allows(patina_core::Action::Annotate));
             let all_on = !st.hidden.contains(&Layer::Predictions);
             for act in crate::predictions::panel_section(ui, &s.predictions, all_on, editable) {
                 match act {
@@ -14230,7 +14276,7 @@ impl State {
                 self.project_autosave(f64::INFINITY, true);
             }
             let kept = match &self.library {
-                Some(l) => crate::clusters::keep(l.store.as_ref(), &ready),
+                Some(l) => crate::clusters::keep(l.store.as_ref(), &ready, &l.store.actor()),
                 None => Err("the slide library is not open".into()),
             };
             if kept.is_ok() {
@@ -14241,6 +14287,7 @@ impl State {
                     && open
                 {
                     self.sync_open_detections(&ready.slide);
+                    self.sync_predictions();
                     self.remember_swapped("Find cells".to_owned(), cells.clone());
                 }
                 self.project_changed();
