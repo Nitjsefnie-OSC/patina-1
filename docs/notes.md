@@ -9,6 +9,9 @@ On a Patina server, the notes are under **Review** in the browser and in the **N
 Mac app:
 
 - **Add note** keeps what you write with the selected annotations or the part of the slide in view.
+  In the browser that is what was selected or in view when you began to write. If you look elsewhere
+  meanwhile, the note says so and offers to move. Your words stay until you send them, reload the
+  page or sign out.
   Everyone who can open the project can read it.
 - **Reply** answers a note, one from an agent too. Replies stay under the note they answer.
 - **@** and a name mentions someone who can open the project. The note waits under **Mentions** in
@@ -57,7 +60,8 @@ comes later.
 - **Questions** show the agent's suggested answers as buttons, and a reply box. A reply is saved
   as a note the agent reads back with `notes.list`.
 - **Pins** on the slide, numbered like the cards, with a dashed outline of the region; hover a
-  pin for the note. View > Show agent notes hides them.
+  pin for the note, or press it to open the note in the panel (in the browser, under **Review**).
+  View > Show agent notes hides them.
 - **Focus box**: a labelled box where the agent is looking, from `notes.focus` or when the agent
   moves the view or captures a region. It fades after 10 seconds.
 - **Pause, Resume and Stop** under each agent session. Paused, the agent's next calls to this

@@ -16,6 +16,7 @@ members = [
     "crates/patina-radiology",
     "crates/patina-radiomics",
     "crates/patina-cohort",
+    "crates/patina-predict",
     "crates/patina-anatomy",
     "crates/patina-methods",
     "crates/patina-dicom-store",
@@ -42,6 +43,7 @@ default-members = [
     "crates/patina-radiology",
     "crates/patina-radiomics",
     "crates/patina-cohort",
+    "crates/patina-predict",
     "crates/patina-anatomy",
     "crates/patina-methods",
     "crates/patina-dicom-store",
@@ -76,6 +78,7 @@ patina-figure = { path = "crates/patina-figure" }
 patina-radiology = { path = "crates/patina-radiology" }
 patina-radiomics = { path = "crates/patina-radiomics" }
 patina-cohort = { path = "crates/patina-cohort" }
+patina-predict = { path = "crates/patina-predict" }
 patina-anatomy = { path = "crates/patina-anatomy" }
 patina-dicom-store = { path = "crates/patina-dicom-store" }
 patina-dicom-codecs = { path = "crates/patina-dicom-codecs" }
@@ -124,6 +127,10 @@ opt-level = 3
 opt-level = 3
 # Runs 3D networks over whole scans.
 [profile.dev.package.patina-anatomy]
+opt-level = 3
+
+# Fits its regressions many times.
+[profile.dev.package.patina-predict]
 opt-level = 3
 
 # Runs slide QC's models, for the same reason.

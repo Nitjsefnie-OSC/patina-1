@@ -461,6 +461,14 @@ pub fn parse(v: &Value) -> Result<(Vec<Annotation>, Vec<PathClass>), String> {
     Ok((anns, classes))
 }
 
+/// True when a feature is locked (`properties.isLocked` or
+/// `properties.locked`).
+pub fn is_locked(f: &Value) -> bool {
+    ["isLocked", "locked"]
+        .iter()
+        .any(|k| f["properties"][k].as_bool() == Some(true))
+}
+
 #[cfg(test)]
 mod tests {
 

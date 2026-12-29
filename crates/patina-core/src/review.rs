@@ -280,12 +280,22 @@ pub fn candidate_features(new: &Value) -> Result<Vec<Value>, String> {
 
 /// A slide's saved features with earlier `Candidate` boxes replaced by
 /// `new`. Boxes a reviewer reclassified (to `Redact`, say) are no longer
-/// candidates and stay.
+/// candidates and stay, and so do locked ones.
 pub fn replace_candidates(saved: &Value, new: Vec<Value>) -> Value {
     let mut all: Vec<Value> = saved["features"].as_array().cloned().unwrap_or_default();
-    all.retain(|f| class_of(f) != Some(CANDIDATE_CLASS));
+    all.retain(|f| class_of(f) != Some(CANDIDATE_CLASS) || crate::geojson::is_locked(f));
     all.extend(new);
     json!({"type": "FeatureCollection", "features": all})
+}
+
+/// How many `Candidate` boxes [`replace_candidates`] keeps because they are
+/// locked.
+pub fn locked_candidates(saved: &Value) -> usize {
+    saved["features"].as_array().map_or(0, |all| {
+        all.iter()
+            .filter(|f| class_of(f) == Some(CANDIDATE_CLASS) && crate::geojson::is_locked(f))
+            .count()
+    })
 }
 
 /// File-name stems to look for a slide's candidates under: the whole name,
@@ -438,6 +448,14 @@ mod tests {
             .map(|f| class_of(f).unwrap())
             .collect();
         assert_eq!(classes, ["Redact", "Candidate"]);
+        // #765: a locked one stays, whichever name the lock has.
+        for lock in ["isLocked", "locked"] {
+            let mut saved = saved.clone();
+            saved["features"][0]["properties"][lock] = json!(true);
+            assert_eq!(locked_candidates(&saved), 1);
+            let out = replace_candidates(&saved, Vec::new());
+            assert_eq!(out["features"].as_array().unwrap().len(), 2);
+        }
         assert!(candidate_features(&json!({"type": "Point"})).is_err());
     }
 

@@ -292,7 +292,9 @@ fn a_second_reviewer_sends_back_then_confirms() {
         pollster::block_on(store.set_metadata(&project, std::slice::from_ref(id), source, &pairs))
             .unwrap();
     };
-    let clean = json!({"schema": 1, "status": "no_findings", "checked_at": "2026-12-14T10:00:00Z", "findings": [], "regions": []}).to_string();
+    let clean = json!({"schema": 1, "status": "no_findings", "checked_at": "2026-12-14T10:00:00Z", "findings": [
+        {"location": "tiff/ifd[0]/tag 270/aperio/Date", "kind": "date", "severity": "high", "excerpt": "12/0*/2*"}
+    ], "regions": []}).to_string();
     set(
         &copy,
         "phi",
@@ -334,6 +336,18 @@ fn a_second_reviewer_sends_back_then_confirms() {
             .save(out.join("copy-check.png"))
             .unwrap();
     }
+    // #773: not before the copy's own question has an answer.
+    let left = "Before you can confirm: 1 question still needs an answer.";
+    assert!(bob.query_by_label(left).is_some());
+    let confirm = bob.get_by_label("Confirm sign-off");
+    assert!(confirm.accesskit_node().is_disabled());
+    person(
+        &mut bob,
+        "review.answer",
+        json!({"key": DATE, "answer": "keep"}),
+    );
+    settle(&mut bob);
+    assert!(bob.query_by_label(left).is_none());
     bob.get_by_label("Confirm sign-off").click();
     settle(&mut bob);
     assert!(bob.query_by_label(waits).is_none());
