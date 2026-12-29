@@ -33,6 +33,7 @@
 - [Measuring outlines on CT](features.md)
 - [Cohort studies: tumour features and survival](cohorts.md)
 - [Adding a method](new-methods.md)
+    - [Outside methods: method.toml](outside-methods.md)
 
 # Work and review
 
