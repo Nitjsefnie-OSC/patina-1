@@ -893,6 +893,25 @@ const BEHAVIOURS = [
     },
   },
   {
+    rule: "WORD-3",
+    title: "Classify by one measurement waits until a measurement is chosen",
+    slide: "Multiplex",
+    async play(t) {
+      await t.run("analysis.detect", { detector: "nuclei-threshold", rect: [20000, 15000, 1500, 1000] });
+      await t.until("there are cells", async () => (await t.look()).cells > 0, 60000);
+      await t.task("Cells");
+      await t.page.getByText("Classify by one measurement").click({ timeout: 15000 });
+      const select = t.page.getByLabel("Measurement");
+      const button = t.button("Classify cells");
+      same("", await select.inputValue(), "nothing is chosen at first");
+      check(await button.isDisabled(), "Classify cells stays disabled until a measurement is chosen");
+      await select.selectOption("Nucleus: Area µm^2");
+      check(!(await button.isDisabled()), "Classify cells enables once a measurement is chosen");
+      await button.click();
+      await t.page.getByText(/Positive.*Negative|Negative.*Positive/).waitFor({ timeout: 10000 });
+    },
+  },
+  {
     rule: "PANE-5",
     title: "opening another patient's slide takes the earlier patient's slide away",
     async play(t) {
