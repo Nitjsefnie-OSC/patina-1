@@ -207,6 +207,10 @@ pub struct DetectorOutput {
 /// were added. The desktop app and the server both merge this way.
 pub fn merge_detections(dets: &mut Detections, region: &Region, out: DetectorOutput) -> usize {
     dets.remove_where(|_, c| region.contains([f64::from(c[0]), f64::from(c[1])]));
+    // None are left of the cells that were called this.
+    if dets.is_empty() {
+        dets.explore.name = None;
+    }
     let n = out.rows.len();
     dets.append(&out.columns, out.rows);
     // What only the replaced cells were measured in is gone with them: an

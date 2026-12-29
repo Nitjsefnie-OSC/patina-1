@@ -5,11 +5,101 @@
 //! first. That suits sets whose outlines differ in kind (a nucleus in one, a
 //! whole cell in the other), and stays quick on a whole slide. It says
 //! nothing about how well the outlines agree, and neither set is the truth.
+//!
+//! A slide has one current set, which is measured, classified and explored.
+//! The others are kept beside it as prediction layers ([`KeptCells`]), so
+//! that a run by another model takes nothing away ([`replaced`], [`holds`]).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
 
 use crate::Detections;
+use crate::analysis::{Region, run_name, runs_behind};
 use crate::multiplex::cohen_kappa;
+use crate::prediction::{
+    KeptCells, PredictionData, PredictionDisplay, PredictionLayer, PredictionProvenance,
+    slugify_layer_id,
+};
+
+/// What a set of cells is called: what a person named it, or else the model
+/// that found the newest of its cells.
+pub fn name_of(cells: &Detections) -> String {
+    if let Some(name) = &cells.explore.name {
+        return name.clone();
+    }
+    let runs = runs_behind(cells, |_| true);
+    let model = runs.into_iter().find_map(|(run, _)| run_name(run?));
+    model.unwrap_or("Imported cells").to_owned()
+}
+
+/// `name`, or with a number after it if a set of that name is `taken`. The
+/// ids are told apart too, as `"A b"` and `"A-b"` have the same one.
+pub fn free_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
+    let free = |n: &String| !taken(&slugify_layer_id(n));
+    let names = (2..).map(|k| format!("{name} ({k})"));
+    let mut names = std::iter::once(name.to_owned()).chain(names);
+    names.find(free).expect("there is always another number")
+}
+
+/// `cells` as a layer to keep beside the current set. They stay called
+/// `name` when they are the current ones again.
+pub fn keep(cells: &Detections, name: &str, by: &str, at: &str) -> PredictionLayer {
+    let mut cells = cells.clone();
+    cells.explore.name = Some(name.to_owned());
+    cells.select(None);
+    let method = runs_behind(&cells, |_| true)
+        .into_iter()
+        .find_map(|(run, _)| run_name(run?))
+        .unwrap_or_default()
+        .to_owned();
+    PredictionLayer {
+        id: slugify_layer_id(name),
+        name: name.to_owned(),
+        provenance: PredictionProvenance {
+            method,
+            created_by: by.to_owned(),
+            created_at: at.to_owned(),
+            ..PredictionProvenance::default()
+        },
+        display: PredictionDisplay::default(),
+        data: PredictionData::Cells(KeptCells(Arc::new(cells))),
+    }
+}
+
+/// The cells in `region` that a run of the model `by` would replace though
+/// that model did not find them.
+pub fn replaced(cells: &Detections, region: &Region, by: Option<&str>) -> Vec<usize> {
+    let inside: Vec<usize> = (0..cells.len())
+        .filter(|&i| region.contains(cells.centroid(i).map(f64::from)))
+        .collect();
+    let ids: HashSet<u64> = inside.iter().map(|&i| cells.items()[i].id).collect();
+    let runs = runs_behind(cells, |d| ids.contains(&d.id));
+    let same = |run: Option<&serde_json::Value>| by.is_some() && run.and_then(run_name) == by;
+    if runs.iter().all(|(run, _)| same(*run)) {
+        return Vec::new();
+    }
+    inside
+}
+
+/// Whether `kept` has all of these `cells` as they are, with their
+/// measurements, so that taking them off the slide loses nothing.
+pub fn holds(kept: &Detections, cells: &Detections, which: &[usize]) -> bool {
+    let at: HashMap<u64, usize> = kept.items().iter().map(|d| d.id).zip(0..).collect();
+    let columns: Vec<(usize, Option<usize>)> = (0..)
+        .zip(cells.columns())
+        .map(|(c, name)| (c, kept.column_index(name)))
+        .collect();
+    which.iter().all(|&i| {
+        let cell = &cells.items()[i];
+        let Some(&k) = at.get(&cell.id).filter(|&&k| kept.items()[k] == *cell) else {
+            return false;
+        };
+        columns.iter().all(|&(c, there)| {
+            let v = cells.value(i, c);
+            v.is_nan() || there.is_some_and(|there| kept.value(k, there) == v)
+        })
+    })
+}
 
 /// How far apart two centres may be and still be the same cell, when nobody
 /// says otherwise: about the radius of a small nucleus.
@@ -149,6 +239,113 @@ mod tests {
 
     fn at(cells: &[(f32, f32)]) -> Detections {
         set(&cells.iter().map(|&(x, y)| (x, y, None)).collect::<Vec<_>>())
+    }
+
+    /// What `model` finds at these places, put on the slide.
+    fn run(onto: &mut Detections, model: &str, region: [f64; 4], cells: &[(f32, f32)]) {
+        let found = at(cells);
+        let rows = found.items().iter().cloned().map(|d| (d, vec![1.5]));
+        let out = crate::analysis::DetectorOutput {
+            columns: vec!["Area".into()],
+            rows: rows.collect(),
+            run: serde_json::json!({ "model": model }),
+        };
+        crate::analysis::merge_detections(onto, &rect(region), out);
+    }
+
+    fn rect([x, y, x1, y1]: [f64; 4]) -> Region {
+        Region::rect(x, y, x1, y1)
+    }
+
+    const ALL: [f64; 4] = [0.0, 0.0, 1000.0, 1000.0];
+
+    #[test]
+    fn another_models_cells_are_the_ones_to_keep() {
+        let mut d = Detections::new();
+        run(&mut d, "A", ALL, &[(10.0, 10.0), (500.0, 500.0)]);
+        assert_eq!(name_of(&d), "A");
+        assert!(replaced(&d, &rect(ALL), Some("A")).is_empty());
+        assert_eq!(replaced(&d, &rect(ALL), Some("B")), [0, 1]);
+        let corner = rect([0.0, 0.0, 100.0, 100.0]);
+        assert_eq!(replaced(&d, &corner, Some("B")), [0]);
+        let empty = rect([700.0, 700.0, 800.0, 800.0]);
+        assert!(replaced(&d, &empty, Some("B")).is_empty());
+
+        // Once kept, another run beside it has nothing more to keep.
+        let kept = keep(&d, "A", "me", "");
+        let PredictionData::Cells(KeptCells(kept)) = &kept.data else {
+            panic!("not cells")
+        };
+        run(&mut d, "B", [0.0, 0.0, 100.0, 100.0], &[(12.0, 12.0)]);
+        let lost = replaced(&d, &rect(ALL), Some("B"));
+        assert_eq!(lost.len(), 2, "one of A is still there");
+        assert!(!holds(kept, &d, &lost), "B's cell isn't kept anywhere");
+        let old: Vec<usize> = (0..2).filter(|&i| d.items()[i].id == 1).collect();
+        assert!(holds(kept, &d, &old));
+        d.set_values(&["New".to_owned()], &[(old[0], vec![3.0])]);
+        assert!(!holds(kept, &d, &old), "it was measured since");
+    }
+
+    #[test]
+    fn imported_cells_and_renamed_sets_have_names() {
+        let mut d = at(&[(10.0, 10.0)]);
+        assert_eq!(name_of(&d), "Imported cells");
+        assert_eq!(replaced(&d, &rect(ALL), None), [0]);
+        d.explore.name = Some("Checked".into());
+        assert_eq!(name_of(&d), "Checked");
+        let back = Detections::decode(&d.encode()).unwrap();
+        assert_eq!(name_of(&back), "Checked");
+        run(&mut d, "B", ALL, &[(1.0, 1.0)]);
+        assert_eq!(name_of(&d), "B", "none of those called so are left");
+
+        let taken = ["a-b", "a-b-2"].map(|id| id.to_owned());
+        assert_eq!(free_name("New", |id| taken.iter().any(|t| t == id)), "New");
+        let next = free_name("A b", |id| taken.iter().any(|t| t == id));
+        assert_eq!(next, "A b (2)");
+    }
+
+    #[test]
+    fn a_kept_set_keeps_everything() {
+        let mut d = Detections::new();
+        run(&mut d, "A", ALL, &[(10.0, 10.0), (500.0, 500.0)]);
+        let genes = Arc::new(crate::genes::Genes::new(
+            vec![["1", "EPCAM", "Gene Expression"].map(str::to_owned)],
+            d.items().iter().map(|d| d.id).collect(),
+            vec!["a".into(), "b".into()],
+            |_| [(0, 3)],
+        ));
+        d.runs[0]["genes"] = genes.fingerprint().into();
+        assert!(d.set_genes(genes));
+
+        let layer = keep(&d, "First pass", "me", "2026-01-01T00:00:00Z");
+        let bytes = layer.encode();
+        let back = PredictionLayer::decode(&bytes).unwrap();
+        assert_eq!(back, layer);
+        let PredictionData::Cells(KeptCells(cells)) = &back.data else {
+            panic!("not cells")
+        };
+        assert_eq!(cells.items(), d.items());
+        assert_eq!(cells.value(1, 0), 1.5);
+        assert_eq!(cells.genes().unwrap().features().len(), 1);
+        assert_eq!(name_of(cells), "First pass");
+
+        let summary = PredictionLayer::decode_summary(&bytes).unwrap();
+        assert_eq!(summary, layer.summary());
+        assert_eq!((&*summary.kind, summary.count), ("cells", 2));
+        assert_eq!(
+            (&*summary.id, &*summary.provenance.method),
+            ("first-pass", "A")
+        );
+        for cut in [bytes.len() - 1, bytes.len() / 2, 40] {
+            assert!(PredictionLayer::decode(&bytes[..cut]).is_err());
+        }
+
+        let v = layer.to_json();
+        let again = PredictionLayer::from_json(&v, None).unwrap();
+        assert_eq!(again.summary().count, 2);
+        assert!(layer.to_csv().lines().count() == 3);
+        let bad = serde_json::json!({ "name": "x", "kind": "cells" });
+        assert!(PredictionLayer::from_json(&bad, None).is_err());
     }
 
     #[test]
