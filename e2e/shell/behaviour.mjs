@@ -1040,7 +1040,7 @@ const BEHAVIOURS = [
       await select.selectOption("Nucleus: Area µm^2");
       check(!(await button.isDisabled()), "Classify cells enables once a measurement is chosen");
       await button.click();
-      await t.page.getByText(/Positive.*Negative|Negative.*Positive/).waitFor({ timeout: 10000 });
+      await t.page.getByText(/^\d+ (Positive|Negative), \d+ (Positive|Negative)\.$/).waitFor({ timeout: 10000 });
     },
   },
   {
