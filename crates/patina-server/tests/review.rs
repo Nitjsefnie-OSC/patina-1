@@ -301,6 +301,25 @@ fn an_agent_works_through_a_review_queue() {
     assert_eq!(ok(&r)["slides"], 1, "{r}");
     let (names, _, _) = classes(&t, at, &p, &ids[0]);
     assert_eq!(names, ["Redact", "Candidate"]);
+    // #765: a locked candidate stays, and the reply says so.
+    let (_, rev, mut fc) = classes(&t, at, &p, &ids[0]);
+    fc["features"][1]["properties"]["isLocked"] = json!(true);
+    ok(&call(
+        &t,
+        at,
+        "save_annotations",
+        json!({"project": p, "slide": ids[0], "features": fc, "base_revision": rev}),
+    ));
+    let r = call(
+        &t,
+        at,
+        "review_import_candidates",
+        json!({"project": p, "slides": {ids[0].clone(): [boxed(25.0, None)]}}),
+    );
+    assert_eq!(ok(&r)["kept_locked"], 1, "{r}");
+    assert_eq!(ok(&r)["results"][0]["kept_locked"], 1, "{r}");
+    let (names, _, _) = classes(&t, at, &p, &ids[0]);
+    assert_eq!(names, ["Redact", "Candidate", "Candidate"]);
     // bob may not replace alice's candidate boxes: they are hers.
     let r = call(
         &t,

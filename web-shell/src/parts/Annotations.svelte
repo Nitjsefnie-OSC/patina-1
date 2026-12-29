@@ -1,7 +1,7 @@
 <script>
   // The slide's annotations: click to select one and go to it. What slide QC
   // outlined is apart from them, in SlideQc.
-  import { ui, drawn, selectedIds, pick, featureName, area } from "../lib/shell.svelte.js";
+  import { ui, drawn, selectedIds, pick, featureName, size } from "../lib/shell.svelte.js";
   import { viewer } from "../lib/viewer.svelte.js";
   import { viewOnly } from "../lib/session.svelte.js";
   import { route } from "../lib/router.svelte.js";
@@ -25,7 +25,7 @@
   <ul class="anns" aria-label="Annotations">
     {#each drawn() as f (f.id)}
       <li><button aria-pressed={sel.has(f.id)} onclick={(e) => { pick(f, { add: e.shiftKey || e.metaKey || e.ctrlKey }); done(); }}>
-        <i class="dot" style:background={shapeColor(f)}></i><span>{featureName(f)}</span>{#if isNew(f.properties?.patina?.created, f.properties?.patina?.author)}<small class="new">New</small>{/if}<small>{area(f)}</small></button></li>
+        <i class="dot" style:background={shapeColor(f)}></i><span>{featureName(f)}</span>{#if isNew(f.properties?.patina?.created, f.properties?.patina?.author)}<small class="new">New</small>{/if}<small>{size(f)}</small></button></li>
     {/each}
   </ul>
   <button class="add" onclick={save}>Save as GeoJSON</button>

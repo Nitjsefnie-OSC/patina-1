@@ -18,7 +18,7 @@
   import { checksOf } from "../lib/scanruns.svelte.js";
   import { session, signOut, displayName, viewOnly, publicSite, hasOwn, signInUrl, saysViewOnly } from "../lib/session.svelte.js";
   import { viewer, startViewer, show, run, reason, isOn } from "../lib/viewer.svelte.js";
-  import { ui, drawn, qcOutlines, act, say, sayUnsaved, elsewhere, messages, closeMessage, tasks, scanOnly as onlyScan, TITLE, setTask, selectedFeature, hasCells, multichannel } from "../lib/shell.svelte.js";
+  import { ui, drawn, qcOutlines, act, openNote, say, sayUnsaved, elsewhere, messages, closeMessage, tasks, scanOnly as onlyScan, TITLE, setTask, selectedFeature, hasCells, multichannel } from "../lib/shell.svelte.js";
   import { usage, countsUsage, startUsage, closeNotice } from "../lib/usage.svelte.js";
   import { hf, loadAccount, closed } from "../lib/huggingface.svelte.js";
   import Icon from "../parts/Icon.svelte";
@@ -355,6 +355,12 @@
   });
   $effect(() => {
     document.title = slideName ? `${slideName} – Patina` : "Patina";
+  });
+
+  // A note's pin was pressed on the slide.
+  const pressed = $derived(viewer.page?.slide?.note_picked?.n);
+  $effect(() => {
+    if (pressed && !viewOnly()) untrack(() => openNote(viewer.page.slide.note_picked));
   });
 
   // Re-read annotations and classes only when the viewer says they changed.

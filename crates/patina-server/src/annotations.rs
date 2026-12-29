@@ -102,11 +102,7 @@ fn canonical(v: &Value) -> Value {
     v
 }
 
-/// True when a feature is locked (`properties.isLocked` or `properties.locked`).
-pub(crate) fn is_locked(f: &Value) -> bool {
-    f["properties"]["isLocked"].as_bool().unwrap_or(false)
-        || f["properties"]["locked"].as_bool().unwrap_or(false)
-}
+pub(crate) use patina_core::geojson::is_locked;
 
 /// True when two features differ only in their lock flag.
 fn same_except_lock(new: &Value, old: &Value) -> bool {

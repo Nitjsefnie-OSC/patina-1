@@ -349,7 +349,8 @@ fn with_ids(mut features: Vec<Value>, stamp: &str) -> Vec<Value> {
 }
 
 /// Replace queue slides' `Candidate` boxes with new ones. Boxes a reviewer
-/// reclassified are no longer candidates and stay. Each slide is saved as
+/// reclassified are no longer candidates and stay, and so do locked ones
+/// (`kept_locked` counts them). Each slide is saved as
 /// a new annotation revision, as `save_annotations` would.
 #[utoipa::path(
     post,
@@ -386,7 +387,7 @@ pub(crate) async fn candidates(
         .take(10)
         .collect();
     let mut results = Vec::new();
-    let (mut done, mut added) = (0, 0);
+    let (mut done, mut added, mut kept) = (0, 0, 0);
     for (key, geojson) in &b.slides {
         let one = async {
             let s = find(&slides, &tag, key)?;
@@ -396,6 +397,7 @@ pub(crate) async fn candidates(
             }
             let n = new.len();
             let saved = h.store.load_annotations(&pid, &s.id).await?;
+            let locked = rv::locked_candidates(&saved.features);
             let all = rv::replace_candidates(&saved.features, with_ids(new, &stamp));
             let (features, changes) = annotations::check_save(&access, &saved.features, all, &now)
                 .map_err(ApiError::forbidden)?;
@@ -426,6 +428,7 @@ pub(crate) async fn candidates(
                 "slide": key,
                 "id": s.id,
                 "candidates": n,
+                "kept_locked": locked,
                 "revision": revision,
             }))
         };
@@ -434,6 +437,7 @@ pub(crate) async fn candidates(
             Ok(v) => {
                 done += 1;
                 added += v["candidates"].as_u64().unwrap_or(0);
+                kept += v["kept_locked"].as_u64().unwrap_or(0);
                 results.push(v);
             }
             Err(e) => results.push(json!({ "slide": key, "error": e.message })),
@@ -443,6 +447,7 @@ pub(crate) async fn candidates(
         "tag": tag,
         "slides": done,
         "candidates": added,
+        "kept_locked": kept,
         "results": results,
     })))
 }
@@ -1054,10 +1059,17 @@ pub(crate) async fn second_check(
     let verdict = sheet::Verdict::parse(&b.verdict)
         .ok_or_else(|| ApiError::bad("verdict is confirm or send_back"))?;
     let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
-    let s = any_slide(&h, &b.slide).await?;
-    let (pairs, remove, status) =
-        sheet::second_check(&s, &c.user.login, Some(db::now()), verdict, b.note.clone())
-            .map_err(ApiError::bad)?;
+    let id = any_slide(&h, &b.slide).await?.id;
+    let (s, built) = sheet::load(&*h.store, &p_id(&h), &id).await?;
+    let (pairs, remove, status) = sheet::second_check(
+        &s,
+        &built,
+        &c.user.login,
+        Some(db::now()),
+        verdict,
+        b.note.clone(),
+    )
+    .map_err(ApiError::bad)?;
     let ids = std::slice::from_ref(&s.id);
     h.store.set_metadata(&p_id(&h), ids, SOURCE, &pairs).await?;
     if !remove.is_empty() {

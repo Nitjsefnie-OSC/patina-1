@@ -51,6 +51,8 @@ export const ui = $state({
   map: true,
   /// The phone's sheet is open.
   sheet: false,
+  /// The note whose pin was pressed, until Review shows it.
+  note: null,
   palette: false,
   notice: null,
   /// Errors, newest last. Each stays until it is closed.
@@ -158,6 +160,16 @@ export async function setTask(id) {
   if (ui.phone) ui.sheet = true;
   await enter(id);
 }
+/// A note's pin was pressed: `ui.note` is the note for Review to show.
+let pressed = 0;
+export function openNote({ id, n }) {
+  // The same press again, when the page comes back to the slide.
+  if (n <= pressed) return;
+  pressed = n;
+  ui.note = id;
+  if (ui.task !== "review" || viewer.page?.mode === "compare" || (ui.phone && !ui.sheet)) setTask("review");
+  else ui.card = true;
+}
 onTask((id) => tasks().some(([t]) => t === id) && enter(id));
 
 async function enter(id) {
@@ -221,8 +233,13 @@ export function columnName(c) {
   const whole = (_, part, first, second) => `${part} ${/[a-z]/.test(second) ? first.toLowerCase() : first}`;
   return (twice ? c.replace(PART, whole) : bare(c)).replace("^2", "²");
 }
-export function area(f) {
+/// A shape's size, as the Mac app gives it: the area of an outline, the
+/// length of a line, or how many points.
+export function size(f) {
   const um = areaUm2(f), m = sizes(f);
+  if (m.num_points) return `${m.num_points.toLocaleString()} point${m.num_points === 1 ? "" : "s"}`;
+  if (m.length_um) return m.length_um >= 1000 ? `${(m.length_um / 1000).toFixed(2)} mm` : `${m.length_um.toFixed(1)} µm`;
+  if (m.length_px) return `${Math.round(m.length_px).toLocaleString()} px`;
   if (um) return areaText(um);
   return m.area_px ? `${Math.round(m.area_px).toLocaleString()} px²` : "";
 }

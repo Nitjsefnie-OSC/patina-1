@@ -251,7 +251,28 @@ fn candidate_regions_import_into_queue_slides() {
         json!({ "dir": cand.to_string_lossy() }),
     );
     assert_eq!(again["features"], 4, "{again}");
+    assert_eq!(again["kept_locked"], 0, "{again}");
     assert_eq!(h.state().state_json()["annotations"], 2);
+
+    // #765: one that is locked stays, on the open slide and on the other.
+    let got = run(&mut h, "objects.get", json!({}));
+    let id = got["features"][0]["id"].clone();
+    run(
+        &mut h,
+        "objects.update",
+        json!({ "id": id, "locked": true }),
+    );
+    let import = json!({ "dir": cand.to_string_lossy() });
+    let out = run(&mut h, "review.import-candidates", import.clone());
+    assert_eq!(out["kept_locked"], 1, "{out}");
+    assert_eq!(h.state().state_json()["annotations"], 3);
+    run(&mut h, "review.next", json!({}));
+    settle(&mut h);
+    let out = run(&mut h, "review.import-candidates", import);
+    assert_eq!(out["kept_locked"], 1, "{out}");
+    run(&mut h, "review.previous", json!({}));
+    settle(&mut h);
+    assert_eq!(h.state().state_json()["annotations"], 3);
 
     // The other slide opens with the candidates, classed Candidate.
     let st = run(&mut h, "review.next", json!({}));
