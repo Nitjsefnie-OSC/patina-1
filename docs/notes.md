@@ -9,6 +9,9 @@ On a Patina server, the notes are under **Review** in the browser and in the **N
 Mac app:
 
 - **Add note** keeps what you write with the selected annotations or the part of the slide in view.
+  In the browser that is what was selected or in view when you began to write. If you look elsewhere
+  meanwhile, the note says so and offers to move. Your words stay until you send them, reload the
+  page or sign out.
   Everyone who can open the project can read it.
 - **Reply** answers a note, one from an agent too. Replies stay under the note they answer.
 - **@** and a name mentions someone who can open the project. The note waits under **Mentions** in

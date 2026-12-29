@@ -14,8 +14,9 @@ function keep(key, empty) {
 
 const here = () => `${route.project}/${route.slide}`;
 
-/// The words of one text box on the open slide: { text }.
-export const draft = (what) => keep(`${here()}/${what}`, { text: "" });
+/// The words of one text box on the open slide, and for a new note the place
+/// it is about: { text, about }.
+export const draft = (what) => keep(`${here()}/${what}`, { text: "", about: null });
 /// What else is half done in the open slide's notes: the note being replied
 /// to, the finding being put in one's own words as [id, text], and the answers
 /// to questions by note.

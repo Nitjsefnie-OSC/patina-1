@@ -114,8 +114,33 @@
       reveal(n);
     });
   });
-  const picked = $derived(selectedIds().size);
-  const post = (text, mentions) => act("notes.post", { text, mentions, anchor: picked ? "selection" : "view" });
+  // A new note is about what was selected or in view when it was begun, also
+  // after looking elsewhere: then it says so, and can be moved.
+  const writing = $derived(draft("note"));
+  const where = () => {
+    const ids = [...selectedIds()];
+    return ids.length ? { annotations: ids } : { region: viewer.page?.slide?.in_view };
+  };
+  $effect(() => {
+    const begun = !!writing.text.trim() && !!viewer.page?.slide;
+    const d = writing;
+    untrack(() => (d.about = begun ? (d.about ?? where()) : null));
+  });
+  /// The same place, but for a nudge of the view.
+  function same(a, b) {
+    if (a.annotations || b.annotations) return JSON.stringify(a.annotations) === JSON.stringify(b.annotations);
+    if (!a.region || !b.region) return true;
+    const size = Math.max(a.region[2] - a.region[0], a.region[3] - a.region[1]);
+    return a.region.every((v, i) => Math.abs(v - b.region[i]) < size / 10);
+  }
+  const elsewhere = $derived(!!writing.about && !same(writing.about, where()));
+  const picked = $derived((writing.about ?? where()).annotations?.length ?? 0);
+  const about = $derived.by(() => {
+    const s = picked > 1 ? `${picked} ` : "", many = picked > 1 ? "s" : "";
+    if (!picked) return `About the part of the slide in view${elsewhere ? " when you began" : ""}`;
+    return elsewhere ? `About the ${s}annotation${many} selected when you began` : `About the ${s}selected annotation${many}`;
+  });
+  const post = (text, mentions) => act("notes.post", { text, mentions, anchor: elsewhere ? $state.snapshot(writing.about) : picked ? "selection" : "view" });
   const control = (s, state) => act("notes.control", { session: s.id, state });
   const STATUS = { accepted: "Accepted", amended: "Amended", rejected: "Rejected", promoted: "Made an annotation" };
 </script>
@@ -126,7 +151,13 @@
   {#if !viewOnly()}
     <!-- The page can be here before its slide is. -->
     <NoteBox draft={draft("note")} label="Write a note" placeholder="Write a note" send="Add note" ready={!!viewer.page?.slide} onsend={post}
-      about={`About ${picked > 1 ? `the ${picked} selected annotations` : picked ? "the selected annotation" : "the part of the slide in view"}`} />
+      about={about}>
+      {#snippet place()}
+        {#if elsewhere}<div class="line">
+          <button type="button" class="link" onclick={() => (writing.about = where())}>{selectedIds().size ? "Make it about what is selected now" : "Make it about the part in view now"}</button>
+        </div>{/if}
+      {/snippet}
+    </NoteBox>
   {/if}
   {#if !viewOnly()}
     <label class="check"><input type="checkbox" checked={viewer.page?.follow} onchange={(e) => act("notes.follow", { on: e.currentTarget.checked })} /> Let agents move my screen (Follow)</label>

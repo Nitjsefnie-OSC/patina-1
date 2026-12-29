@@ -10273,6 +10273,8 @@ impl ViewerApp {
                     serde_json::json!({ "id": id, "n": n })
                 }),
                 "size": [sl.info().width(), sl.info().height()],
+                // The part no card covers, as the notes take it.
+                "in_view": crate::notes::NotesHost::visible_region(s).map(|(r, _)| r),
                 "mpp": sl.info().microns_per_pixel,
                 "hidden_cells": s.det_filter.hidden_classes,
                 // Annotations by person, and whose are hidden.

@@ -7,7 +7,7 @@
   import Face from "./Face.svelte";
   /// `onsend(text, logins)` resolves to whether it was sent. `draft` keeps
   /// the words ({ text }, from lib/drafts) while this box is away.
-  let { draft, label, placeholder, send, about = "", ready = true, oncancel, onsend } = $props();
+  let { draft, label, placeholder, send, about = "", place, ready = true, oncancel, onsend } = $props();
   const id = $props.id();
   const text = $derived(draft.text);
   let box = $state(null);
@@ -92,6 +92,7 @@
       {/each}
     </ul>
   {/if}
+  {@render place?.()}
   <div class="line">
     <small class="facts grow">{about}</small>
     {#if oncancel}<button type="button" class="quiet" onclick={oncancel}>Cancel</button>{/if}

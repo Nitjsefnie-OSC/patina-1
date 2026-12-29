@@ -806,6 +806,42 @@ const BEHAVIOURS = [
       await t.until("the box is empty again", async () => (await box.inputValue()) === "");
     },
   },
+  {
+    rule: "VIEW-2",
+    title: "a note stays about the place where it was begun, until it is moved",
+    size: PHONE,
+    async play(t) {
+      const { page } = t;
+      const { id } = await t.run("objects.add", { rectangle: [30000, 20000, 2000, 2000] });
+      await t.run("objects.select", { ids: [] });
+      await t.run("view.set", { center: [10000, 10000], zoom: 0.05 });
+      await t.task("Review");
+      const box = page.getByRole("textbox", { name: "Write a note", exact: true });
+      const begin = async () => {
+        await box.fill("Pale here");
+        await page.getByText("About the part of the slide in view", { exact: true }).waitFor();
+        const from = await page.evaluate(() => window.patina.page().slide.in_view);
+        await t.run("objects.select", { ids: [id] });
+        await page.getByText("About the part of the slide in view when you began").waitFor();
+        return from;
+      };
+      const kept = async (n) => {
+        let notes;
+        await t.until(`${n} notes are kept`, async () => (notes = (await t.run("notes.list", {})).notes).length === n);
+        return notes[n - 1].anchor;
+      };
+      const from = await begin();
+      await t.button("Add note").click();
+      const anchor = await kept(1);
+      check(anchor.rect.every((v, i) => Math.abs(v - from[i]) < 2), `it is about ${JSON.stringify(anchor)}, begun at ${JSON.stringify(from)}`);
+      await t.run("objects.select", { ids: [] });
+      await begin();
+      await t.button("Make it about what is selected now").click();
+      await page.getByText("About the selected annotation", { exact: true }).waitFor();
+      await t.button("Add note").click();
+      same([id], (await kept(2)).ids, "what the second is about");
+    },
+  },
   ...[["a phone", PHONE], ["a laptop", LAPTOP]].map(([on, size]) => ({
     rule: "PAR-1",
     title: `pressing a note's pin on the slide opens the note, on ${on}`,
