@@ -6451,7 +6451,7 @@ dependencies = [
 
 [[package]]
 name = "patina-methods"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "patina-core",
  "rustix 1.1.6",
