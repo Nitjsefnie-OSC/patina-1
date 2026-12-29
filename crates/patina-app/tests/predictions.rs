@@ -160,6 +160,35 @@ fn prediction_layers_commands_undo_and_persistence() {
     assert_eq!(diff["id"], "diff-ab");
     assert_eq!(diff["display"]["colormap"], "diverging");
     assert_eq!(diff["count"], 3);
+    // One map shows at a time, unless someone turns on another.
+    let shown = |h: &mut Harness<'_, ViewerApp>| -> Vec<String> {
+        let l = run(h, "predictions.list", json!({}));
+        let l = l["layers"].as_array().unwrap().clone();
+        l.iter()
+            .filter(|l| l["visible"] == true)
+            .map(|l| l["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(shown(&mut h), ["diff-ab", "mitoses"]);
+    // The largest difference comes first, whichever way it goes: 0.2 − 0.4 is
+    // the lowest value, but further from zero than 0.5 − 0.5.
+    let top = run(&mut h, "predictions.top", json!({ "id": "diff-ab" }));
+    let order: Vec<u64> = top["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["index"].as_u64().unwrap())
+        .collect();
+    assert_eq!(order, [1, 0, 2]);
+    // The cut-off leaves out what it hides.
+    let set = json!({ "id": "mitoses", "threshold": 0.8 });
+    assert_eq!(run(&mut h, "predictions.set", set)["shown"], 1);
+    let top = run(
+        &mut h,
+        "predictions.top",
+        json!({ "id": "mitoses", "index": 1 }),
+    );
+    assert_eq!(top["jumped"]["rank"], 0);
 
     // 5. Export GeoJSON (inline) and CSV (to disk).
     let gj = run(
@@ -186,6 +215,7 @@ fn prediction_layers_commands_undo_and_persistence() {
 
     // 6. Remove a layer, then Undo restores it, and Redo removes it again.
     run(&mut h, "predictions.remove", json!({ "id": "diff-ab" }));
+    assert_eq!(shown(&mut h), ["mitoses", "model-a"]);
     assert_eq!(
         run(&mut h, "predictions.list", json!({}))["layers"]
             .as_array()
@@ -226,6 +256,8 @@ fn prediction_layers_commands_undo_and_persistence() {
         .map(|l| l["id"].as_str().unwrap())
         .collect();
     assert_eq!(ids, vec!["mitoses", "model-a", "model-b"]);
+    assert_eq!(reloaded["layers"][1]["visible"], true);
+    assert_eq!(reloaded["layers"][2]["visible"], false, "one map at a time");
     let reloaded_a = reloaded["layers"]
         .as_array()
         .unwrap()

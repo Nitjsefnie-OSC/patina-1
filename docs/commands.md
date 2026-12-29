@@ -437,7 +437,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `predictions.add` | Add prediction layer | yes |  |  | Add or replace a prediction layer (PredictionMap or ScoredPoints) on the open slide without overwriting cell detections. Supports Undo and saves to the project. |
 | `predictions.remove` | Remove prediction layer | yes |  |  | Remove a prediction layer from the open slide (with Undo). |
 | `predictions.set` | Adjust prediction layer | yes |  |  | Change how a prediction layer is shown: visibility, opacity, colourmap, channel, threshold cut-off or value range. Only in this window: the stored layer keeps the look it was saved with. |
-| `predictions.top` | Top prediction tiles or points | yes |  |  | Return the highest-scoring tiles or points of a prediction layer, and optionally jump the viewport straight to one of them. |
+| `predictions.top` | Top prediction tiles or points | yes |  |  | Return the highest-scoring tiles or points of a prediction layer that the cut-off leaves (in a difference map, the largest differences either way), and optionally jump the viewport straight to one of them. |
 | `predictions.compare` | Compare two prediction maps | yes |  |  | Create a diverging difference map (A - B) across matching tiles of two prediction maps on the open slide. |
 | `predictions.export` | Export prediction layer | yes |  |  | Export a prediction layer as GeoJSON, CSV or JSON (returned directly or saved to a file on desktop). |
 

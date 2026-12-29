@@ -51,6 +51,7 @@ complete. No pathologist has checked the scores.*
   several models' score maps can be shown and compared on the same slide. Use `show_points` for scored candidate points and
   `remove_scores(slide, name)` to remove one layer (or all prediction layers when `name` is omitted).
   Saving under the same name replaces that layer. An open window shows the new one within about ten seconds.
+- **One score map shows at a time.** Turn on another by its eye to lay it over the first.
 - **How a layer looks is each window's own.** Changing its colours, opacity or cut-off changes nothing for anyone else; the
   look it was saved with comes back when the slide is opened again.
 - **Slides are taken as identified** unless their [data tag](compute.md#where-data-may-go) says otherwise. The set carries the

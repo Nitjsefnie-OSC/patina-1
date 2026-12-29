@@ -18,7 +18,7 @@
   import { checksOf } from "../lib/scanruns.svelte.js";
   import { session, signOut, displayName, viewOnly, publicSite, hasOwn, signInUrl, saysViewOnly } from "../lib/session.svelte.js";
   import { viewer, startViewer, show, run, reason, isOn } from "../lib/viewer.svelte.js";
-  import { ui, drawn, qcOutlines, act, say, sayUnsaved, messages, closeMessage, tasks, scanOnly as onlyScan, TITLE, setTask, selectedFeature, hasCells, multichannel } from "../lib/shell.svelte.js";
+  import { ui, drawn, qcOutlines, act, say, sayUnsaved, elsewhere, messages, closeMessage, tasks, scanOnly as onlyScan, TITLE, setTask, selectedFeature, hasCells, multichannel } from "../lib/shell.svelte.js";
   import { usage, countsUsage, startUsage, closeNotice } from "../lib/usage.svelte.js";
   import { hf, loadAccount, closed } from "../lib/huggingface.svelte.js";
   import Icon from "../parts/Icon.svelte";
@@ -55,12 +55,13 @@
   import Flip from "../parts/Flip.svelte";
   import Gestures from "../parts/Gestures.svelte";
   import { images, loadImages, nameOf, siteScan, SLIDE } from "../lib/images.svelte.js";
-  import { flip, remember, next, sideBySide, dropped } from "../lib/flip.svelte.js";
+  import { flip, remember, readExams, land, next, sideBySide, dropped } from "../lib/flip.svelte.js";
   import { inCatalog } from "../lib/catalog.svelte.js";
   import ViewOnlyWhy from "../parts/ViewOnlyWhy.svelte";
   import { onScreen, offScreen } from "../lib/news.svelte.js";
   import { places } from "../lib/places.svelte.js";
   import Tour from "../parts/Tour.svelte";
+  import WhichScan from "../parts/WhichScan.svelte";
   import { tour, isGuide } from "../lib/tour.svelte.js";
   import AskAccess from "../parts/AskAccess.svelte";
   import Share from "../parts/Share.svelte";
@@ -314,7 +315,7 @@
   // The image a finding's button led to is up.
   $effect(() => {
     ui.featuresOf, findings.list.length;
-    if (!opening && (scanUp || route.slide)) untrack(() => { arrive(); settled(); });
+    if (!opening && (scanUp || route.slide)) untrack(() => { land(); arrive(); settled(); });
   });
   // The slide's tool was put away: the finding is not being drawn any more.
   $effect(() => {
@@ -325,7 +326,7 @@
   });
   $effect(() => {
     images.patients, route.slide, route.scan;
-    untrack(remember);
+    untrack(() => { remember(); readExams(); });
     ui.hint = null;
   });
   // What this browser chose for scrolling and dragging before.
@@ -342,6 +343,17 @@
   // Which of the scans with its name: on the line above, where it isn't cut off.
   const numbered = $derived(scanOnly && !missing && flip.scan && flip.scan.name !== flip.scan.label ? flip.scan.which : null);
   const slideName = $derived(missing ? "" : both ? (flip.patient?.name ?? `${flip.scan?.label ?? "Scan"} and ${flip.slide?.label ?? "slide"}`) : scanOnly ? scanName : (ui.slides.find((s) => s.id === route.slide)?.name ?? viewer.page?.place?.slide_name ?? ""));
+  // What an error now would be about. The patient is named too: two can have
+  // scans of one name.
+  $effect(() => {
+    const image = [flip.scan, flip.slide].filter(Boolean);
+    const who = flip.patient?.name;
+    const name = image.map(nameOf).join(" and ") || slideName;
+    // Some patients' names aren't shown: the project tells those apart.
+    const of = who && who !== name ? (name.includes(who) ? "" : ` of ${who}`) : project ? ` in ${project.name}` : "";
+    ui.image = name ? { scan: route.scan, slide: route.slide, name: `“${name}”${of}` } : null;
+    return () => (ui.image = null);
+  });
   $effect(() => {
     document.title = slideName ? `${slideName} – Patina` : "Patina";
   });
@@ -501,6 +513,12 @@
       e.preventDefault();
       e.stopPropagation();
       ui.palette = !ui.palette;
+      return;
+    }
+    if (e.key === "Escape" && slideMenu && !ui.palette && !e.target.closest?.("dialog")) {
+      slideMenu = false;
+      e.stopPropagation();
+      e.preventDefault();
       return;
     }
     if (e.key === "Escape" && ui.hint && !ui.palette && !e.target.closest?.("input, select, textarea, dialog, [contenteditable]")) {
@@ -734,7 +752,7 @@
     {/if}
     <div class="toasts">
     {#each ui.problems.slice(-3) as text (text)}
-      <div class="toast ask problem" role="alert"><span>{text}</span><button class="shut" aria-label="Close message" title="Close" onclick={() => { ui.problems = ui.problems.filter((p) => p !== text); canvas.focus({ preventScroll: true }); }}><Icon name="close" /></button></div>
+      <div class="toast ask problem" role="alert"><span>{#if elsewhere(text)}<b>About {elsewhere(text)}, not the image shown:</b>{" "}{/if}{text}</span><button class="shut" aria-label="Close message" title="Close" onclick={() => { ui.problems = ui.problems.filter((p) => p !== text); canvas.focus({ preventScroll: true }); }}><Icon name="close" /></button></div>
     {/each}
     {#each messages().filter((m) => m.error).slice(-3) as m (m.id)}
       <div class="toast ask problem" role="alert"><span>{m.text}</span>{#if closed(route.project).length}<button onclick={() => (hf.asked = true)}>Get access…</button>{/if}<button class="shut" aria-label="Close message" title="Close" onclick={() => { closeMessage(m); canvas.focus({ preventScroll: true }); }}><Icon name="close" /></button></div>
@@ -883,6 +901,7 @@
       </nav>
     {/if}
     <Tour />
+    <WhichScan />
     {#if ui.palette}<Palette />{/if}
     {#if sharingNow && project}<Share {project} view onclose={() => (sharingNow = false)} />{/if}
     {#if adding}<AddTo slides={[{ image: adding, name: ui.slides.find((s) => s.key === String(route.slide))?.name ?? "Slide" }]} onclose={() => (adding = null)} />{/if}

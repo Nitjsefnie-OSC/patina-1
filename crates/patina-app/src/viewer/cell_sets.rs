@@ -278,6 +278,12 @@ impl State {
         }
     }
 
+    /// In the browser the server runs the models, and keeps the cells.
+    #[cfg(target_arch = "wasm32")]
+    pub(super) fn keep_before_run(&mut self, _: &patina_core::Region, _: &Value) -> Vec<SetChange> {
+        Vec::new()
+    }
+
     /// Before a `run` takes the place of the cells in `region`: keep those
     /// of another model. What was kept is part of the run's step of Undo.
     #[cfg(not(target_arch = "wasm32"))]

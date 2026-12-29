@@ -698,6 +698,52 @@ const BEHAVIOURS = [
       await t.until("the first cells are gone too", async () => (await t.look()).cells === 0);
     },
   },
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "UNDO-1",
+    title: `sets of cells are kept, compared, switched and removed, and Undo takes each back, on ${on}`,
+    size,
+    async play(t) {
+      const act = (command, args) => t.page.evaluate(([c, a]) => window.patina.act(c, a), [command, args]);
+      const sets = () => t.page.evaluate(() => window.patina.page().slide.cell_sets);
+      const undoes = (what) => t.until(`Undo is for ${what}`, async () => new RegExp(what).test((await t.look()).undo), 60000);
+      const kept = t.page.getByRole("list", { name: "Kept sets of cells" });
+      await act("analysis.detect", { rect: [20000, 15000, 1500, 1000] });
+      await undoes("^Find");
+      const { cells } = await t.look();
+      await t.task("Cells");
+      const model = (await sets()).current.name;
+
+      await t.button("Keep a copy").click();
+      await t.button(`Rename ${model}, copy`).click();
+      await t.page.getByLabel("New name").fill("First pass");
+      await t.button("Save").click();
+      await kept.getByText("First pass").waitFor();
+      same(cells, (await sets()).kept[0].cells, "the copy's cells");
+
+      // More cells of the same model go into the current set, not the copy.
+      await act("analysis.detect", { rect: [22000, 16500, 1500, 1000] });
+      await undoes("^Find");
+      const more = (await t.look()).cells;
+      check(more > cells, "no more cells were found");
+      same(1, (await sets()).kept.length, "kept sets");
+      await t.button("Compare First pass with the current cells").click();
+      await kept.getByText(`In both: ${cells} cells`).waitFor();
+      await kept.getByText(/^Only in First pass \(kept\): 0 cells/).waitFor();
+      await t.page.screenshot({ path: join(out, `cell-sets-${size.width}.png`) });
+
+      await t.button("Switch to First pass").click();
+      await t.until("the first cells are the current ones", async () => (await t.look()).cells === cells);
+      await kept.getByText(model).waitFor();
+      await t.reload();
+      await t.until("they still are when the page is loaded again", async () => (await t.look()).cells === cells && (await sets()).current.name === "First pass", 20000);
+      await t.task("Cells");
+      await t.button(`Remove ${model}`).click();
+      await kept.waitFor({ state: "detached" });
+      await act("edit.undo", {});
+      await kept.getByText(model).waitFor();
+      same(more, (await sets()).kept[0].cells, "the cells put back");
+    },
+  })),
   {
     rule: "UNDO-1",
     title: "Undo takes back cells found after reloading a slide that already has cells",
