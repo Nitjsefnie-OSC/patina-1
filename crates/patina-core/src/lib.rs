@@ -46,6 +46,7 @@ pub mod phi_rules;
 pub mod phi_standing;
 pub mod phi_triage;
 pub mod pixel_classifier;
+pub mod prediction;
 pub mod project;
 pub mod review;
 pub mod review_sheet;
@@ -80,6 +81,10 @@ pub use detection::{Detection, Detections, MOST_SENT, Ring};
 pub use display::DisplayAdjust;
 pub use error::{PatinaError, Result};
 pub use histogram::{ChannelStats, RangePreset, channel_stats, stats_level};
+pub use prediction::{
+    ColorMap, PredictionData, PredictionDisplay, PredictionLayer, PredictionMap,
+    PredictionProvenance, PredictionSummary, PredictionTile, ScoredPoint, ScoredPoints,
+};
 pub use project::{
     AnnotationSet, CheckPoints, CheckResult, Dataset, DatasetId, Details, DetectionPart,
     DisplaySettings, KEY_PHI_CHECK, KEY_PHI_REPORT, KeyValue, KvCondition, MemoryStore, NewSlide,

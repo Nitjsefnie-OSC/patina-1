@@ -1923,6 +1923,76 @@ impl ProjectStore for ServerStore {
         })
     }
 
+    async fn list_predictions(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+    ) -> Result<Vec<patina_core::PredictionSummary>> {
+        match self
+            .req_a(
+                "GET",
+                &format!("{}/predictions", Self::s(project, slide)),
+                None,
+            )
+            .await
+        {
+            Ok(v) => Ok(v),
+            // Older servers without prediction layers answer 404.
+            Err(PatinaError::NotFound(_)) => Ok(Vec::new()),
+            Err(e) => Err(e),
+        }
+    }
+
+    fn predictions_url(&self, project: &ProjectId, slide: &SlideId) -> Option<String> {
+        self.token.is_empty().then(|| {
+            format!(
+                "{}/api/v1{}/predictions",
+                self.base,
+                Self::s(project, slide)
+            )
+        })
+    }
+
+    async fn load_prediction(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        layer_id: &str,
+    ) -> Result<Option<Vec<u8>>> {
+        let path = format!("{}/predictions/{}", Self::s(project, slide), seg(layer_id));
+        match self.raw_a("GET", &path, None).await {
+            Ok(data) if data.is_empty() => Ok(None),
+            Ok(data) => Ok(Some(data)),
+            Err(PatinaError::NotFound(_)) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    async fn save_prediction(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        layer_id: &str,
+        data: Option<Vec<u8>>,
+    ) -> Result<()> {
+        let url = format!(
+            "{}/api/v1{}/predictions/{}",
+            self.base,
+            Self::s(project, slide),
+            seg(layer_id)
+        );
+        let method = if data.is_some() { "PUT" } else { "DELETE" };
+        call(
+            &self.agent,
+            method,
+            &url,
+            Some(&self.token),
+            data,
+            "application/octet-stream",
+        )?;
+        Ok(())
+    }
+
     async fn list_trash(&self, project: &ProjectId) -> Result<Vec<TrashEntry>> {
         self.req_a("GET", &format!("{}/trash", Self::p(project)), None)
             .await

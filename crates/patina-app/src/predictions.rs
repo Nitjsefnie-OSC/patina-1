@@ -1,0 +1,1008 @@
+//! First-class prediction layers (`PredictionMap` and `ScoredPoints`) in the
+//! viewer: GPU/canvas rendering, hover readouts, "Top tiles" / "Top points"
+//! navigation, Layers panel controls, and `predictions.*` commands.
+
+use egui::{
+    Color32, ColorImage, Pos2, Rect as ERect, TextureHandle, TextureOptions, Vec2 as EVec2,
+};
+use patina_api::{Command, CommandResult, Extension, Layer, Menu, Registry, Viewer, json};
+use patina_core::prediction::{
+    ColorMap, PredictionData, PredictionLayer, PredictionMap, PredictionProvenance,
+    PredictionSummary, ScoredPoints, class_rgb, colormap_rgb, fingerprint, slugify_layer_id,
+    validate_layer_id,
+};
+use patina_core::{Rect, Vec2, Viewport};
+use serde_json::Value;
+
+use crate::theme::tokens;
+
+/// One loaded prediction layer on the open slide with its interactive view state.
+pub struct PredictionEntry {
+    pub layer: PredictionLayer,
+    pub visible: bool,
+    /// Current rank index (0-based) for "Top tiles" / "Top points" stepping.
+    pub top_index: usize,
+    /// Cached GPU texture for grid-aligned [`PredictionMap`] layers.
+    texture: Option<(u64, TextureHandle)>,
+}
+
+impl PredictionEntry {
+    pub fn new(layer: PredictionLayer) -> Self {
+        Self {
+            layer,
+            visible: true,
+            top_index: 0,
+            texture: None,
+        }
+    }
+
+    pub fn summary(&self) -> PredictionSummary {
+        self.layer.summary()
+    }
+
+    pub fn summary_json(&self) -> Value {
+        let s = self.summary();
+        json!({
+            "id": s.id,
+            "name": s.name,
+            "kind": s.kind,
+            "count": s.count,
+            "channels": s.channels,
+            "provenance": s.provenance,
+            "display": s.display,
+            "value_range": s.value_range,
+            "fingerprint": s.fingerprint,
+            "visible": self.visible,
+            "top_index": self.top_index,
+        })
+    }
+}
+
+/// All prediction layers loaded on the open slide.
+#[derive(Default)]
+pub struct PredictionState {
+    pub entries: Vec<PredictionEntry>,
+    /// Bumped whenever a layer or its display settings change so GPU textures rebuild.
+    pub generation: u64,
+}
+
+impl PredictionState {
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    pub fn get(&self, id: &str) -> Option<&PredictionEntry> {
+        self.entries.iter().find(|e| e.layer.id == id)
+    }
+
+    pub fn get_mut(&mut self, id: &str) -> Option<&mut PredictionEntry> {
+        self.entries.iter_mut().find(|e| e.layer.id == id)
+    }
+
+    /// Insert or replace a layer by `id`, returning the previous layer if one existed.
+    pub fn upsert(&mut self, layer: PredictionLayer) -> Option<PredictionLayer> {
+        self.generation = self.generation.wrapping_add(1);
+        if let Some(slot) = self.entries.iter_mut().find(|e| e.layer.id == layer.id) {
+            let prev = std::mem::replace(&mut slot.layer, layer);
+            slot.texture = None;
+            slot.top_index = 0;
+            Some(prev)
+        } else {
+            self.entries.push(PredictionEntry::new(layer));
+            self.entries.sort_by(|a, b| a.layer.id.cmp(&b.layer.id));
+            None
+        }
+    }
+
+    /// Remove a layer by `id`, returning it for Undo.
+    pub fn remove(&mut self, id: &str) -> Option<PredictionLayer> {
+        let idx = self.entries.iter().position(|e| e.layer.id == id)?;
+        self.generation = self.generation.wrapping_add(1);
+        Some(self.entries.remove(idx).layer)
+    }
+
+    pub fn bump(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+    }
+
+    pub fn list_json(&self) -> Vec<Value> {
+        self.entries
+            .iter()
+            .map(PredictionEntry::summary_json)
+            .collect()
+    }
+}
+
+/// Actions requested by the desktop Layers panel UI, applied by the viewer so
+/// persistence, Undo and viewport navigation go through one path.
+pub enum PredictionAction {
+    ToggleAll,
+    Set { id: String, args: Value },
+    JumpTop { id: String, index: usize },
+    Compare { a: String, b: String },
+    Remove { id: String },
+}
+
+// ---- GPU & canvas rendering ----
+
+/// Rasterize a grid-aligned [`PredictionMap`] into an RGBA `ColorImage` (1 texel
+/// per patch) for fast GPU rendering.
+fn map_grid_image(
+    map: &PredictionMap,
+    grid: patina_core::prediction::GridLayout,
+    display: &patina_core::PredictionDisplay,
+) -> ColorImage {
+    let ch = display.channel.min(map.channels.len().saturating_sub(1));
+    let range = display.range.unwrap_or_else(|| map.value_range(ch));
+    let mut rgba = vec![0u8; grid.cols * grid.rows * 4];
+    for (i, t) in map.tiles.iter().enumerate() {
+        let Some(v) = map.value(i, ch) else { continue };
+        if let Some(th) = display.threshold
+            && v < th
+        {
+            continue;
+        }
+        let col = ((t.x - grid.origin_x) / grid.step_x).round() as usize;
+        let row = ((t.y - grid.origin_y) / grid.step_y).round() as usize;
+        if col >= grid.cols || row >= grid.rows {
+            continue;
+        }
+        let rgb = colormap_rgb(display.colormap, v, range, &map.class_colors);
+        let at = (row * grid.cols + col) * 4;
+        rgba[at] = rgb[0];
+        rgba[at + 1] = rgb[1];
+        rgba[at + 2] = rgb[2];
+        rgba[at + 3] = 255;
+    }
+    ColorImage::from_rgba_unmultiplied([grid.cols, grid.rows], &rgba)
+}
+
+/// Draw every visible prediction layer on the canvas, with a colour bar legend
+/// for the topmost visible continuous map and a hover tooltip showing exact
+/// values under the pointer.
+pub fn paint(
+    painter: &egui::Painter,
+    ctx: &egui::Context,
+    state: &mut PredictionState,
+    vp: &Viewport,
+    screen: Rect,
+    canvas: ERect,
+    hover: Option<Pos2>,
+) {
+    let generation = state.generation;
+    let vis = vp.visible_slide_rect(screen);
+    let hover_slide = hover.and_then(|p| {
+        canvas.contains(p).then(|| {
+            let s = vp.screen_to_slide(Vec2::new(f64::from(p.x), f64::from(p.y)), screen);
+            [s.x as f32, s.y as f32]
+        })
+    });
+
+    let mut legend: Option<(String, ColorMap, [f32; 2])> = None;
+    let mut tooltip_lines: Vec<String> = Vec::new();
+
+    for entry in &mut state.entries {
+        if !entry.visible {
+            continue;
+        }
+        let alpha = entry.layer.display.opacity.clamp(0.0, 1.0);
+        if alpha <= 0.0 {
+            continue;
+        }
+        match &entry.layer.data {
+            PredictionData::Map(map) => {
+                if map.tiles.is_empty() || map.channels.is_empty() {
+                    continue;
+                }
+                let ch = entry
+                    .layer
+                    .display
+                    .channel
+                    .min(map.channels.len().saturating_sub(1));
+                let range = entry
+                    .layer
+                    .display
+                    .range
+                    .unwrap_or_else(|| map.value_range(ch));
+
+                if let Some(grid) = map.grid_layout() {
+                    let stale = entry.texture.as_ref().is_none_or(|(g, _)| *g != generation);
+                    if stale {
+                        let img = map_grid_image(map, grid, &entry.layer.display);
+                        let tex = ctx.load_texture(
+                            format!("pred-map-{}", entry.layer.id),
+                            img,
+                            TextureOptions::NEAREST,
+                        );
+                        entry.texture = Some((generation, tex));
+                    }
+                    if let Some((_, tex)) = &entry.texture {
+                        let a = vp.slide_to_screen(
+                            Vec2::new(f64::from(grid.origin_x), f64::from(grid.origin_y)),
+                            screen,
+                        );
+                        let b = vp.slide_to_screen(
+                            Vec2::new(
+                                f64::from(grid.origin_x)
+                                    + grid.cols as f64 * f64::from(grid.step_x),
+                                f64::from(grid.origin_y)
+                                    + grid.rows as f64 * f64::from(grid.step_y),
+                            ),
+                            screen,
+                        );
+                        let rect = ERect::from_min_max(
+                            Pos2::new(a.x as f32, a.y as f32),
+                            Pos2::new(b.x as f32, b.y as f32),
+                        );
+                        painter.image(
+                            tex.id(),
+                            rect,
+                            ERect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                            Color32::WHITE.gamma_multiply(alpha),
+                        );
+                    }
+                } else {
+                    // Arbitrary non-grid boxes: viewport-culled filled rectangles.
+                    let a_u8 = (alpha * 255.0).round() as u8;
+                    let mut drawn = 0usize;
+                    for (i, t) in map.tiles.iter().enumerate() {
+                        if f64::from(t.x + t.w) < vis.min.x
+                            || f64::from(t.x) > vis.max.x
+                            || f64::from(t.y + t.h) < vis.min.y
+                            || f64::from(t.y) > vis.max.y
+                        {
+                            continue;
+                        }
+                        let Some(v) = map.value(i, ch) else { continue };
+                        if let Some(th) = entry.layer.display.threshold
+                            && v < th
+                        {
+                            continue;
+                        }
+                        let p0 =
+                            vp.slide_to_screen(Vec2::new(f64::from(t.x), f64::from(t.y)), screen);
+                        let p1 = vp.slide_to_screen(
+                            Vec2::new(f64::from(t.x + t.w), f64::from(t.y + t.h)),
+                            screen,
+                        );
+                        let rect = ERect::from_min_max(
+                            Pos2::new(p0.x as f32, p0.y as f32),
+                            Pos2::new(p1.x as f32, p1.y as f32),
+                        );
+                        let [r, g, b] =
+                            colormap_rgb(entry.layer.display.colormap, v, range, &map.class_colors);
+                        painter.rect_filled(
+                            rect,
+                            0.0,
+                            Color32::from_rgba_unmultiplied(r, g, b, a_u8),
+                        );
+                        drawn += 1;
+                        if drawn >= 50_000 {
+                            break;
+                        }
+                    }
+                }
+
+                if entry.layer.display.colormap != ColorMap::Categorical {
+                    let title = if map.channels.len() > 1 {
+                        format!("{} · {}", entry.layer.name, map.channels[ch])
+                    } else {
+                        entry.layer.name.clone()
+                    };
+                    legend = Some((title, entry.layer.display.colormap, range));
+                }
+
+                if let Some([hx, hy]) = hover_slide
+                    && let Some(ti) = map.tile_at(hx, hy)
+                    && let Some(v) = map.value(ti, ch)
+                    && entry.layer.display.threshold.is_none_or(|th| v >= th)
+                {
+                    if map.channels.len() == 1 {
+                        tooltip_lines.push(format!("{}: {}", entry.layer.name, fmt_val(v)));
+                    } else {
+                        let vals: Vec<String> = map
+                            .channels
+                            .iter()
+                            .enumerate()
+                            .filter_map(|(ci, cname)| {
+                                map.value(ti, ci)
+                                    .map(|cv| format!("{cname}={}", fmt_val(cv)))
+                            })
+                            .collect();
+                        tooltip_lines.push(format!("{}: {}", entry.layer.name, vals.join(", ")));
+                    }
+                }
+            }
+            PredictionData::Points(pts) => {
+                paint_points(
+                    painter,
+                    &entry.layer,
+                    pts,
+                    vp,
+                    screen,
+                    vis,
+                    alpha,
+                    hover_slide,
+                    &mut tooltip_lines,
+                );
+            }
+        }
+    }
+
+    if let Some((title, cmap, range)) = legend {
+        // Sit just above the scale bar at bottom-left.
+        let o = canvas.left_bottom() + EVec2::new(12.0, -98.0);
+        paint_color_bar(painter, o, &title, cmap, range);
+    }
+
+    if !tooltip_lines.is_empty()
+        && let Some(pos) = hover
+    {
+        paint_tooltip(painter, canvas, pos, &tooltip_lines);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn paint_points(
+    painter: &egui::Painter,
+    layer: &PredictionLayer,
+    pts: &ScoredPoints,
+    vp: &Viewport,
+    screen: Rect,
+    vis: Rect,
+    alpha: f32,
+    hover_slide: Option<[f32; 2]>,
+    tooltip_lines: &mut Vec<String>,
+) {
+    let range = layer.display.range.unwrap_or_else(|| pts.score_range());
+    let a_fill = (alpha * 230.0).round() as u8;
+    let a_ring = (alpha * 255.0).round() as u8;
+    let mut class_idx: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+    let mut next_cls = 0usize;
+    let mut drawn = 0usize;
+
+    for pt in &pts.points {
+        if let Some(th) = layer.display.threshold
+            && (!pt.score.is_finite() || pt.score < th)
+        {
+            continue;
+        }
+        let pad = f64::from(pt.radius.max(32.0));
+        if f64::from(pt.x) < vis.min.x - pad
+            || f64::from(pt.x) > vis.max.x + pad
+            || f64::from(pt.y) < vis.min.y - pad
+            || f64::from(pt.y) > vis.max.y + pad
+        {
+            continue;
+        }
+        let s = vp.slide_to_screen(Vec2::new(f64::from(pt.x), f64::from(pt.y)), screen);
+        let center = Pos2::new(s.x as f32, s.y as f32);
+        let r_px = if pt.radius > 0.0 {
+            ((f64::from(pt.radius) * vp.zoom) as f32).clamp(3.5, 28.0)
+        } else {
+            5.0
+        };
+        let rgb = if !pt.class.is_empty() && layer.display.colormap == ColorMap::Categorical {
+            pts.class_colors
+                .iter()
+                .find(|(c, _)| c == &pt.class)
+                .map(|(_, rgb)| *rgb)
+                .unwrap_or_else(|| {
+                    let i = *class_idx.entry(pt.class.as_str()).or_insert_with(|| {
+                        let k = next_cls;
+                        next_cls += 1;
+                        k
+                    });
+                    class_rgb(i, &[])
+                })
+        } else {
+            colormap_rgb(layer.display.colormap, pt.score, range, &[])
+        };
+        painter.circle(
+            center,
+            r_px,
+            Color32::from_rgba_unmultiplied(rgb[0], rgb[1], rgb[2], a_fill),
+            egui::Stroke::new(1.25, Color32::from_rgba_unmultiplied(15, 17, 22, a_ring)),
+        );
+        drawn += 1;
+        if drawn >= 50_000 {
+            break;
+        }
+    }
+
+    if let Some([hx, hy]) = hover_slide {
+        let pick_r = (14.0 / vp.zoom.max(1e-6)) as f32;
+        if let Some(idx) = pts.point_near(hx, hy, pick_r, layer.display.threshold) {
+            let pt = &pts.points[idx];
+            if pt.class.is_empty() {
+                tooltip_lines.push(format!("{}: {}", layer.name, fmt_val(pt.score)));
+            } else {
+                tooltip_lines.push(format!(
+                    "{}: {} ({})",
+                    layer.name,
+                    pt.class,
+                    fmt_val(pt.score)
+                ));
+            }
+        }
+    }
+}
+
+fn paint_color_bar(painter: &egui::Painter, o: Pos2, title: &str, cmap: ColorMap, range: [f32; 2]) {
+    let w: f32 = 148.0;
+    let font = egui::FontId::proportional(11.0);
+    let title_g = painter.layout_no_wrap(title.to_owned(), font.clone(), tokens::TEXT);
+    let width = w.max(title_g.size().x) + 16.0;
+    let bg = ERect::from_min_size(o, EVec2::new(width, 46.0));
+    painter.rect_filled(bg, 4.0, tokens::BG_RAISED.gamma_multiply(0.92));
+    painter.galley(o + EVec2::new(8.0, 6.0), title_g, tokens::TEXT);
+    let bar = ERect::from_min_size(o + EVec2::new(8.0, 22.0), EVec2::new(w, 8.0));
+    let steps = 24usize;
+    let sw = bar.width() / steps as f32;
+    for i in 0..steps {
+        let t = (i as f32 + 0.5) / steps as f32;
+        let v = range[0] + (range[1] - range[0]) * t;
+        let [r, g, b] = colormap_rgb(cmap, v, range, &[]);
+        let seg = ERect::from_min_size(
+            Pos2::new(bar.left() + i as f32 * sw, bar.top()),
+            EVec2::new(sw + 0.5, bar.height()),
+        );
+        painter.rect_filled(seg, 0.0, Color32::from_rgb(r, g, b));
+    }
+    let lo = fmt_val(range[0]);
+    let hi = fmt_val(range[1]);
+    painter.text(
+        bar.left_bottom() + EVec2::new(0.0, 2.0),
+        egui::Align2::LEFT_TOP,
+        lo,
+        font.clone(),
+        tokens::TEXT_SECONDARY,
+    );
+    painter.text(
+        bar.right_bottom() + EVec2::new(0.0, 2.0),
+        egui::Align2::RIGHT_TOP,
+        hi,
+        font,
+        tokens::TEXT_SECONDARY,
+    );
+}
+
+fn paint_tooltip(painter: &egui::Painter, canvas: ERect, pos: Pos2, lines: &[String]) {
+    let font = egui::FontId::proportional(12.0);
+    let text = lines.join("\n");
+    let galley = painter.layout_no_wrap(text, font, tokens::TEXT);
+    let size = galley.size() + EVec2::new(14.0, 10.0);
+    let mut origin = pos + EVec2::new(14.0, 14.0);
+    if origin.x + size.x > canvas.right() - 8.0 {
+        origin.x = (pos.x - size.x - 10.0).max(canvas.left() + 8.0);
+    }
+    if origin.y + size.y > canvas.bottom() - 8.0 {
+        origin.y = (pos.y - size.y - 10.0).max(canvas.top() + 8.0);
+    }
+    let bg = ERect::from_min_size(origin, size);
+    painter.rect_filled(bg, 4.0, tokens::BG_RAISED.gamma_multiply(0.95));
+    painter.galley(origin + EVec2::new(7.0, 5.0), galley, tokens::TEXT);
+}
+
+fn fmt_val(v: f32) -> String {
+    if !v.is_finite() {
+        "–".into()
+    } else if v.abs() >= 100.0 {
+        format!("{v:.0}")
+    } else if v.abs() >= 10.0 {
+        format!("{v:.1}")
+    } else {
+        format!("{v:.3}")
+    }
+}
+
+// ---- Desktop Layers panel UI ----
+
+/// Render the **Predictions** section inside the desktop Layers ("On this slide")
+/// panel. Returns any user actions for the viewer to execute.
+pub fn panel_section(
+    ui: &mut egui::Ui,
+    state: &PredictionState,
+    all_visible: bool,
+    editable: bool,
+) -> Vec<PredictionAction> {
+    let mut actions = Vec::new();
+    if state.entries.is_empty() {
+        return actions;
+    }
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        ui.strong(format!("Predictions ({})", state.entries.len()));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let label = if all_visible { "Hide all" } else { "Show all" };
+            if ui.small_button(label).clicked() {
+                actions.push(PredictionAction::ToggleAll);
+            }
+        });
+    });
+
+    let map_ids: Vec<(String, String)> = state
+        .entries
+        .iter()
+        .filter(|e| matches!(e.layer.data, PredictionData::Map(_)))
+        .map(|e| (e.layer.id.clone(), e.layer.name.clone()))
+        .collect();
+
+    for entry in &state.entries {
+        let layer = &entry.layer;
+        let id = &layer.id;
+        egui::Frame::group(ui.style())
+            .inner_margin(egui::Margin::same(6))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    let mut vis = entry.visible && all_visible;
+                    if ui.checkbox(&mut vis, "").changed() {
+                        actions.push(PredictionAction::Set {
+                            id: id.clone(),
+                            args: json!({ "visible": vis }),
+                        });
+                    }
+                    ui.strong(&layer.name);
+                    let count_text = match &layer.data {
+                        PredictionData::Map(m) => format!("{} tiles", m.tiles.len()),
+                        PredictionData::Points(p) => format!("{} points", p.points.len()),
+                    };
+                    ui.weak(count_text);
+                });
+
+                // Provenance & unreviewed badge.
+                ui.horizontal_wrapped(|ui| {
+                    if !layer.provenance.reviewed {
+                        ui.colored_label(
+                            Color32::from_rgb(230, 170, 70),
+                            "Unreviewed model output",
+                        );
+                    }
+                    let mut parts = Vec::new();
+                    if !layer.provenance.method.is_empty() {
+                        parts.push(layer.provenance.method.clone());
+                    }
+                    if !layer.provenance.version.is_empty() {
+                        parts.push(layer.provenance.version.clone());
+                    }
+                    if !layer.provenance.created_at.is_empty() {
+                        let date = layer
+                            .provenance
+                            .created_at
+                            .split('T')
+                            .next()
+                            .unwrap_or(&layer.provenance.created_at);
+                        parts.push(date.to_owned());
+                    }
+                    if !parts.is_empty() {
+                        ui.weak(parts.join(" · "));
+                    }
+                });
+
+                // Opacity slider.
+                let mut opacity = layer.display.opacity;
+                ui.horizontal(|ui| {
+                    ui.label("Opacity");
+                    if ui
+                        .add(egui::Slider::new(&mut opacity, 0.0..=1.0).show_value(false))
+                        .changed()
+                    {
+                        actions.push(PredictionAction::Set {
+                            id: id.clone(),
+                            args: json!({ "opacity": opacity }),
+                        });
+                    }
+                    ui.weak(format!("{}%", (opacity * 100.0).round() as i32));
+                });
+
+                // Channel picker (multi-channel PredictionMap).
+                if let PredictionData::Map(m) = &layer.data
+                    && m.channels.len() > 1
+                {
+                    let cur = layer.display.channel.min(m.channels.len() - 1);
+                    ui.horizontal(|ui| {
+                        ui.label("Channel");
+                        egui::ComboBox::from_id_salt(format!("pred-ch-{id}"))
+                            .selected_text(&m.channels[cur])
+                            .show_ui(ui, |ui| {
+                                for (ci, cname) in m.channels.iter().enumerate() {
+                                    if ui.selectable_label(ci == cur, cname).clicked() {
+                                        actions.push(PredictionAction::Set {
+                                            id: id.clone(),
+                                            args: json!({ "channel": ci }),
+                                        });
+                                    }
+                                }
+                            });
+                    });
+                }
+
+                // Colourmap picker.
+                ui.horizontal(|ui| {
+                    ui.label("Colours");
+                    egui::ComboBox::from_id_salt(format!("pred-cm-{id}"))
+                        .selected_text(layer.display.colormap.label())
+                        .show_ui(ui, |ui| {
+                            for cm in ColorMap::ALL {
+                                if ui
+                                    .selectable_label(cm == layer.display.colormap, cm.label())
+                                    .clicked()
+                                {
+                                    actions.push(PredictionAction::Set {
+                                        id: id.clone(),
+                                        args: json!({ "colormap": cm.as_str() }),
+                                    });
+                                }
+                            }
+                        });
+                });
+
+                // Threshold cut-off slider.
+                let range = match &layer.data {
+                    PredictionData::Map(m) => {
+                        let ch = layer
+                            .display
+                            .channel
+                            .min(m.channels.len().saturating_sub(1));
+                        layer.display.range.unwrap_or_else(|| m.value_range(ch))
+                    }
+                    PredictionData::Points(p) => {
+                        layer.display.range.unwrap_or_else(|| p.score_range())
+                    }
+                };
+                if range[1] > range[0] {
+                    let mut th = layer.display.threshold.unwrap_or(range[0]);
+                    ui.horizontal(|ui| {
+                        ui.label("Cut-off");
+                        if ui
+                            .add(egui::Slider::new(&mut th, range[0]..=range[1]).max_decimals(3))
+                            .changed()
+                        {
+                            let val = if (th - range[0]).abs() < 1e-6 {
+                                Value::Null
+                            } else {
+                                json!(th)
+                            };
+                            actions.push(PredictionAction::Set {
+                                id: id.clone(),
+                                args: json!({ "threshold": val }),
+                            });
+                        }
+                    });
+                }
+
+                // "Top tiles" / "Top points" navigator + Remove.
+                let total = match &layer.data {
+                    PredictionData::Map(m) => m.tiles.len(),
+                    PredictionData::Points(p) => p.points.len(),
+                };
+                ui.horizontal(|ui| {
+                    if total > 0 {
+                        let what = match &layer.data {
+                            PredictionData::Map(_) => "Top tile",
+                            PredictionData::Points(_) => "Top point",
+                        };
+                        if ui.small_button(format!("{what} ◀")).clicked() {
+                            let next = entry.top_index.saturating_sub(1);
+                            actions.push(PredictionAction::JumpTop {
+                                id: id.clone(),
+                                index: next,
+                            });
+                        }
+                        if ui.small_button("▶").clicked() {
+                            let next = (entry.top_index + 1).min(total.saturating_sub(1));
+                            actions.push(PredictionAction::JumpTop {
+                                id: id.clone(),
+                                index: next,
+                            });
+                        }
+                        ui.weak(format!("#{}", entry.top_index + 1));
+                    }
+                    if editable {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.small_button("Remove").clicked() {
+                                actions.push(PredictionAction::Remove { id: id.clone() });
+                            }
+                        });
+                    }
+                });
+            });
+    }
+
+    // Quick A - B comparison button when 2+ prediction maps exist.
+    if editable && map_ids.len() >= 2 {
+        ui.horizontal(|ui| {
+            let (id_a, name_a) = &map_ids[0];
+            let (id_b, name_b) = &map_ids[1];
+            if ui
+                .small_button(format!("Compare {name_a} − {name_b}"))
+                .on_hover_text("Create a diverging difference map (A − B) across matching tiles")
+                .clicked()
+            {
+                actions.push(PredictionAction::Compare {
+                    a: id_a.clone(),
+                    b: id_b.clone(),
+                });
+            }
+        });
+    }
+
+    actions
+}
+
+// ---- Viewer command helpers ----
+
+/// Apply `predictions.set` arguments to a [`PredictionEntry`].
+pub fn apply_set(entry: &mut PredictionEntry, args: &Value) -> Result<(), String> {
+    if let Some(v) = args["visible"].as_bool() {
+        entry.visible = v;
+    }
+    if let Some(op) = args["opacity"].as_f64() {
+        entry.layer.display.opacity = (op as f32).clamp(0.0, 1.0);
+    }
+    if let Some(cm) = args["colormap"].as_str() {
+        entry.layer.display.colormap = ColorMap::parse(cm).ok_or_else(|| {
+            format!("unknown colormap {cm:?}; expected viridis, magma, diverging or categorical")
+        })?;
+    }
+    if let Some(ch) = args["channel"].as_u64()
+        && let PredictionData::Map(m) = &entry.layer.data
+    {
+        let ci = ch as usize;
+        if ci >= m.channels.len() {
+            return Err(format!(
+                "channel index {ci} out of range (0..{})",
+                m.channels.len()
+            ));
+        }
+        entry.layer.display.channel = ci;
+    }
+    if let Some(th) = args.get("threshold") {
+        if th.is_null() {
+            entry.layer.display.threshold = None;
+        } else if let Some(n) = th.as_f64() {
+            entry.layer.display.threshold = Some(n as f32);
+        } else {
+            return Err("threshold must be a number or null".into());
+        }
+    }
+    if let Some(r) = args.get("range") {
+        if r.is_null() {
+            entry.layer.display.range = None;
+        } else if let Some(arr) = r.as_array()
+            && arr.len() == 2
+            && let (Some(a), Some(b)) = (arr[0].as_f64(), arr[1].as_f64())
+        {
+            entry.layer.display.range = Some([a as f32, b as f32]);
+        } else {
+            return Err("range must be [min, max] or null".into());
+        }
+    }
+    Ok(())
+}
+
+/// Build a difference [`PredictionLayer`] (`A - B`) from two existing map layers.
+pub fn build_diff_layer(
+    a: &PredictionLayer,
+    b: &PredictionLayer,
+    ch_a: usize,
+    ch_b: usize,
+    id: Option<&str>,
+    name: Option<&str>,
+) -> Result<PredictionLayer, String> {
+    let (PredictionData::Map(ma), PredictionData::Map(mb)) = (&a.data, &b.data) else {
+        return Err("both layers must be prediction maps to compare".into());
+    };
+    let name = name
+        .map(ToOwned::to_owned)
+        .unwrap_or_else(|| format!("{} − {}", a.name, b.name));
+    let id = match id {
+        Some(s) => {
+            validate_layer_id(s)?;
+            s.to_owned()
+        }
+        None => slugify_layer_id(&format!("diff-{}-vs-{}", a.id, b.id)),
+    };
+    let diff_map = ma.diff(mb, ch_a, ch_b, name.clone())?;
+    let range = diff_map.value_range(0);
+    let max_abs = range[0].abs().max(range[1].abs()).max(1e-6);
+    Ok(PredictionLayer {
+        id,
+        name,
+        provenance: PredictionProvenance {
+            method: "compare".into(),
+            version: format!("{} - {}", a.id, b.id),
+            digest: format!("{}:{}", fingerprint(&a.encode()), fingerprint(&b.encode())),
+            created_at: String::new(),
+            created_by: String::new(),
+            reviewed: false,
+        },
+        display: patina_core::PredictionDisplay {
+            colormap: ColorMap::Diverging,
+            opacity: 0.7,
+            channel: 0,
+            range: Some([-max_abs, max_abs]),
+            threshold: None,
+        },
+        data: PredictionData::Map(diff_map),
+    })
+}
+
+// ---- Registry commands (`predictions.*` and `view.predictions`) ----
+
+pub struct PredictionsCommands;
+
+impl Extension for PredictionsCommands {
+    fn name(&self) -> &'static str {
+        "predictions"
+    }
+
+    fn register(&self, r: &mut Registry) {
+        use patina_core::Action as Permission;
+
+        r.add(
+            Command::new("view.predictions", "Show predictions", Menu::View, |v| {
+                let on = v.layer_visible(Layer::Predictions);
+                v.set_layer_visible(Layer::Predictions, !on);
+            })
+            .needs_slide()
+            .describe("Show or hide all prediction layers (score maps and scored points) on the open slide."),
+        );
+
+        r.add(
+            Command::with_args(
+                "predictions.list",
+                "List prediction layers",
+                Menu::Analyze,
+                json!({ "type": "object", "properties": {} }),
+                |v: &mut dyn Viewer, args: &Value| -> CommandResult { v.predictions("list", args) },
+            )
+            .needs_slide()
+            .hidden()
+            .read_only()
+            .describe("List every prediction layer (PredictionMap or ScoredPoints) on the open slide, with its provenance, channels, display settings and value range."),
+        );
+
+        r.add(
+            Command::with_args(
+                "predictions.add",
+                "Add prediction layer",
+                Menu::Analyze,
+                json!({
+                    "type": "object",
+                    "required": ["name"],
+                    "properties": {
+                        "id": { "type": "string", "description": "Layer id (optional; derived from name)" },
+                        "name": { "type": "string", "description": "Human-readable layer name" },
+                        "kind": { "type": "string", "enum": ["map", "points"], "description": "map (default) or points" },
+                        "channels": { "type": "array", "items": { "type": "string" } },
+                        "tiles": { "type": "array", "description": "For kind=map: array of [x, y, w, h] boxes in level-0 pixels" },
+                        "values": { "type": "array", "description": "For kind=map: row-major float values (tiles * channels)" },
+                        "points": { "type": "array", "description": "For kind=points: array of {x, y, score, class?, radius?}" },
+                        "provenance": { "type": "object" },
+                        "display": { "type": "object" }
+                    }
+                }),
+                |v: &mut dyn Viewer, args: &Value| -> CommandResult { v.predictions("add", args) },
+            )
+            .needs_slide()
+            .hidden()
+            .requires(Permission::Annotate)
+            .describe("Add or replace a prediction layer (PredictionMap or ScoredPoints) on the open slide without overwriting cell detections. Supports Undo and saves to the project."),
+        );
+
+        r.add(
+            Command::with_args(
+                "predictions.remove",
+                "Remove prediction layer",
+                Menu::Analyze,
+                json!({
+                    "type": "object",
+                    "required": ["id"],
+                    "properties": {
+                        "id": { "type": "string", "description": "Prediction layer id to remove" }
+                    }
+                }),
+                |v: &mut dyn Viewer, args: &Value| -> CommandResult {
+                    v.predictions("remove", args)
+                },
+            )
+            .needs_slide()
+            .hidden()
+            .requires(Permission::Annotate)
+            .describe("Remove a prediction layer from the open slide (with Undo)."),
+        );
+
+        r.add(
+            Command::with_args(
+                "predictions.set",
+                "Adjust prediction layer",
+                Menu::Analyze,
+                json!({
+                    "type": "object",
+                    "required": ["id"],
+                    "properties": {
+                        "id": { "type": "string", "description": "Prediction layer id" },
+                        "visible": { "type": "boolean" },
+                        "opacity": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+                        "colormap": { "type": "string", "enum": ["viridis", "magma", "diverging", "categorical"] },
+                        "channel": { "type": "integer", "minimum": 0 },
+                        "threshold": { "type": ["number", "null"] },
+                        "range": { "type": ["array", "null"] }
+                    }
+                }),
+                |v: &mut dyn Viewer, args: &Value| -> CommandResult { v.predictions("set", args) },
+            )
+            .needs_slide()
+            .hidden()
+            .describe("Change how a prediction layer is shown: visibility, opacity, colourmap, channel, threshold cut-off or value range."),
+        );
+
+        r.add(
+            Command::with_args(
+                "predictions.top",
+                "Top prediction tiles or points",
+                Menu::Analyze,
+                json!({
+                    "type": "object",
+                    "required": ["id"],
+                    "properties": {
+                        "id": { "type": "string", "description": "Prediction layer id" },
+                        "limit": { "type": "integer", "minimum": 1, "description": "How many top items to return (default 20)" },
+                        "index": { "type": "integer", "minimum": 0, "description": "If set, pan and zoom the viewer to this 0-based rank" }
+                    }
+                }),
+                |v: &mut dyn Viewer, args: &Value| -> CommandResult { v.predictions("top", args) },
+            )
+            .needs_slide()
+            .hidden()
+            .describe("Return the highest-scoring tiles or points of a prediction layer, and optionally jump the viewport straight to one of them."),
+        );
+
+        r.add(
+            Command::with_args(
+                "predictions.compare",
+                "Compare two prediction maps",
+                Menu::Analyze,
+                json!({
+                    "type": "object",
+                    "required": ["a", "b"],
+                    "properties": {
+                        "a": { "type": "string", "description": "First prediction map id" },
+                        "b": { "type": "string", "description": "Second prediction map id" },
+                        "channel_a": { "type": "integer", "minimum": 0 },
+                        "channel_b": { "type": "integer", "minimum": 0 },
+                        "id": { "type": "string", "description": "Optional id for the new difference layer" },
+                        "name": { "type": "string", "description": "Optional name for the new difference layer" }
+                    }
+                }),
+                |v: &mut dyn Viewer, args: &Value| -> CommandResult { v.predictions("compare", args) },
+            )
+            .needs_slide()
+            .hidden()
+            .requires(Permission::Annotate)
+            .describe("Create a diverging difference map (A - B) across matching tiles of two prediction maps on the open slide."),
+        );
+
+        r.add(
+            Command::with_args(
+                "predictions.export",
+                "Export prediction layer",
+                Menu::File,
+                json!({
+                    "type": "object",
+                    "required": ["id"],
+                    "properties": {
+                        "id": { "type": "string", "description": "Prediction layer id" },
+                        "format": { "type": "string", "enum": ["geojson", "csv", "json"], "description": "Export format (default geojson)" },
+                        "path": { "type": "string", "description": "Optional output file path on desktop" }
+                    }
+                }),
+                |v: &mut dyn Viewer, args: &Value| -> CommandResult { v.predictions("export", args) },
+            )
+            .needs_slide()
+            .hidden()
+            .describe("Export a prediction layer as GeoJSON, CSV or JSON (returned directly or saved to a file on desktop)."),
+        );
+    }
+}

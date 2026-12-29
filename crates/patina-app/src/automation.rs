@@ -190,6 +190,7 @@ pub fn parse(line: &str) -> Result<Option<Cmd>, String> {
                 Some("lens") => Layer::Lens,
                 Some("explore") => Layer::ExplorePanel,
                 Some("density") => Layer::DensityMaps,
+                Some("predictions") => Layer::Predictions,
                 Some("notes") => Layer::Notes,
                 Some("notes-panel") => Layer::NotesPanel,
                 o => return Err(format!("unknown layer {o:?}")),

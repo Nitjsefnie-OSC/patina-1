@@ -306,6 +306,7 @@ impl Project {
             noted: false,
             thumbnail: None,
             detections: None,
+            predictions: BTreeMap::new(),
             details: s.details,
         })
     }

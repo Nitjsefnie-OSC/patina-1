@@ -150,6 +150,8 @@ struct SlideDoc {
     /// Files.
     thumbnail: Option<String>,
     detections: Option<String>,
+    #[serde(default)]
+    predictions: BTreeMap<String, String>,
     details: Details,
 }
 
@@ -877,6 +879,9 @@ impl Project {
             let mut around = self.around(&s).await?;
             t.delete::<SlideDoc>(&at);
             let (detections, thumbnail) = (s.detections.take(), s.thumbnail.take());
+            for f in std::mem::take(&mut s.predictions).into_values() {
+                t.drop_file(f);
+            }
             let shows = key(&[&self.id, &s.uri]);
             let uri: Option<SlideUri> = t.get(&shows).await?;
             if uri.is_some_and(|u| u.slide == slide) {
@@ -1142,6 +1147,7 @@ impl ProjectStore for Project {
                 noted: false,
                 thumbnail: None,
                 detections: None,
+                predictions: BTreeMap::new(),
                 details: details(&self.by),
             })?;
             self.note_change(&mut t).await?;
@@ -1344,6 +1350,66 @@ impl ProjectStore for Project {
             };
             let mut s = self.slide_to_change(&mut t, slide).await?;
             let old = std::mem::replace(&mut s.detections, file);
+            old.into_iter().for_each(|f| t.drop_file(f));
+            t.put(&s)
+        })
+    }
+
+    async fn list_predictions(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+    ) -> Result<Vec<patina_core::PredictionSummary>> {
+        self.is_mine(project)?;
+        steady!({
+            let doc = self.slide_doc(slide).await?;
+            let mut out = Vec::with_capacity(doc.predictions.len());
+            for file in doc.predictions.values() {
+                let data = self.docs.read_file(file).await?;
+                out.push(
+                    patina_core::PredictionLayer::decode_summary(&data)
+                        .map_err(PatinaError::Backend)?,
+                );
+            }
+            Ok(out)
+        })
+    }
+
+    async fn load_prediction(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        layer_id: &str,
+    ) -> Result<Option<Vec<u8>>> {
+        self.is_mine(project)?;
+        steady!({
+            match self.slide_doc(slide).await?.predictions.get(layer_id) {
+                Some(file) => self.docs.read_file(file).await.map(Some),
+                None => Ok(None),
+            }
+        })
+    }
+
+    async fn save_prediction(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        layer_id: &str,
+        data: Option<Vec<u8>>,
+    ) -> Result<()> {
+        patina_core::prediction::validate_layer_id(layer_id).map_err(PatinaError::Backend)?;
+        self.is_mine(project)?;
+        self.slide_doc(slide).await?;
+        whole!(self.docs, |t| {
+            let file = match &data {
+                Some(d) => Some(t.file(&format!("prediction-{layer_id}"), d).await?),
+                None => None,
+            };
+            let mut s = self.slide_to_change(&mut t, slide).await?;
+            let old = match file {
+                Some(f) => s.predictions.insert(layer_id.to_owned(), f),
+                None => s.predictions.remove(layer_id),
+            };
             old.into_iter().for_each(|f| t.drop_file(f));
             t.put(&s)
         })
