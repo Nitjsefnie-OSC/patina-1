@@ -4212,18 +4212,17 @@ pub(crate) async fn set_prediction(
         parsed.provenance.created_at = patina_core::time::rfc3339(secs);
     }
     parsed.validate().map_err(ApiError::bad)?;
-    if let Some(there) = h.store.load_prediction(&p_id(&h), &s, &layer).await? {
-        let there =
-            patina_core::PredictionLayer::decode_summary(&there).map_err(ApiError::internal)?;
-        if there.name != parsed.name {
-            return Err(ApiError::new(
-                StatusCode::CONFLICT,
-                format!(
-                    "the slide has a prediction layer {:?} under the id {layer:?} already: give this one another name, or remove that one first",
-                    there.name
-                ),
-            ));
-        }
+    let there = h.store.list_predictions(&p_id(&h), &s).await?;
+    if let Some(there) = there.into_iter().find(|l| l.id == layer)
+        && there.name != parsed.name
+    {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            format!(
+                "the slide has a prediction layer {:?} under the id {layer:?} already: give this one another name, or remove that one first",
+                there.name
+            ),
+        ));
     }
     let encoded = parsed.encode();
     let fp = patina_core::prediction::fingerprint(&encoded);

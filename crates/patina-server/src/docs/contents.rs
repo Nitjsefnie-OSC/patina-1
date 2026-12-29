@@ -123,6 +123,14 @@ fn tag_name(project: &str, name: &str) -> String {
     key(&[project, &name.to_lowercase()])
 }
 
+/// A prediction layer of a slide.
+#[derive(Serialize, Deserialize)]
+struct Prediction {
+    /// It is large, so it is read only when somebody wants the layer.
+    file: String,
+    summary: patina_core::PredictionSummary,
+}
+
 #[derive(Serialize, Deserialize)]
 struct SlideDoc {
     project: String,
@@ -151,7 +159,7 @@ struct SlideDoc {
     thumbnail: Option<String>,
     detections: Option<String>,
     #[serde(default)]
-    predictions: BTreeMap<String, String>,
+    predictions: BTreeMap<String, Prediction>,
     details: Details,
 }
 
@@ -332,7 +340,7 @@ struct TrashDoc {
     #[serde(default)]
     detections: Option<String>,
     #[serde(default)]
-    predictions: BTreeMap<String, String>,
+    predictions: BTreeMap<String, Prediction>,
 }
 
 impl TrashDoc {
@@ -1363,18 +1371,8 @@ impl ProjectStore for Project {
         slide: &SlideId,
     ) -> Result<Vec<patina_core::PredictionSummary>> {
         self.is_mine(project)?;
-        steady!({
-            let doc = self.slide_doc(slide).await?;
-            let mut out = Vec::with_capacity(doc.predictions.len());
-            for file in doc.predictions.values() {
-                let data = self.docs.read_file(file).await?;
-                out.push(
-                    patina_core::PredictionLayer::decode_summary(&data)
-                        .map_err(PatinaError::Backend)?,
-                );
-            }
-            Ok(out)
-        })
+        let layers = self.slide_doc(slide).await?.predictions;
+        Ok(layers.into_values().map(|p| p.summary).collect())
     }
 
     async fn load_prediction(
@@ -1386,7 +1384,7 @@ impl ProjectStore for Project {
         self.is_mine(project)?;
         steady!({
             match self.slide_doc(slide).await?.predictions.get(layer_id) {
-                Some(file) => self.docs.read_file(file).await.map(Some),
+                Some(p) => self.docs.read_file(&p.file).await.map(Some),
                 None => Ok(None),
             }
         })
@@ -1402,17 +1400,24 @@ impl ProjectStore for Project {
         patina_core::prediction::validate_layer_id(layer_id).map_err(PatinaError::Backend)?;
         self.is_mine(project)?;
         self.slide_doc(slide).await?;
+        let summary = data
+            .as_deref()
+            .map(patina_core::PredictionLayer::decode_summary);
+        let summary = summary.transpose().map_err(PatinaError::Backend)?;
         whole!(self.docs, |t| {
-            let file = match &data {
-                Some(d) => Some(t.file(&format!("prediction-{layer_id}"), d).await?),
-                None => None,
+            let layer = match (&data, &summary) {
+                (Some(d), Some(s)) => Some(Prediction {
+                    file: t.file(&format!("prediction-{layer_id}"), d).await?,
+                    summary: s.clone(),
+                }),
+                _ => None,
             };
             let mut s = self.slide_to_change(&mut t, slide).await?;
-            let old = match file {
-                Some(f) => s.predictions.insert(layer_id.to_owned(), f),
+            let old = match layer {
+                Some(p) => s.predictions.insert(layer_id.to_owned(), p),
                 None => s.predictions.remove(layer_id),
             };
-            old.into_iter().for_each(|f| t.drop_file(f));
+            old.into_iter().for_each(|p| t.drop_file(p.file));
             t.put(&s)
         })
     }

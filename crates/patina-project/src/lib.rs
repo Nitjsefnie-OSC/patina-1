@@ -483,6 +483,7 @@ impl LocalStore {
             CREATE TABLE IF NOT EXISTS prediction_layer (
                 slide_id INTEGER NOT NULL REFERENCES slide(id) ON DELETE CASCADE,
                 layer_id TEXT NOT NULL,
+                summary TEXT NOT NULL,
                 data BLOB NOT NULL,
                 created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
                 PRIMARY KEY (slide_id, layer_id)
@@ -1573,16 +1574,17 @@ impl ProjectStore for LocalStore {
     ) -> Result<Vec<patina_core::PredictionSummary>> {
         let w = self.within(project)?;
         let id = self.slide_ids(w, std::slice::from_ref(slide))?[0];
-        let blobs: Vec<Vec<u8>> = self.with(|c| {
+        // Not the layers themselves, which can be hundreds of megabytes.
+        let summaries: Vec<String> = self.with(|c| {
             let mut stmt = c.prepare(
-                "SELECT data FROM prediction_layer WHERE slide_id = ?1 ORDER BY layer_id",
+                "SELECT summary FROM prediction_layer WHERE slide_id = ?1 ORDER BY layer_id",
             )?;
-            let rows = stmt.query_map([id], |r| r.get::<_, Vec<u8>>(0))?;
-            rows.collect::<rusqlite::Result<Vec<_>>>()
+            let rows = stmt.query_map([id], |r| r.get(0))?;
+            rows.collect()
         })?;
-        blobs
+        summaries
             .iter()
-            .map(|b| patina_core::PredictionLayer::decode_summary(b).map_err(PatinaError::Backend))
+            .map(|s| serde_json::from_str(s).map_err(|e| PatinaError::Backend(e.to_string())))
             .collect()
     }
 
@@ -1623,14 +1625,17 @@ impl ProjectStore for LocalStore {
                 .map(|_| ())
             }),
             Some(d) => {
+                let summary = patina_core::PredictionLayer::decode_summary(&d)
+                    .and_then(|s| serde_json::to_string(&s).map_err(|e| e.to_string()))
+                    .map_err(PatinaError::Backend)?;
                 let ts = now();
                 let by = self.actor.lock().expect("actor lock").clone();
                 self.with(|c| {
                     c.execute(
-                        "INSERT INTO prediction_layer (slide_id, layer_id, data, created_by, created_at, updated_at)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?5)
-                         ON CONFLICT (slide_id, layer_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at",
-                        params![id, layer_id, d, by, ts],
+                        "INSERT INTO prediction_layer (slide_id, layer_id, summary, data, created_by, created_at, updated_at)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)
+                         ON CONFLICT (slide_id, layer_id) DO UPDATE SET summary = excluded.summary, data = excluded.data, updated_at = excluded.updated_at",
+                        params![id, layer_id, summary, d, by, ts],
                     )
                     .map(|_| ())
                 })
