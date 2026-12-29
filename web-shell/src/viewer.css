@@ -223,7 +223,7 @@ input[type="range"] { accent-color: var(--acc); } input[type="checkbox"] { accen
   .notes .live { width: 8px; height: 8px; border-radius: 50%; background: #f5a524; }
   .notes .badge { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 5px; background: var(--raise); color: var(--soft); } .notes .badge.warn { color: #f5a524; }
   .notes .note { display: grid; gap: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); }
-  .notes .note.agent { border-color: #b892ff77; } .notes .note.agent .pin { background: #b892ff; } .notes .note.rejected { opacity: .65; } .notes .note.rejected .pin { background: #808791; }
+  .notes .note.shown { outline: 2px solid var(--acc); outline-offset: 1px; } .notes .note.agent { border-color: #b892ff77; } .notes .note.agent .pin { background: #b892ff; } .notes .note.rejected { opacity: .65; } .notes .note.rejected .pin { background: #808791; }
   .notes .head { padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .notes .head small { color: var(--soft); }
   .notes .pin { min-width: 20px; height: 20px; border-radius: 10px; background: #5fd38d; color: #111; font-size: 12px; font-weight: 700; display: inline-grid; place-items: center; padding: 0 5px; }
   .notes .narration { color: var(--soft); font-size: 13px; } .notes .narration small { font-variant-numeric: tabular-nums; }

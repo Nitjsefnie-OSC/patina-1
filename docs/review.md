@@ -209,7 +209,8 @@ leaves the original as it is:
 - **A second person checks every copy with something blacked out**, whatever
   the workflow samples. The copy carries the pair `review.copy_blackouts`
   (how many regions) and shows *Needs a second check before it is shared*.
-  Until someone other than its maker confirms it, it is in the original's
+  Until someone other than its maker confirms it (whoever signed the original
+  off may), with every question on its sheet answered, it is in the original's
   case at the second-check stage (in that person's My work) and the
   [certificate](phi.md) is not complete. Sent back, it is its maker's again:
   change the boxes on the original, make another copy and remove the old
@@ -324,7 +325,8 @@ queue slide's annotations (the open slide's go straight onto the screen);
 those without a class get `Candidate`, drawn in the review colours unless the
 file gives one. Importing again replaces earlier `Candidate` boxes, so a
 detector can be re-run; boxes the reviewer reclassified (to `Redact`, say)
-stay. Slides with no file are listed in the result.
+stay, and so do locked ones (`kept_locked` in the result counts them). Slides
+with no file are listed in the result.
 
 ## Exports
 
@@ -385,7 +387,7 @@ can be finished in the desktop viewer and the other way round.
 | `POST .../review/start` | `review_start` | `tag`, `reshuffle`: fix the queue order (slides with a place keep it, new ones follow by name) |
 | `POST .../review/decide` | `review_decide` | `slide` (id, or a name unique in the queue), `decision`, optional `note` and `tag`; returns the queue with the next undecided slide (over `/mcp`: the counts and the next slide only) |
 | `GET .../review/export?tag=` | `review_export` | `csv`: the decisions as above; `redactions`: the `Redact` regions as one FeatureCollection |
-| `POST .../review/candidates` | `review_import_candidates` | `slides`: slide id or name to GeoJSON (a FeatureCollection, a Feature or a list); replaces each slide's earlier `Candidate` boxes |
+| `POST .../review/candidates` | `review_import_candidates` | `slides`: slide id or name to GeoJSON (a FeatureCollection, a Feature or a list); replaces each slide's earlier `Candidate` boxes, except locked ones (`kept_locked`) |
 | `GET .../review/sheet?slide=` | `review_sheet` | One slide's decision sheet, as `review.sheet` returns it |
 | `GET .../review/values?slide=` | | The real values of its metadata fields, for the person reviewing in the viewer (needs the right to annotate; audited as `review_values`) |
 | `POST .../review/answer` | (none) | `slide`, `key`, `answer` (null clears it) |
@@ -395,7 +397,7 @@ can be finished in the desktop viewer and the other way round.
 | `POST .../review/sign-off-clean` | (none) | `slides` (at most 1000), optional `note`: sign off those whose check found nothing; refused to agents; each audited as `review_sign_off` with `clean: true` |
 | `POST .../review/sign-off` | (none) | `slide`, optional `note`: checks the sheet, writes the sign-off pairs and sets the PHI status in `server.db`; the reply carries `phi` |
 | `POST .../review/copy` | (none) | `slide`: make a de-identified copy of a signed-off slide in the server's data folder and add it to the project as `deidentified`; needs the right to organise; audited as `review_copy`. The reply names the file, never the folder |
-| `POST .../review/second-check` | (none) | `slide`, `verdict`, `note`: someone other than the signer confirms the sign-off or sends it back (status back to `flagged`); audited as `review_second_check` |
+| `POST .../review/second-check` | (none) | `slide`, `verdict`, `note`: someone other than the signer (for a copy, other than its maker) confirms the sign-off, once every question has an answer, or sends it back (status back to `flagged`); audited as `review_second_check` |
 
 Answering and signing off have no MCP tools: a person does them, in the
 desktop viewer (which calls these routes for a server project) or a script

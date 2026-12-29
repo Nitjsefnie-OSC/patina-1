@@ -256,3 +256,19 @@ fn a_model_trained_here_is_listed_with_its_record() {
     assert_eq!(v["encoders"][0]["id"], "ours");
     assert_eq!(v["encoders"][0]["training"], card["training"]);
 }
+
+#[test]
+fn uri_only_list_makes_a_training_set() {
+    let dir = tempfile::tempdir().unwrap();
+    let slides = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../guides/slides");
+    for f in ["artery-he.ome.tif", "pancreas-he.ome.tif"] {
+        std::fs::copy(slides.join(f), dir.path().join(f)).unwrap();
+    }
+    let list = "uri\nartery-he.ome.tif\npancreas-he.ome.tif\n";
+    let set = freeze(dir.path(), list, &["--held-out", "0"]).unwrap();
+    assert_eq!(set["data"], "identified");
+    let got = set["slides"].as_array().unwrap();
+    assert_eq!(got.len(), 2);
+    assert_ne!(got[0]["id"], got[1]["id"]);
+    assert!(got.iter().all(|s| s["held_out"] == false));
+}

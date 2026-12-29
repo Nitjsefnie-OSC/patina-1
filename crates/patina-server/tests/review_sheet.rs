@@ -1145,6 +1145,19 @@ fn sign_off_records_change_only_through_the_review() {
     );
     assert_eq!(r["isError"], true, "{r}");
 
+    // #773: a question that came up since waits for its answer first.
+    let mut two: Value = report.clone();
+    let place2 = "zarr/.zattrs/omero/rdefs";
+    two["findings"].as_array_mut().unwrap().push(
+        json!({"location": place2, "kind": "unclassified", "severity": "low", "excerpt": "S2"}),
+    );
+    set(&alice, &signed, "phi", &[("PHI report", &two.to_string())]).unwrap();
+    let early = sam.second_check_phi(&p, &signed, Verdict::Confirm, None);
+    let why = pollster::block_on(early).unwrap_err().to_string();
+    assert!(why.contains("1 question still needs an answer"), "{why}");
+    let key2 = format!("field:{place2}");
+    pollster::block_on(sam.answer_phi(&p, &signed, &key2, Some(Answer::Keep))).unwrap();
+
     // The review itself goes on: a second person confirms.
     let done = sam.second_check_phi(&p, &signed, Verdict::Confirm, None);
     pollster::block_on(done).unwrap();

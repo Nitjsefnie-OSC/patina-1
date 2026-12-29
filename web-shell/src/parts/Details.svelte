@@ -1,7 +1,7 @@
 <script>
   // The selected annotation: its name, class, size, the cells inside it,
   // delete.
-  import { ui, act, selectedFeature, featureName, featureClass, area, classColor, hasCells, keys, QC_WORDS } from "../lib/shell.svelte.js";
+  import { ui, act, selectedFeature, featureName, featureClass, size, classColor, hasCells, keys, QC_WORDS } from "../lib/shell.svelte.js";
   import { untrack } from "svelte";
   import { viewer, run } from "../lib/viewer.svelte.js";
   import { viewOnly } from "../lib/session.svelte.js";
@@ -46,7 +46,7 @@
     {:else}
       <div class="line"><input class="name" aria-label="Name" value={featureName(f)} onchange={rename} /></div>
     {/if}
-    <div class="line"><p class="facts">{area(f) || f.geometry?.type || ""}{by ? ` · ${by}` : ""}</p>
+    <div class="line"><p class="facts">{[size(f), by].filter(Boolean).join(" · ")}</p>
       {#if !viewOnly()}<button class="icon" aria-label="Delete {featureName(f)}" title="Delete" onclick={() => act("edit.delete")}><Icon name="trash" /></button>{/if}
       {#if close}<button class="icon" aria-label="Close" title="Deselect" onclick={() => act("objects.select", { ids: [] })}><Icon name="close" /></button>{/if}</div>
     {#if viewOnly()}
