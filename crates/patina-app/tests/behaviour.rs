@@ -665,6 +665,7 @@ behaviours! {
     nav_breadcrumb_uses_the_project_name
     nav_click_selects_double_click_opens
     nav_strip_click_opens
+    note_pin_opens_its_note
     nav_back_undoes_the_move_only
     nav_back_returns_to_the_task
     nav_home_title_switches_place

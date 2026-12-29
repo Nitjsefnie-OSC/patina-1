@@ -194,19 +194,19 @@ impl Workflow {
         if self.second_check == 0 {
             return None;
         }
-        self.other_checker(case, assignee)
+        self.other_checker(case, &Vec::from_iter(assignee))
     }
 
-    /// Someone other than `assignee` to look at `case`, whether or not the
+    /// Someone other than `not` to look at `case`, whether or not the
     /// workflow samples it: a blacked-out copy always needs one.
-    fn other_checker(&self, case: &str, assignee: Option<&str>) -> Option<String> {
+    fn other_checker(&self, case: &str, not: &[&str]) -> Option<String> {
         let pool: Vec<&String> = if self.second_checkers.is_empty() {
             &self.reviewers
         } else {
             &self.second_checkers
         }
         .iter()
-        .filter(|r| Some(r.as_str()) != assignee)
+        .filter(|r| !not.contains(&r.as_str()))
         .collect();
         if pool.is_empty() {
             return None;
@@ -577,10 +577,24 @@ pub fn case_rows(
                     .is_none()
                     .then(|| crate::phi_triage::case_bucket(list.iter().copied()))
                     .flatten(),
-                second_checker: if list.iter().any(|s| review_sheet::blackouts_unchecked(s)) {
-                    wf.other_checker(&case, assignee.as_deref())
-                } else {
-                    wf.second_checker(&case, assignee.as_deref())
+                second_checker: {
+                    let mut copies = list
+                        .iter()
+                        .filter(|s| review_sheet::blackouts_unchecked(s))
+                        .peekable();
+                    if copies.peek().is_some() {
+                        // Never a copy's maker. The case's own reviewer
+                        // may, when there is nobody else.
+                        let makers: Vec<&str> = copies
+                            .filter_map(|s| review::pair(s, review::KEY_BY))
+                            .collect();
+                        let mut not = makers.clone();
+                        not.extend(assignee.as_deref());
+                        wf.other_checker(&case, &not)
+                            .or_else(|| wf.other_checker(&case, &makers))
+                    } else {
+                        wf.second_checker(&case, assignee.as_deref())
+                    }
                 },
                 assignee,
                 findings: slides.iter().map(|s| s.findings).sum(),
@@ -886,9 +900,7 @@ pub fn my_items(
     let mut out = Vec::new();
     for r in rows {
         // Slides of someone else's case waiting for my second check.
-        if r.second_checker.as_deref() == Some(login)
-            && r.assignee.as_deref() != Some(login)
-            && r.counts.contains_key(&Stage::SecondCheck)
+        if r.second_checker.as_deref() == Some(login) && r.counts.contains_key(&Stage::SecondCheck)
         {
             let mut c = r.clone();
             c.stage = Stage::SecondCheck;
@@ -1368,6 +1380,15 @@ mod tests {
         assert_eq!(bob.len(), 1);
         assert_eq!(bob[0].role, Role::SecondCheck);
         assert_eq!(bob[0].case.next.as_ref().unwrap().id, "9");
+
+        // #773: never its maker, so ann checks the copy bob made of the
+        // slide she signed off.
+        let made = (review::SOURCE, review::KEY_BY, "bob");
+        let r = rows(copy(&[signed, made]));
+        assert_eq!(r[0].second_checker.as_deref(), Some("ann"));
+        let ann = my_items("ann", &wf, "P", r.clone());
+        assert!(ann.iter().any(|i| i.role == Role::SecondCheck), "{ann:?}");
+        assert!(my_items("bob", &wf, "P", r).is_empty());
 
         let confirmed = (review::SOURCE, review_sheet::KEY_SECOND, "confirmed");
         let r = rows(copy(&[signed, confirmed]));

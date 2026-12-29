@@ -35,7 +35,7 @@ const SIDEWAYS = { width: 844, height: 390 };
 
 /// Every behaviour. `play` gets the page (see `tools` below) and throws when
 /// the rule is not kept. `slide` is the one that is open, `also` more
-/// slides in the project, and `size` the window. `wholeSlide` marks one that
+/// slides in the project, `size` the window, and `touch` a touch screen. `wholeSlide` marks one that
 /// starts a whole-slide run: the server starts one run at a time, so another's
 /// would keep it waiting (issue 679).
 const BEHAVIOURS = [
@@ -750,6 +750,138 @@ const BEHAVIOURS = [
     },
   },
   {
+    rule: "PAR-1",
+    title: "a line shows its length and points their count, on the card and in the list, on a phone",
+    size: PHONE,
+    async play(t) {
+      const line = await t.run("objects.add", { geometry: { type: "LineString", coordinates: [[20000, 15000], [24000, 15000]] } });
+      const points = await t.run("objects.add", { geometry: { type: "MultiPoint", coordinates: [[20000, 18000], [21000, 18000], [22000, 18000]] } });
+      const { features } = await t.run("objects.get", {});
+      const um = features.find((f) => f.id === line.id).properties.patina.measurements.length_um;
+      const length = um >= 1000 ? `${(um / 1000).toFixed(2)} mm` : `${um.toFixed(1)} µm`;
+      const card = t.page.getByRole("region", { name: "Selected" });
+      for (const [id, size] of [[line.id, length], [points.id, "3 points"]]) {
+        await t.run("objects.select", { ids: [id] });
+        await card.getByText(size).waitFor();
+        check(!/LineString|MultiPoint/.test(await card.innerText()), "the card has a word of the file format");
+      }
+      await t.task("Annotate");
+      const list = t.page.getByRole("list", { name: "Annotations" });
+      for (const size of [length, "3 points"]) await list.getByText(size).waitFor();
+    },
+  },
+  {
+    rule: "VIEW-2",
+    title: "a half-written note is still there after Back, another task and turning the phone",
+    size: PHONE,
+    async play(t) {
+      const { page } = t, words = "Is this necrosis or";
+      const box = page.getByRole("textbox", { name: "Write a note", exact: true });
+      const there = (after) => t.until(`the note is there after ${after}`, async () => (await box.inputValue()) === words);
+      await t.task("Review");
+      await box.fill(words);
+      await t.task("Look");
+      await box.waitFor({ state: "detached" });
+      await t.task("Review");
+      await there("another task");
+      await page.goBack();
+      await box.waitFor({ state: "detached" });
+      await t.task("Review");
+      await there("Back");
+      await page.evaluate((id) => void (location.hash = `#/projects/${id}`), t.project.id);
+      await page.getByRole("link", { name: "Multiplex" }).click();
+      await t.task("Review");
+      await there("a visit to the project");
+      await page.setViewportSize(SIDEWAYS);
+      await page.setViewportSize(PHONE);
+      await t.task("Review");
+      await there("turning the phone");
+      // Another slide has its own, and what is sent is gone.
+      await page.evaluate(([id, slide]) => void (location.hash = `#/projects/${id}/slides/${slide}`), [t.project.id, t.project.slides["H&E"]]);
+      await t.until("the H&E slide is open", async () => (await t.look()).open === "H&E", 40000);
+      await t.task("Review");
+      await t.until("its note is empty", async () => (await box.inputValue()) === "");
+      await box.fill("Sent");
+      await t.button("Add note").click();
+      await t.until("the box is empty again", async () => (await box.inputValue()) === "");
+    },
+  },
+  {
+    rule: "VIEW-2",
+    title: "a note stays about the place where it was begun, until it is moved",
+    size: PHONE,
+    async play(t) {
+      const { page } = t;
+      const { id } = await t.run("objects.add", { rectangle: [30000, 20000, 2000, 2000] });
+      await t.run("objects.select", { ids: [] });
+      await t.run("view.set", { center: [10000, 10000], zoom: 0.05 });
+      await t.task("Review");
+      const box = page.getByRole("textbox", { name: "Write a note", exact: true });
+      const begin = async () => {
+        await box.fill("Pale here");
+        await page.getByText("About the part of the slide in view", { exact: true }).waitFor();
+        const from = await page.evaluate(() => window.patina.page().slide.in_view);
+        await t.run("objects.select", { ids: [id] });
+        await page.getByText("About the part of the slide in view when you began").waitFor();
+        return from;
+      };
+      const kept = async (n) => {
+        let notes;
+        await t.until(`${n} notes are kept`, async () => (notes = (await t.run("notes.list", {})).notes).length === n);
+        return notes[n - 1].anchor;
+      };
+      const from = await begin();
+      await t.button("Add note").click();
+      const anchor = await kept(1);
+      check(anchor.rect.every((v, i) => Math.abs(v - from[i]) < 2), `it is about ${JSON.stringify(anchor)}, begun at ${JSON.stringify(from)}`);
+      await t.run("objects.select", { ids: [] });
+      await begin();
+      await t.button("Make it about what is selected now").click();
+      await page.getByText("About the selected annotation", { exact: true }).waitFor();
+      await t.button("Add note").click();
+      same([id], (await kept(2)).ids, "what the second is about");
+    },
+  },
+  ...[["a phone", PHONE], ["a laptop", LAPTOP]].map(([on, size]) => ({
+    rule: "PAR-1",
+    title: `pressing a note's pin on the slide opens the note, on ${on}`,
+    size,
+    touch: size === PHONE,
+    async play(t) {
+      const { page } = t;
+      await t.run("notes.start", { title: "Screen" });
+      const at = [20000, 15000];
+      for (let i = 0; i < 8; i++) await t.run("notes.post", { kind: "observation", text: `Note ${i + 1}`, anchor: { point: [at[0] + 3000 * (i % 4), at[1] + 3000 * (i >> 2)] } });
+      // Something under the pin, which the press must not pick.
+      await t.run("objects.add", { rectangle: [at[0] - 1500, at[1] - 1500, 3000, 3000] });
+      await t.run("objects.select", { ids: [] });
+      await t.run("view.set", { center: at });
+      await t.still();
+      const press = async () => {
+        const box = await page.locator("#patina").boundingBox();
+        const [cx, cy, zoom] = await page.evaluate(() => window.patina.page().place.view);
+        // The pin stands just above its point.
+        const [x, y] = [box.x + box.width / 2 + (at[0] - cx) * zoom, box.y + box.height / 2 + (at[1] - cy) * zoom - 14];
+        await (size === PHONE ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+      };
+      const note = page.locator(".notes .note.shown");
+      await press();
+      await note.getByText("Note 1", { exact: true }).waitFor();
+      await t.until("the note is in view", () => note.evaluate((e) => {
+        const [n, s] = [e.getBoundingClientRect(), e.closest(".scroll, .card, section").getBoundingClientRect()];
+        return n.top >= s.top - 1 && n.bottom <= Math.min(s.bottom, innerHeight) + 1;
+      }));
+      same([], await page.evaluate(() => window.patina.page().slide.selected), "what is picked");
+      if (size === PHONE) {
+        // And again, once its sheet is closed.
+        await page.getByRole("button", { name: "Close panel" }).click();
+        await note.waitFor({ state: "detached" });
+        await press();
+        await note.getByText("Note 1", { exact: true }).waitFor();
+      }
+    },
+  })),
+  {
     rule: "MSG-4",
     title: "a locked annotation keeps its class when another is picked",
     async play(t) {
@@ -919,6 +1051,25 @@ const BEHAVIOURS = [
     },
   },
   {
+    rule: "WORD-3",
+    title: "Classify by one measurement waits until a measurement is chosen",
+    slide: "Multiplex",
+    async play(t) {
+      await t.run("analysis.detect", { detector: "nuclei-threshold", rect: [20000, 15000, 1500, 1000] });
+      await t.until("there are cells", async () => (await t.look()).cells > 0, 60000);
+      await t.task("Cells");
+      await t.page.getByText("Classify by one measurement").click({ timeout: 15000 });
+      const select = t.page.getByLabel("Measurement");
+      const button = t.button("Classify cells");
+      same("", await select.inputValue(), "nothing is chosen at first");
+      check(await button.isDisabled(), "Classify cells stays disabled until a measurement is chosen");
+      await select.selectOption("Nucleus: Area µm^2");
+      check(!(await button.isDisabled()), "Classify cells enables once a measurement is chosen");
+      await button.click();
+      await t.page.getByText(/^\d+ (Positive|Negative), \d+ (Positive|Negative)\.$/).waitFor({ timeout: 10000 });
+    },
+  },
+  {
     rule: "PANE-5",
     title: "opening another patient's slide takes the earlier patient's slide away",
     async play(t) {
@@ -1085,6 +1236,38 @@ const BEHAVIOURS = [
       await t.until("the best tile is shown", async () => (await shown()).top_index === 0);
     },
   })),
+  {
+    rule: "MSG-5",
+    title: "the cell plot switches to the measurements the new cells have",
+    async play(t) {
+      await t.run("analysis.detect", { detector: "tiny-stardist", rect: [20000, 15000, 1500, 1000] });
+      await t.until("there are cells", async () => (await t.look()).cells > 0, 60000);
+      await t.task("Cells");
+      const across = t.page.getByLabel("Across");
+      const up = t.page.getByLabel("Up");
+      await t.until("the plot picks intensity measurements", async () => {
+        const [x, y] = [await across.inputValue(), await up.inputValue()];
+        return / mean$/.test(x) && / mean$/.test(y);
+      }, 15000);
+      // Replace with threshold nuclei in the same area (shape only, no stain/channel intensities).
+      await t.run("analysis.detect", { detector: "nuclei-threshold", rect: [20000, 15000, 1500, 1000] });
+      await t.until("the plot falls back to measurements the new cells have", async () => {
+        const [x, y] = [await across.inputValue(), await up.inputValue()];
+        return !!x && !!y && !/ mean$/.test(x) && !/ mean$/.test(y);
+      }, 15000);
+      await t.page.getByText(/no stain measured/i).waitFor({ timeout: 10000 });
+      // Dragging a box on the plot selects cells without an error alert.
+      const plot = t.page.locator(".explore .plot canvas");
+      const r = await plot.boundingBox();
+      await t.page.mouse.move(r.x + 10, r.y + 10);
+      await t.page.mouse.down();
+      await t.page.mouse.move(r.x + r.width - 10, r.y + r.height - 10, { steps: 5 });
+      await t.page.mouse.up();
+      await t.until("dragging a box picks cells", async () =>
+        (await t.page.evaluate(() => window.patina.page().slide.cells_selected)) > 0, 10000);
+      check(!(await t.page.getByRole("alert").isVisible()), "an error alert appeared");
+    },
+  },
 ];
 
 // ---- the server, with the slides the behaviours use ----
@@ -1163,7 +1346,7 @@ if (failed) {
 }
 
 async function played(b) {
-  const context = await browser.newContext({ viewport: b.size ?? LAPTOP });
+  const context = await browser.newContext({ viewport: b.size ?? LAPTOP, hasTouch: !!b.touch });
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
   const start = performance.now();
