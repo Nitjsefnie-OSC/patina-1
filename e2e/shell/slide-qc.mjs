@@ -129,6 +129,7 @@ try {
   const covered = () => page.evaluate(() => [...document.querySelectorAll(".check .choices button")]
     .filter((b) => { const r = b.getBoundingClientRect(); return !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }).map((b) => b.textContent.trim()));
   assert.deepEqual(await covered(), [], "nothing lies over the choices");
+  assert.equal(await page.getByText(/sent back to you by/).count(), 0, "no news of the slide that is open");
   assert.equal(await check.getByRole("button", { name: /^Save/ }).count(), 0, "nothing to save yet");
   await page.screenshot({ path: `${out}/slide-qc-phone-sent-back.png` });
   await choice("Rescan").click();

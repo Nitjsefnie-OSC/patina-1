@@ -14061,6 +14061,11 @@ impl State {
             .project
             .as_ref()
             .and_then(|p| Some((p.server_url.clone(), p.open.as_ref()?.slide.to_string())));
+        // The page asks for a slide first: until it is open, whether the
+        // news is about it isn't known.
+        if self.shell && open.is_none() {
+            return;
+        }
         let mut now: Vec<(String, String, String)> = Vec::new();
         let mut add = |store: &str, w: &patina_core::work::MyWork| {
             for i in w.items.iter().filter(|i| !i.template.is_empty()) {

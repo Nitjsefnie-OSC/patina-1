@@ -2,10 +2,16 @@
   // One step of a workflow that a person answers about the slide on screen,
   // as the Mac app's window for it: why the slide is here, what was measured,
   // the questions, and on to the next slide that waits.
-  import { go, href } from "../lib/router.svelte.js";
+  import { go, href, route } from "../lib/router.svelte.js";
   import { answer, checks, loadChecks, waiting, waits } from "../lib/checks.svelte.js";
   import { say, tell, ui } from "../lib/shell.svelte.js";
   let { project, slide, step } = $props();
+
+  // Each check starts at its top, however far down the last one was read.
+  let root = $state();
+  $effect(() => {
+    if (slide && route.check) root?.closest(".scroll")?.scrollTo(0, 0);
+  });
 
   const words = (s) => s[0].toUpperCase() + s.slice(1);
   let given = $state({});
@@ -64,7 +70,7 @@
   }
 </script>
 
-<section class="check" aria-label={`${step.step_name}: ${step.workflow_name}`}>
+<section class="check" bind:this={root} aria-label={`${step.step_name}: ${step.workflow_name}`}>
   <p class="top"><b>{step.step_name}</b><small>{step.workflow_name}{#if waits(step)}{" · "}{rest.length ? `${rest.length} more after this one` : "the last one waiting for you"}{/if}</small></p>
   {#if step.state === "stale"}<p class="why">Measured again since {by} answered: check it again.</p>
   {:else if step.state === "done"}<p class="done">{answered} by {by}.{step.may_answer ? " You can still change it." : ""}</p>
