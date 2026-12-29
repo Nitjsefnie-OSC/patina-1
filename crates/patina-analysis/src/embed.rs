@@ -313,6 +313,39 @@ impl Embedded {
     }
 }
 
+/// What an embedding file holds, without its numbers.
+#[derive(Debug, Clone, PartialEq)]
+pub struct About {
+    pub tiles: usize,
+    /// Numbers per tile.
+    pub dim: usize,
+    /// The network that made it, if the file says.
+    pub encoder: Option<String>,
+    pub pixel_size_um: Option<f64>,
+}
+
+/// Look at the embedding file at `path`: one of Patina's, or another with the
+/// same two datasets. Some have a leading axis of one slide.
+pub fn about(path: &Path) -> Result<About> {
+    let bad = |what: &str| format!("{}: {what}", path.display());
+    let e = |e: hdf5_reader::error::Error| bad(&e.to_string());
+    let file = hdf5_reader::Hdf5File::open(path).map_err(e)?;
+    let features = file.dataset("features").map_err(e)?;
+    let (tiles, dim) = match features.shape() {
+        [n, d] | [1, n, d] => (*n as usize, *d as usize),
+        other => return Err(bad(&format!("features of shape {other:?}"))),
+    };
+    let encoder = features.attribute("encoder").ok();
+    let coords = file.dataset("coords").ok();
+    let pixel = coords.and_then(|c| c.attribute("pixel_size_um").ok());
+    Ok(About {
+        tiles,
+        dim,
+        encoder: encoder.and_then(|a| a.read_string().ok()),
+        pixel_size_um: pixel.and_then(|a| a.read_as_f64().ok()),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -423,6 +456,10 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("a.h5");
         r.save(&path, "s1", "identified").unwrap();
+        let found = about(&path).unwrap();
+        assert_eq!((found.tiles, found.dim), (r.coords.len(), 3));
+        assert_eq!(found.encoder.as_deref(), Some(r.encoder.as_str()));
+        assert_eq!(found.pixel_size_um, Some(r.pixel_size_um));
         let f = hdf5_reader::Hdf5File::open(&path).unwrap();
         let features = f.dataset("features").unwrap();
         assert_eq!(features.shape(), [r.coords.len() as u64, 3]);

@@ -6291,6 +6291,7 @@ dependencies = [
  "patina-figure",
  "patina-macos",
  "patina-phi",
+ "patina-predict",
  "patina-project",
  "patina-radiology",
  "patina-radiomics",
@@ -6480,6 +6481,19 @@ dependencies = [
  "weezl",
  "zarrs",
  "zstd 0.13.6",
+]
+
+[[package]]
+name = "patina-predict"
+version = "0.2.3"
+dependencies = [
+ "patina-analysis",
+ "patina-core",
+ "patina-stats",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "toml",
 ]
 
 [[package]]

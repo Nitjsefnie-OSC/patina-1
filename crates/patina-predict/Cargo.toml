@@ -1,0 +1,23 @@
+[package]
+name = "patina-predict"
+description = "Slide-level prediction for Patina: a study that learns an outcome from the slides of many patients, with patients and hospitals kept apart and a locked test set."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+patina-analysis.workspace = true
+patina-core.workspace = true
+patina-stats.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml = "1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

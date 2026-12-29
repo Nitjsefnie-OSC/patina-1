@@ -1,0 +1,304 @@
+//! `patina predict`: set up a study from the command line.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use patina_analysis::embed::{About, about};
+
+use crate::lock::Locked;
+use crate::split::FEWEST;
+use crate::study::{Patient, Patients, Recipe, read};
+
+const USAGE: &str = "Usage: patina predict check STUDY.toml
+       patina predict split STUDY.toml --out DIR
+
+Sets up a study that predicts an outcome, such as a tumour's mutation, from
+the embeddings of each patient's slides.
+
+  check       read the study and say how many patients have the outcome, who
+              is left out, and how the outcome is spread over the hospitals
+  split       divide the patients into a test set and folds for training,
+              with every patient and hospital whole on one side, and lock it
+              in DIR/split.json. A study that has changed since is refused
+
+For research use only. See docs/slide-prediction.md.";
+
+/// Run `patina predict` with its arguments (after `predict`); returns the
+/// exit code.
+pub fn main(args: Vec<String>) -> i32 {
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let done = match words[..] {
+        ["check", at] => check(Path::new(at)),
+        ["split", at, "--out", to] | ["split", "--out", to, at] => {
+            split(Path::new(at), &PathBuf::from(to))
+        }
+        ["--help" | "-h" | "help"] => {
+            println!("{USAGE}");
+            return 0;
+        }
+        _ => Err(USAGE.to_owned()),
+    };
+    match done {
+        Ok(text) => {
+            print!("{text}");
+            0
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            2
+        }
+    }
+}
+
+fn check(at: &Path) -> Result<String, String> {
+    let (recipe, patients) = read(at)?;
+    let (mut out, files) = (described(&recipe, &patients), Embeddings::of(&patients.all));
+    out += &files.text();
+    // The same questions the lock asks, so that nobody is surprised by it.
+    out += &match files.fit().and_then(|()| Locked::new(&recipe, &patients)) {
+        Ok(locked) => folds(&locked) + "Ready to split.\n",
+        Err(e) => format!("Not ready to split: {e}.\n"),
+    };
+    Ok(out)
+}
+
+fn split(at: &Path, to: &Path) -> Result<String, String> {
+    let (recipe, patients) = read(at)?;
+    Embeddings::of(&patients.all).fit()?;
+    let (locked, new) = Locked::new(&recipe, &patients)?.keep(to)?;
+    let said = match new {
+        true => format!("Locked in {}.\n", to.join(crate::lock::FILE).display()),
+        false => format!(
+            "Locked already, on {}. Nothing has changed.\n",
+            locked.locked
+        ),
+    };
+    Ok(described(&recipe, &patients) + &folds(&locked) + &said)
+}
+
+/// Who takes part, who doesn't, and what a reader should know.
+fn described(recipe: &Recipe, patients: &Patients) -> String {
+    let mut out = format!("{}\n", recipe.name);
+    let side = |test: bool| patients.all.iter().filter(move |p| p.test == test);
+    let count = |what: &str, test: bool| {
+        let (positive, negative) = Patients::count(side(test));
+        let slides: usize = side(test).map(|p| p.slides.len()).sum();
+        format!(
+            "{what}: {} patients, {positive} positive and {negative} negative, {slides} slides\n",
+            positive + negative
+        )
+    };
+    out += &count("Training", false);
+    if recipe.test.is_some() {
+        out += &count("Test", true);
+        let (positive, negative) = Patients::count(side(true));
+        if positive.min(negative) < FEWEST {
+            out += &format!(
+                "Note: fewer than {FEWEST} patients on one side of the test set. \
+                 Its result will say little.\n"
+            );
+        }
+    } else {
+        out += "Note: no test set. A result on the training patients alone is often too good.\n";
+    }
+    let left = &patients.left_out;
+    for (value, n) in &left.outcomes {
+        out += &match value.as_str() {
+            "" => format!("Left out: {n} patients without an outcome\n"),
+            v => format!("Left out: {n} patients with \"{v}\"\n"),
+        };
+    }
+    if !left.without_slides.is_empty() {
+        let n = left.without_slides.len();
+        out += &format!("Left out: {n} patients without a slide\n");
+    }
+    if left.unknown_patients > 0 {
+        let n = left.unknown_patients;
+        out += &format!("Left out: {n} slides of patients who are not in the table\n");
+    }
+    if recipe.hospital.is_none() {
+        out += "Note: no hospitals named. A model can tell hospitals apart by their stain and \
+                scanner, so the result may be too good.\n";
+        return out;
+    }
+    let mut hospitals: BTreeMap<&str, Vec<&Patient>> = BTreeMap::new();
+    for p in &patients.all {
+        let mine = hospitals.entry(p.hospital.as_deref().unwrap_or_default());
+        mine.or_default().push(p);
+    }
+    out += &format!("{} hospitals:\n", hospitals.len());
+    for (name, mine) in hospitals {
+        let (positive, _) = Patients::count(mine.iter().copied());
+        out += &format!("  {name}: {} patients, {positive} positive\n", mine.len());
+    }
+    out
+}
+
+fn folds(locked: &Locked) -> String {
+    let mut out = String::new();
+    for f in 1..=locked.split.folds {
+        let mine = || locked.patients.iter().filter(|p| p.fold == Some(f));
+        let positive = mine().filter(|p| p.positive).count();
+        let n = mine().count();
+        out += &format!("Fold {f}: {n} patients, {positive} positive\n");
+    }
+    out
+}
+
+/// The embedding files of a study's slides.
+struct Embeddings {
+    found: Vec<(String, About)>,
+    failed: Vec<String>,
+}
+
+impl Embeddings {
+    fn of(patients: &[Patient]) -> Embeddings {
+        let (mut found, mut failed) = (Vec::new(), Vec::new());
+        for (slide, file) in patients.iter().flat_map(|p| &p.slides) {
+            match about(file) {
+                Ok(a) if a.tiles == 0 => failed.push(format!("{slide}: no tiles")),
+                Ok(a) => found.push((slide.clone(), a)),
+                Err(e) => failed.push(format!("{slide}: {e}")),
+            }
+        }
+        Embeddings { found, failed }
+    }
+
+    /// Whether a model can learn from them together.
+    fn fit(&self) -> Result<(), String> {
+        if let Some(first) = self.failed.first() {
+            let n = self.failed.len();
+            return Err(format!(
+                "{n} embeddings can't be used, the first of {first}"
+            ));
+        }
+        let Some((slide, one)) = self.found.first() else {
+            return Err("no patient can take part".into());
+        };
+        let differs = |a: &About| {
+            let known =
+                |a: &Option<String>, b: &Option<String>| a.is_some() && b.is_some() && a != b;
+            let size = one.pixel_size_um.zip(a.pixel_size_um);
+            a.dim != one.dim
+                || known(&a.encoder, &one.encoder)
+                || size.is_some_and(|(x, y)| (x - y).abs() > 0.01 * x)
+        };
+        match self.found.iter().find(|(_, a)| differs(a)) {
+            Some((other, a)) => Err(format!(
+                "the embeddings were not all made the same way: {slide} by {}, and {other} by {}",
+                made(one),
+                made(a)
+            )),
+            None => Ok(()),
+        }
+    }
+
+    fn text(&self) -> String {
+        let tiles: usize = self.found.iter().map(|f| f.1.tiles).sum();
+        let mut out = format!("Embeddings: {} slides, {tiles} tiles", self.found.len());
+        if let Some((_, a)) = self.found.first() {
+            out += &format!(", {}", made(a));
+        }
+        out += "\n";
+        for f in &self.failed {
+            out += &format!("Can't be used: {f}\n");
+        }
+        out
+    }
+}
+
+fn made(a: &About) -> String {
+    let encoder = a
+        .encoder
+        .as_deref()
+        .unwrap_or("an encoder it does not name");
+    let size = a
+        .pixel_size_um
+        .map_or(String::new(), |s| format!(" at {s} µm per pixel"));
+    format!("{encoder}, {} numbers per tile{size}", a.dim)
+}
+
+#[cfg(test)]
+mod tests {
+    use patina_analysis::embed::Embedded;
+
+    use super::*;
+
+    /// A study on disk: 60 patients of 10 hospitals and a test set of 20,
+    /// with an embedding each.
+    fn study(dir: &Path) -> PathBuf {
+        let mut patients = "patient,msi,site,cohort\n".to_owned();
+        let mut slides = "slide,patient,embedding\n".to_owned();
+        for i in 0..80 {
+            let msi = if i % 3 == 0 { "MSI-H" } else { "MSS" };
+            let (site, cohort) = match i < 60 {
+                true => (format!("h{}", i % 10), "first"),
+                false => ("t".to_owned(), "second"),
+            };
+            patients += &format!("P{i},{msi},{site},{cohort}\n");
+            slides += &format!("s{i},P{i},s{i}.h5\n");
+            embedding("DINOv2", 2)
+                .save(&dir.join(format!("s{i}.h5")), "s", "public")
+                .unwrap();
+        }
+        std::fs::write(dir.join("patients.csv"), patients).unwrap();
+        std::fs::write(dir.join("slides.csv"), slides).unwrap();
+        let at = dir.join("study.toml");
+        std::fs::write(&at, crate::study::tests::STUDY).unwrap();
+        at
+    }
+
+    fn embedding(encoder: &str, dim: usize) -> Embedded {
+        Embedded {
+            encoder: encoder.into(),
+            dim,
+            features: vec![0.5; dim * 3],
+            coords: vec![[0, 0], [448, 0], [0, 448]],
+            tile: 224,
+            tile_level0: 448.0,
+            pixel_size_um: 0.5,
+            slide_size: [896, 896],
+        }
+    }
+
+    #[test]
+    fn a_study_is_checked_and_locked_from_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let (at, out) = (study(dir.path()), dir.path().join("out"));
+        let said = check(&at).unwrap();
+        for line in [
+            "Training: 60 patients, 20 positive and 40 negative, 60 slides",
+            "Test: 20 patients, 7 positive and 13 negative, 20 slides",
+            "Note: fewer than 10 patients on one side of the test set.",
+            "11 hospitals:",
+            "Embeddings: 80 slides, 240 tiles, DINOv2, 2 numbers per tile at 0.5 µm per pixel",
+            "Ready to split.",
+        ] {
+            assert!(said.contains(line), "{line:?} is not in:\n{said}");
+        }
+        assert!(!out.exists());
+        assert!(split(&at, &out).unwrap().contains("Locked in"));
+        assert!(split(&at, &out).unwrap().contains("Nothing has changed"));
+        let table = dir.path().join("patients.csv");
+        let changed = std::fs::read_to_string(&table).unwrap();
+        std::fs::write(&table, changed.replace("P0,MSI-H", "P0,MSS")).unwrap();
+        assert!(split(&at, &out).unwrap_err().contains("has changed since"));
+    }
+
+    #[test]
+    fn embeddings_that_do_not_belong_together_are_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let (at, out) = (study(dir.path()), dir.path().join("out"));
+        let one = dir.path().join("s5.h5");
+        embedding("UNI2-h", 2).save(&one, "s", "public").unwrap();
+        assert!(split(&at, &out).unwrap_err().contains("same way"));
+        std::fs::remove_file(&one).unwrap();
+        assert!(
+            split(&at, &out)
+                .unwrap_err()
+                .contains("1 embeddings can't be used")
+        );
+        assert!(check(&at).unwrap().contains("Can't be used: s5"));
+        assert!(!out.exists());
+    }
+}
