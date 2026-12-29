@@ -644,6 +644,11 @@ impl State {
                 now,
             } => {
                 self.check_may_annotate()?;
+                // Someone saved the layer since: putting the old one back
+                // would lose theirs, so this step is over.
+                if let Err(e) = self.prediction_is(layer_id, now.as_deref()) {
+                    return Err(format!("\"{label}\" could not be {verb}: {e}"));
+                }
                 if let Err(e) = self.save_prediction_to_store(layer_id, to.as_deref()) {
                     let h = &mut self.history;
                     if again { &mut h.undone } else { &mut h.done }.insert(i, s);

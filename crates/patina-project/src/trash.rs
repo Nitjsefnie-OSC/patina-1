@@ -215,6 +215,11 @@ impl LocalStore {
         )?;
         c.execute(
             "INSERT INTO trash_part (trash_id, what, data)
+             SELECT ?1, 'prediction ' || layer_id, data FROM prediction_layer WHERE slide_id = ?2",
+            [entry, slide],
+        )?;
+        c.execute(
+            "INSERT INTO trash_part (trash_id, what, data)
              SELECT ?1, 'thumbnail', thumbnail FROM slide WHERE id = ?2 AND thumbnail IS NOT NULL",
             [entry, slide],
         )?;
@@ -636,6 +641,14 @@ impl LocalStore {
             )
             .map_err(db)?;
         }
+        tx.execute(
+            "INSERT OR IGNORE INTO prediction_layer
+                 (slide_id, layer_id, data, created_by, created_at, updated_at)
+             SELECT ?1, substr(what, 12), data, ?3, ?4, ?5 FROM trash_part
+             WHERE trash_id = ?2 AND what LIKE 'prediction %'",
+            params![id, e.id, d.created_by, d.created_at, d.updated_at],
+        )
+        .map_err(db)?;
         tx.execute(
             "UPDATE slide SET thumbnail =
                  (SELECT data FROM trash_part WHERE trash_id = ?2 AND what = 'thumbnail')

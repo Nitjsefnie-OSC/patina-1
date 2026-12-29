@@ -13589,6 +13589,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Another layer has this id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         }
       },

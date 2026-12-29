@@ -4179,7 +4179,7 @@ pub(crate) async fn get_prediction(
     summary = "Save or replace a prediction layer on a slide (compact PPRD binary or JSON)",
     params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id"), ("layer" = String, Path, description = "Prediction layer id")),
     request_body(content((Vec<u8> = "application/octet-stream"), (Value = "application/json")), description = "Compact PPRD binary or structured JSON (`kind`: `map` or `points`)"),
-    responses((status = 200, body = patina_core::PredictionSummary), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+    responses((status = 200, body = patina_core::PredictionSummary), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody), (status = 409, description = "Another layer has this id", body = ErrorBody))
 )]
 pub(crate) async fn set_prediction(
     State(st): St,
@@ -4200,9 +4200,10 @@ pub(crate) async fn set_prediction(
         patina_core::PredictionLayer::decode(&body).map_err(ApiError::bad)?
     };
     parsed.id = layer.clone();
-    if parsed.provenance.created_by.is_empty() {
-        parsed.provenance.created_by = c.user.login.clone();
-    }
+    // Who saved it is the server's to say, and so is a review, which there is
+    // no way to do yet.
+    parsed.provenance.created_by.clone_from(&c.user.login);
+    parsed.provenance.reviewed = false;
     if parsed.provenance.created_at.is_empty() {
         let secs = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -4211,6 +4212,19 @@ pub(crate) async fn set_prediction(
         parsed.provenance.created_at = patina_core::time::rfc3339(secs);
     }
     parsed.validate().map_err(ApiError::bad)?;
+    if let Some(there) = h.store.load_prediction(&p_id(&h), &s, &layer).await? {
+        let there =
+            patina_core::PredictionLayer::decode_summary(&there).map_err(ApiError::internal)?;
+        if there.name != parsed.name {
+            return Err(ApiError::new(
+                StatusCode::CONFLICT,
+                format!(
+                    "the slide has a prediction layer {:?} under the id {layer:?} already: give this one another name, or remove that one first",
+                    there.name
+                ),
+            ));
+        }
+    }
     let encoded = parsed.encode();
     let fp = patina_core::prediction::fingerprint(&encoded);
     let summary = parsed.summary_with_fingerprint(fp.clone());

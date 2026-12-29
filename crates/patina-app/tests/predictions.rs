@@ -232,5 +232,59 @@ fn prediction_layers_commands_undo_and_persistence() {
         .iter()
         .find(|l| l["id"] == "model-a")
         .unwrap();
-    assert_eq!(reloaded_a["display"]["colormap"], "magma");
+    // How a layer is shown is each window's own: the stored one is as saved.
+    assert_eq!(reloaded_a["display"]["colormap"], "viridis");
+}
+
+/// A layer saved elsewhere, as a notebook does, is never put back to what a
+/// window still shows: not by changing its look, nor by Undo or Remove.
+#[test]
+fn a_newer_layer_saved_elsewhere_is_kept() {
+    use patina_core::ProjectStore as _;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("shared.patina");
+    let mut h = harness();
+    settle(&mut h);
+    run(
+        &mut h,
+        "project.new",
+        json!({ "path": path.to_string_lossy(), "name": "Shared" }),
+    );
+    run(
+        &mut h,
+        "project.add-slides",
+        json!({ "paths": ["patina:demo"] }),
+    );
+    let slides = run(&mut h, "project.list-slides", json!({}));
+    let slide = slides["slides"][0]["id"].as_str().unwrap().to_owned();
+    run(&mut h, "project.open-slide", json!({ "slide": slide }));
+    settle(&mut h);
+    let layer = |v: f32| json!({ "name": "Score", "tiles": [[0, 0, 256, 256]], "values": [v] });
+    run(&mut h, "predictions.add", layer(0.1));
+
+    let elsewhere = patina_project::LocalStore::open(&path, "notebook").unwrap();
+    let p = elsewhere.id().to_owned();
+    let newer = patina_core::PredictionLayer::from_json(&layer(0.8), None).unwrap();
+    let saved = elsewhere.save_prediction(&p, &slide, "score", Some(newer.encode()));
+    pollster::block_on(saved).unwrap();
+    let stored = || {
+        let bytes = pollster::block_on(elsewhere.load_prediction(&p, &slide, "score"));
+        let bytes = bytes.unwrap().expect("still there");
+        let l = patina_core::PredictionLayer::decode(&bytes).unwrap();
+        l.to_json()["values"][0].as_f64().unwrap()
+    };
+    run(
+        &mut h,
+        "predictions.set",
+        json!({ "id": "score", "opacity": 0.3 }),
+    );
+    assert!(stored() > 0.7, "a change of look");
+    let e = h.state_mut().invoke(
+        "predictions.remove",
+        &json!({ "id": "score" }),
+        Source::User,
+    );
+    assert!(e.unwrap_err().contains("changed elsewhere"));
+    let _ = h.state_mut().invoke("edit.undo", &json!({}), Source::User);
+    assert!(stored() > 0.7, "Undo");
 }

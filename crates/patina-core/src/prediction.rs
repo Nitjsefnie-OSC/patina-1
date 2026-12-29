@@ -477,34 +477,34 @@ pub fn validate_layer_id(id: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Turn a human-readable layer name (e.g. `"Tumour score"`) into a clean layer
-/// id (`"tumour-score"`).
+/// The id of the layer called `name`: `"Tumour score"` is `"tumour-score"`.
+///
+/// A name that says more than its id can hold (`"PD-L1 +"`, `"腫瘍"`, a very
+/// long one) gets a short code from the whole name too, so that two names
+/// never take each other's place. `training/patina_project.py` does the same.
 pub fn slugify_layer_id(name: &str) -> String {
     let mut out = String::new();
-    let mut dash = false;
     for ch in name.chars() {
         if ch.is_ascii_alphanumeric() {
-            if dash && !out.is_empty() {
-                out.push('-');
-            }
-            dash = false;
             out.push(ch.to_ascii_lowercase());
-        } else if matches!(ch, '_' | ':') && !out.is_empty() {
-            dash = false;
-            out.push(ch);
-        } else {
-            dash = true;
-        }
-        if out.len() >= 96 {
-            break;
+        } else if !out.is_empty() && !out.ends_with('-') {
+            out.push('-');
         }
     }
-    let out = out.trim_matches(['-', '.']).to_owned();
-    if out.is_empty() {
-        "prediction".into()
-    } else {
-        out
+    let plain = name
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | '-' | '_'));
+    let short = out.len() <= 64;
+    out.truncate(64);
+    let out = out.trim_matches('-');
+    let out = if out.is_empty() { "layer" } else { out };
+    if plain && short {
+        return out.to_owned();
     }
+    let code = name.bytes().fold(0x811c_9dc5_u32, |h, b| {
+        (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
+    });
+    format!("{out}-{code:08x}")
 }
 
 /// Stable 64-bit FNV-1a hex fingerprint for compact prediction bytes.
@@ -542,6 +542,17 @@ struct WireHeader {
 }
 
 impl PredictionLayer {
+    /// A fingerprint of what the layer says (its name and its values), which
+    /// stays the same when only its colours or who saved it differ.
+    pub fn content_fingerprint(&self) -> String {
+        let bare = PredictionLayer {
+            provenance: PredictionProvenance::default(),
+            display: PredictionDisplay::default(),
+            ..self.clone()
+        };
+        fingerprint(&bare.encode())
+    }
+
     pub fn summary(&self) -> PredictionSummary {
         let encoded = self.encode();
         self.summary_with_fingerprint(fingerprint(&encoded))
@@ -1419,6 +1430,14 @@ mod tests {
         assert!(validate_layer_id("").is_err());
         assert!(validate_layer_id("../etc").is_err());
         assert!(validate_layer_id("a/b").is_err());
-        assert_eq!(slugify_layer_id("Tumour score (v2)"), "tumour-score-v2");
+        assert_eq!(slugify_layer_id("Tumour score v2"), "tumour-score-v2");
+        // Names that differ never share an id. The same codes are checked in
+        // training/test_patina_project.py.
+        assert_eq!(slugify_layer_id("PD-L1 +"), "pd-l1-a7d418be");
+        assert_eq!(slugify_layer_id("PD-L1 -"), "pd-l1");
+        assert_eq!(slugify_layer_id("腫瘍"), "layer-bdb3b73f");
+        let long = |end: &str| slugify_layer_id(&format!("{}{end}", "score ".repeat(20)));
+        assert_ne!(long("a"), long("b"));
+        assert!(validate_layer_id(&long("a")).is_ok());
     }
 }

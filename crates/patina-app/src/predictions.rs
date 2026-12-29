@@ -7,7 +7,7 @@ use egui::{
 };
 use patina_api::{Command, CommandResult, Extension, Layer, Menu, Registry, Viewer, json};
 use patina_core::prediction::{
-    ColorMap, PredictionData, PredictionLayer, PredictionMap, PredictionProvenance,
+    ColorMap, GridLayout, PredictionData, PredictionLayer, PredictionMap, PredictionProvenance,
     PredictionSummary, ScoredPoints, class_rgb, colormap_rgb, fingerprint, slugify_layer_id,
     validate_layer_id,
 };
@@ -17,41 +17,65 @@ use serde_json::Value;
 use crate::theme::tokens;
 
 /// One loaded prediction layer on the open slide with its interactive view state.
+///
+/// How it is shown here (`layer.display`, `visible`) is this window's own: a
+/// change is not saved, so it can never carry old values back to the store.
 pub struct PredictionEntry {
     pub layer: PredictionLayer,
     pub visible: bool,
-    /// Current rank index (0-based) for "Top tiles" / "Top points" stepping.
-    pub top_index: usize,
+    /// Which of the "Top tiles" / "Top points" was gone to last, from 0.
+    pub top_index: Option<usize>,
+    /// The fingerprint of the layer as stored, once it has been read back.
+    pub stored: Option<String>,
+    /// Worked out once, because a large layer takes a while.
+    fingerprint: String,
+    /// The lowest and highest value of each channel, or of the points' scores.
+    ranges: Vec<[f32; 2]>,
+    grid: Option<GridLayout>,
     /// Cached GPU texture for grid-aligned [`PredictionMap`] layers.
     texture: Option<(u64, TextureHandle)>,
 }
 
 impl PredictionEntry {
     pub fn new(layer: PredictionLayer) -> Self {
+        let (ranges, grid) = match &layer.data {
+            PredictionData::Map(m) => (m.channel_ranges(), m.grid_layout()),
+            PredictionData::Points(p) => (vec![p.score_range()], None),
+        };
         Self {
+            fingerprint: layer.content_fingerprint(),
+            ranges,
+            grid,
             layer,
             visible: true,
-            top_index: 0,
+            top_index: None,
+            stored: None,
             texture: None,
         }
     }
 
-    pub fn summary(&self) -> PredictionSummary {
-        self.layer.summary()
+    /// The lowest and highest value of the channel that is shown.
+    pub fn value_range(&self) -> [f32; 2] {
+        let ch = self.layer.display.channel;
+        let ch = ch.min(self.ranges.len().saturating_sub(1));
+        self.ranges.get(ch).copied().unwrap_or([0.0, 1.0])
     }
 
     pub fn summary_json(&self) -> Value {
-        let s = self.summary();
+        let (kind, count, channels) = match &self.layer.data {
+            PredictionData::Map(m) => ("map", m.tiles.len(), m.channels.as_slice()),
+            PredictionData::Points(p) => ("points", p.points.len(), [].as_slice()),
+        };
         json!({
-            "id": s.id,
-            "name": s.name,
-            "kind": s.kind,
-            "count": s.count,
-            "channels": s.channels,
-            "provenance": s.provenance,
-            "display": s.display,
-            "value_range": s.value_range,
-            "fingerprint": s.fingerprint,
+            "id": self.layer.id,
+            "name": self.layer.name,
+            "kind": kind,
+            "count": count,
+            "channels": channels,
+            "provenance": self.layer.provenance,
+            "display": self.layer.display,
+            "value_range": self.value_range(),
+            "fingerprint": self.fingerprint,
             "visible": self.visible,
             "top_index": self.top_index,
         })
@@ -83,10 +107,11 @@ impl PredictionState {
     pub fn upsert(&mut self, layer: PredictionLayer) -> Option<PredictionLayer> {
         self.generation = self.generation.wrapping_add(1);
         if let Some(slot) = self.entries.iter_mut().find(|e| e.layer.id == layer.id) {
-            let prev = std::mem::replace(&mut slot.layer, layer);
-            slot.texture = None;
-            slot.top_index = 0;
-            Some(prev)
+            let new = PredictionEntry {
+                visible: slot.visible,
+                ..PredictionEntry::new(layer)
+            };
+            Some(std::mem::replace(slot, new).layer)
         } else {
             self.entries.push(PredictionEntry::new(layer));
             self.entries.sort_by(|a, b| a.layer.id.cmp(&b.layer.id));
@@ -103,6 +128,47 @@ impl PredictionState {
 
     pub fn bump(&mut self) {
         self.generation = self.generation.wrapping_add(1);
+    }
+
+    /// Take in a layer as the store has it. Only a layer that says something
+    /// new changes how it is shown here. Says whether it was news.
+    pub fn absorb(&mut self, layer: PredictionLayer, stored: String) -> bool {
+        let id = layer.id.clone();
+        let same = |e: &PredictionEntry| e.fingerprint == layer.content_fingerprint();
+        let news = !self.get(&id).is_some_and(same);
+        if news {
+            self.upsert(layer);
+        } else if let Some(e) = self.get_mut(&id) {
+            e.layer.provenance = layer.provenance;
+        }
+        if let Some(e) = self.get_mut(&id) {
+            e.stored = Some(stored);
+        }
+        news
+    }
+
+    /// The fingerprints of the layers as they are stored.
+    #[cfg(target_arch = "wasm32")]
+    pub fn stored(&self) -> Vec<String> {
+        let all = self.entries.iter();
+        all.filter_map(|e| e.stored.clone()).collect()
+    }
+
+    /// Whether the layer is here as it is stored.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn has(&self, s: &PredictionSummary) -> bool {
+        let here = self.get(&s.id);
+        here.is_some_and(|e| e.stored.as_ref() == Some(&s.fingerprint))
+    }
+
+    /// Take away the layers that are no longer stored.
+    pub fn keep(&mut self, stored: &[PredictionSummary]) {
+        let before = self.entries.len();
+        self.entries
+            .retain(|e| stored.iter().any(|s| s.id == e.layer.id));
+        if self.entries.len() != before {
+            self.bump();
+        }
     }
 
     pub fn list_json(&self) -> Vec<Value> {
@@ -124,6 +190,9 @@ pub enum PredictionAction {
 }
 
 // ---- GPU & canvas rendering ----
+
+/// The most tiles drawn one by one, for a map that isn't a regular grid.
+const MOST_BOXES: usize = 50_000;
 
 /// Rasterize a grid-aligned [`PredictionMap`] into an RGBA `ColorImage` (1 texel
 /// per patch) for fast GPU rendering.
@@ -159,7 +228,8 @@ fn map_grid_image(
 
 /// Draw every visible prediction layer on the canvas, with a colour bar legend
 /// for the topmost visible continuous map and a hover tooltip showing exact
-/// values under the pointer.
+/// values under the pointer. `clear` is the part of the canvas no panel covers.
+#[allow(clippy::too_many_arguments)]
 pub fn paint(
     painter: &egui::Painter,
     ctx: &egui::Context,
@@ -167,6 +237,7 @@ pub fn paint(
     vp: &Viewport,
     screen: Rect,
     canvas: ERect,
+    clear: ERect,
     hover: Option<Pos2>,
 ) {
     let generation = state.generation;
@@ -185,6 +256,7 @@ pub fn paint(
         if !entry.visible {
             continue;
         }
+        let own_range = entry.value_range();
         let alpha = entry.layer.display.opacity.clamp(0.0, 1.0);
         if alpha <= 0.0 {
             continue;
@@ -199,13 +271,10 @@ pub fn paint(
                     .display
                     .channel
                     .min(map.channels.len().saturating_sub(1));
-                let range = entry
-                    .layer
-                    .display
-                    .range
-                    .unwrap_or_else(|| map.value_range(ch));
+                let range = entry.layer.display.range.unwrap_or(own_range);
+                let mut cut = false;
 
-                if let Some(grid) = map.grid_layout() {
+                if let Some(grid) = entry.grid {
                     let stale = entry.texture.as_ref().is_none_or(|(g, _)| *g != generation);
                     if stale {
                         let img = map_grid_image(map, grid, &entry.layer.display);
@@ -277,7 +346,8 @@ pub fn paint(
                             Color32::from_rgba_unmultiplied(r, g, b, a_u8),
                         );
                         drawn += 1;
-                        if drawn >= 50_000 {
+                        if drawn >= MOST_BOXES {
+                            cut = true;
                             break;
                         }
                     }
@@ -288,6 +358,11 @@ pub fn paint(
                         format!("{} · {}", entry.layer.name, map.channels[ch])
                     } else {
                         entry.layer.name.clone()
+                    };
+                    let title = if cut {
+                        format!("{title} (zoom in to see every tile)")
+                    } else {
+                        title
                     };
                     legend = Some((title, entry.layer.display.colormap, range));
                 }
@@ -330,8 +405,8 @@ pub fn paint(
     }
 
     if let Some((title, cmap, range)) = legend {
-        // Sit just above the scale bar at bottom-left.
-        let o = canvas.left_bottom() + EVec2::new(12.0, -98.0);
+        // At the top, because the cells' colour bar is at the bottom.
+        let o = clear.left_top() + EVec2::new(12.0, 12.0);
         paint_color_bar(painter, o, &title, cmap, range);
     }
 
@@ -638,18 +713,7 @@ pub fn panel_section(
                 });
 
                 // Threshold cut-off slider.
-                let range = match &layer.data {
-                    PredictionData::Map(m) => {
-                        let ch = layer
-                            .display
-                            .channel
-                            .min(m.channels.len().saturating_sub(1));
-                        layer.display.range.unwrap_or_else(|| m.value_range(ch))
-                    }
-                    PredictionData::Points(p) => {
-                        layer.display.range.unwrap_or_else(|| p.score_range())
-                    }
-                };
+                let range = layer.display.range.unwrap_or(entry.value_range());
                 if range[1] > range[0] {
                     let mut th = layer.display.threshold.unwrap_or(range[0]);
                     ui.horizontal(|ui| {
@@ -683,20 +747,22 @@ pub fn panel_section(
                             PredictionData::Points(_) => "Top point",
                         };
                         if ui.small_button(format!("{what} ◀")).clicked() {
-                            let next = entry.top_index.saturating_sub(1);
+                            let next = entry.top_index.map_or(0, |i| i.saturating_sub(1));
                             actions.push(PredictionAction::JumpTop {
                                 id: id.clone(),
                                 index: next,
                             });
                         }
                         if ui.small_button("▶").clicked() {
-                            let next = (entry.top_index + 1).min(total.saturating_sub(1));
+                            let next = entry.top_index.map_or(0, |i| i + 1).min(total - 1);
                             actions.push(PredictionAction::JumpTop {
                                 id: id.clone(),
                                 index: next,
                             });
                         }
-                        ui.weak(format!("#{}", entry.top_index + 1));
+                        if let Some(i) = entry.top_index {
+                            ui.weak(format!("#{}", i + 1));
+                        }
                     }
                     if editable {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -935,7 +1001,7 @@ impl Extension for PredictionsCommands {
             )
             .needs_slide()
             .hidden()
-            .describe("Change how a prediction layer is shown: visibility, opacity, colourmap, channel, threshold cut-off or value range."),
+            .describe("Change how a prediction layer is shown: visibility, opacity, colourmap, channel, threshold cut-off or value range. Only in this window: the stored layer keeps the look it was saved with."),
         );
 
         r.add(

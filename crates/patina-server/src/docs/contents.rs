@@ -331,6 +331,8 @@ struct TrashDoc {
     thumbnail: Option<String>,
     #[serde(default)]
     detections: Option<String>,
+    #[serde(default)]
+    predictions: BTreeMap<String, String>,
 }
 
 impl TrashDoc {
@@ -727,6 +729,7 @@ impl Project {
             deleted_at: now(),
             thumbnail: None,
             detections: None,
+            predictions: BTreeMap::new(),
         })
     }
 
@@ -879,9 +882,7 @@ impl Project {
             let mut around = self.around(&s).await?;
             t.delete::<SlideDoc>(&at);
             let (detections, thumbnail) = (s.detections.take(), s.thumbnail.take());
-            for f in std::mem::take(&mut s.predictions).into_values() {
-                t.drop_file(f);
-            }
+            let predictions = std::mem::take(&mut s.predictions);
             let shows = key(&[&self.id, &s.uri]);
             let uri: Option<SlideUri> = t.get(&shows).await?;
             if uri.is_some_and(|u| u.slide == slide) {
@@ -952,6 +953,7 @@ impl Project {
             t.put(&TrashDoc {
                 thumbnail,
                 detections,
+                predictions,
                 ..entry
             })?;
             self.note_change(&mut t).await

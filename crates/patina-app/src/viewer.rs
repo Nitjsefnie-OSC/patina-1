@@ -927,12 +927,19 @@ struct PendingMeasurements {
 /// The open slide's saved prediction layers, fetched asynchronously in the
 /// browser build so the slide renders without waiting for them.
 #[cfg(target_arch = "wasm32")]
-type FetchedPredictions = Result<Vec<patina_core::PredictionLayer>, String>;
+struct FetchedPredictions {
+    /// Every layer the slide has.
+    all: Vec<patina_core::PredictionSummary>,
+    /// Those that are new here, with their stored fingerprints.
+    new: Vec<(patina_core::PredictionLayer, String)>,
+}
 
 #[cfg(target_arch = "wasm32")]
 struct PendingPredictions {
     slide: String,
-    result: std::rc::Rc<std::cell::RefCell<Option<FetchedPredictions>>>,
+    /// The layers' generation here when they were asked for.
+    generation: u64,
+    result: std::rc::Rc<std::cell::RefCell<Option<Result<FetchedPredictions, String>>>>,
 }
 
 pub(crate) struct State {
@@ -1434,7 +1441,7 @@ impl State {
                 match crate::loader::block_on(store.load_prediction(&id, &slide, &sum.id)) {
                     Ok(Some(bytes)) => match patina_core::PredictionLayer::decode(&bytes) {
                         Ok(layer) => {
-                            s.predictions.upsert(layer);
+                            s.predictions.absorb(layer, sum.fingerprint);
                         }
                         Err(e) => {
                             log::warn!("could not decode prediction layer {}: {e}", sum.id);
@@ -2718,6 +2725,7 @@ impl State {
                 "annotations" => self.ann_pushed = true,
                 "notes" => self.notes_pushed = true,
                 "detections" => self.detections_saved_elsewhere(c.fingerprint, now),
+                "predictions" => self.sync_predictions(),
                 _ => {}
             }
         }
@@ -3602,32 +3610,43 @@ impl State {
     ) -> PendingPredictions {
         let result = std::rc::Rc::new(std::cell::RefCell::new(None));
         let (out, ctx, slide_id) = (result.clone(), self.ctx.clone(), slide.clone());
+        let open = self.open_project_slide_id().as_ref() == Some(&slide);
+        let here = self.slide.as_ref().filter(|_| open).map(|s| &s.predictions);
+        let have = here.map_or_else(Vec::new, |p| p.stored());
+        let generation = here.map_or(0, |p| p.generation);
         wasm_bindgen_futures::spawn_local(async move {
-            let loaded: Result<Vec<patina_core::PredictionLayer>, String> = async {
-                let summaries = match store.list_predictions(&project, &slide_id).await {
+            let loaded: Result<FetchedPredictions, String> = async {
+                let all = match store.list_predictions(&project, &slide_id).await {
                     Ok(list) => list,
                     Err(patina_core::PatinaError::NotFound(_))
                     | Err(patina_core::PatinaError::Unsupported(_)) => Vec::new(),
                     Err(e) => return Err(e.to_string()),
                 };
-                let mut layers = Vec::with_capacity(summaries.len());
-                for s in summaries {
+                let mut new = Vec::new();
+                for s in &all {
+                    if have.contains(&s.fingerprint) {
+                        continue;
+                    }
                     match store.load_prediction(&project, &slide_id, &s.id).await {
                         Ok(Some(bytes)) => match patina_core::PredictionLayer::decode(&bytes) {
-                            Ok(layer) => layers.push(layer),
+                            Ok(layer) => new.push((layer, s.fingerprint.clone())),
                             Err(e) => log::warn!("could not decode prediction {}: {e}", s.id),
                         },
                         Ok(None) => {}
                         Err(e) => log::warn!("could not load prediction {}: {e}", s.id),
                     }
                 }
-                Ok(layers)
+                Ok(FetchedPredictions { all, new })
             }
             .await;
             *out.borrow_mut() = Some(loaded);
             ctx.request_repaint();
         });
-        PendingPredictions { slide, result }
+        PendingPredictions {
+            slide,
+            generation,
+            result,
+        }
     }
 
     /// Take in prediction layers that have arrived for the open slide.
@@ -3639,24 +3658,99 @@ impl State {
         let Some(result) = pending.result.borrow_mut().take() else {
             return;
         };
-        let slide = pending.slide.clone();
+        let (slide, generation) = (pending.slide.clone(), pending.generation);
         self.pending_predictions = None;
         if self.open_project_slide_id() != Some(slide) {
             return;
         }
+        // Something changed here while they were on their way: ask again.
+        let now = self.slide.as_ref().map(|s| s.predictions.generation);
+        if result.is_ok() && now != Some(generation) {
+            self.sync_predictions();
+            return;
+        }
         let Some(s) = &mut self.slide else { return };
         match result {
-            Ok(layers) => {
-                for layer in layers {
-                    if s.predictions.get(&layer.id).is_none() {
-                        s.predictions.upsert(layer);
-                    }
+            Ok(found) => {
+                s.predictions.keep(&found.all);
+                for (layer, stored) in found.new {
+                    s.predictions.absorb(layer, stored);
                 }
             }
             Err(e) => {
                 log::warn!("could not read prediction layers: {e}");
             }
         }
+    }
+
+    /// Refuse to go on if layer `id` was saved elsewhere since this window
+    /// read it: what is shown here is no longer what would be lost.
+    fn prediction_as_shown(&self, id: &str) -> Result<(), String> {
+        let shown = self.slide.as_ref().and_then(|s| s.predictions.get(id));
+        self.prediction_is(id, shown.map(|e| &e.layer))
+    }
+
+    /// Refuse to go on unless the store has layer `id` as `expect`.
+    pub(super) fn prediction_is(
+        &self,
+        id: &str,
+        expect: Option<&patina_core::PredictionLayer>,
+    ) -> Result<(), String> {
+        let Some(p) = &self.project else {
+            return Ok(());
+        };
+        let Some(open) = &p.open else {
+            return Ok(());
+        };
+        let there = crate::loader::block_on(p.store.load_prediction(&p.id, &open.slide, id))
+            .map_err(|e| format!("Could not read prediction layer {id:?}: {e}"))?;
+        let there = there
+            .map(|b| patina_core::PredictionLayer::decode(&b))
+            .transpose()?;
+        let says = |l: &patina_core::PredictionLayer| l.content_fingerprint();
+        if there.as_ref().map(says) == expect.map(says) {
+            Ok(())
+        } else {
+            Err("The prediction layer was changed elsewhere in the meantime".into())
+        }
+    }
+
+    /// The open slide's prediction layers changed on the server: read the
+    /// ones that are new here, and take away those that are gone.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn sync_predictions(&mut self) {
+        let Some(p) = &self.project else { return };
+        let Some(open) = &p.open else { return };
+        let Some(s) = &mut self.slide else { return };
+        let list = match crate::loader::block_on(p.store.list_predictions(&p.id, &open.slide)) {
+            Ok(list) => list,
+            Err(e) => return log::warn!("prediction layers: {e}"),
+        };
+        s.predictions.keep(&list);
+        for sum in list {
+            if s.predictions.has(&sum) {
+                continue;
+            }
+            match crate::loader::block_on(p.store.load_prediction(&p.id, &open.slide, &sum.id)) {
+                Ok(Some(bytes)) => match patina_core::PredictionLayer::decode(&bytes) {
+                    Ok(layer) => {
+                        s.predictions.absorb(layer, sum.fingerprint);
+                    }
+                    Err(e) => log::warn!("prediction layer {}: {e}", sum.id),
+                },
+                Ok(None) => {}
+                Err(e) => log::warn!("prediction layer {}: {e}", sum.id),
+            }
+        }
+    }
+
+    /// The same in the browser, where they are fetched while the page goes on.
+    #[cfg(target_arch = "wasm32")]
+    fn sync_predictions(&mut self) {
+        self.pending_predictions = self.project.as_ref().and_then(|p| {
+            let slide = p.open.as_ref()?.slide.clone();
+            Some(self.fetch_predictions(p.store.clone(), p.id.clone(), slide))
+        });
     }
 
     /// Persist a prediction layer (or remove it when `layer` is `None`) to the
@@ -5300,8 +5394,15 @@ impl Viewer for State {
                 {
                     layer.provenance.created_at = ts;
                 }
-                if self.slide.is_none() {
-                    return Err("no slide open".into());
+                layer.provenance.reviewed = false;
+                let s = self.slide.as_ref().ok_or("no slide open")?;
+                if let Some(e) = s.predictions.get(&layer.id)
+                    && e.layer.name != layer.name
+                {
+                    return Err(format!(
+                        "the slide has a prediction layer {:?} under the id {:?} already: give this one another name",
+                        e.layer.name, layer.id
+                    ));
                 }
                 self.save_prediction_to_store(&layer.id, Some(&layer))?;
                 let id = layer.id.clone();
@@ -5332,6 +5433,7 @@ impl Viewer for State {
                 {
                     return Err(format!("no prediction layer {id:?}"));
                 }
+                self.prediction_as_shown(id)?;
                 self.save_prediction_to_store(id, None)?;
                 let before = self
                     .slide
@@ -5347,29 +5449,14 @@ impl Viewer for State {
             }
             "set" => {
                 let id = args["id"].as_str().ok_or("missing prediction layer id")?;
-                let (updated, summary, persist) = {
-                    let s = self.slide.as_mut().ok_or("no slide open")?;
-                    let entry = s
-                        .predictions
-                        .get_mut(id)
-                        .ok_or_else(|| format!("no prediction layer {id:?}"))?;
-                    let before_display = entry.layer.display.clone();
-                    crate::predictions::apply_set(entry, args)?;
-                    let display_changed = entry.layer.display != before_display;
-                    let updated = display_changed.then(|| entry.layer.clone());
-                    let summary = entry.summary_json();
-                    s.predictions.bump();
-                    (updated, summary, display_changed)
-                };
-                if persist
-                    && let Some(layer) = updated
-                    && self
-                        .project
-                        .as_ref()
-                        .is_none_or(|p| p.access.allows(patina_core::Action::Annotate))
-                {
-                    self.save_prediction_to_store(id, Some(&layer))?;
-                }
+                let s = self.slide.as_mut().ok_or("no slide open")?;
+                let entry = s
+                    .predictions
+                    .get_mut(id)
+                    .ok_or_else(|| format!("no prediction layer {id:?}"))?;
+                crate::predictions::apply_set(entry, args)?;
+                let summary = entry.summary_json();
+                s.predictions.bump();
                 self.ctx.request_repaint();
                 Ok(summary)
             }
@@ -5422,7 +5509,7 @@ impl Viewer for State {
                                 return None;
                             }
                             let idx = req.min(ranked.len() - 1);
-                            entry.top_index = idx;
+                            entry.top_index = Some(idx);
                             let (ti, val) = ranked[idx];
                             let t = &m.tiles[ti];
                             let cx = f64::from(t.x) + f64::from(t.w) * 0.5;
@@ -5476,7 +5563,7 @@ impl Viewer for State {
                                 return None;
                             }
                             let idx = req.min(ranked.len() - 1);
-                            entry.top_index = idx;
+                            entry.top_index = Some(idx);
                             let (pi, score) = ranked[idx];
                             let pt = &p.points[pi];
                             Some((
@@ -10275,6 +10362,7 @@ impl ViewerApp {
                 &vp,
                 screen,
                 screen_e,
+                to_erect(clear),
                 hover,
             );
         }

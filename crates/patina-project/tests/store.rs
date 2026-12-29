@@ -759,7 +759,13 @@ fn prediction_layers_roundtrip_and_survive_reopen() {
     assert_eq!(list.len(), 1);
     assert_eq!(list[0].id, "tumour-map");
 
-    // Removing the slide cascades to its prediction layers.
+    // A removed slide takes its layers along, and brings them back.
     block_on(store.remove_slides(&p, std::slice::from_ref(&s))).unwrap();
     assert!(block_on(store.load_prediction(&p, &s, "tumour-map")).is_err());
+    let trash = block_on(store.list_trash(&p)).unwrap();
+    block_on(store.restore(&p, &trash[0].id)).unwrap();
+    let back = block_on(store.list_slides(&p)).unwrap();
+    let list = block_on(store.list_predictions(&p, &back[0].id)).unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].name, "Tumour map");
 }

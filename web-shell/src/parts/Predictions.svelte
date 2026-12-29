@@ -52,8 +52,8 @@
   function jumpTop(p, delta) {
     const total = p.count ?? 0;
     if (!total) return;
-    const cur = p.top_index ?? 0;
-    const next = Math.max(0, Math.min(total - 1, cur + delta));
+    // The first press goes to the best one.
+    const next = p.top_index == null ? 0 : Math.max(0, Math.min(total - 1, p.top_index + delta));
     act("predictions.top", { id: p.id, index: next });
     done();
   }
@@ -173,7 +173,7 @@
                   aria-label="Next top {what} for {p.name}"
                   onclick={() => jumpTop(p, 1)}
                 >▶</button>
-                <small class="pred-rank">#{(p.top_index ?? 0) + 1}</small>
+                {#if p.top_index != null}<small class="pred-rank">#{p.top_index + 1}</small>{/if}
               {/if}
               {#if editable}
                 <button

@@ -15,6 +15,7 @@ the server, so this runs on any computer that reaches it and has the program
 
 import csv
 import json
+import re
 import os
 import subprocess
 import tempfile
@@ -322,18 +323,20 @@ class Project:
 
 
 def _slugify_layer_id(name: str) -> str:
-    """Turn a human layer name into a valid prediction layer id."""
-    out = []
-    dash = False
-    for ch in name.lower():
-        if ch.isalnum() and ch.isascii():
-            out.append(ch)
-            dash = False
-        elif not dash and out:
-            out.append("-")
-            dash = True
-    slug = "".join(out).strip("-")[:64]
-    return slug or "layer"
+    """The id of the layer called `name`, as `slugify_layer_id` in Rust gives it.
+
+    A name that says more than its id can hold gets a short code from the whole
+    name too, so that two names never take each other's place.
+    """
+    slug = re.sub(r"[^A-Za-z0-9]+", "-", name).lstrip("-").lower()
+    exact = re.fullmatch(r"[A-Za-z0-9 _-]*", name) and len(slug) <= 64
+    slug = slug[:64].strip("-") or "layer"
+    if exact:
+        return slug
+    code = 0x811C9DC5
+    for byte in name.encode():
+        code = (code ^ byte) * 0x01000193 & 0xFFFFFFFF
+    return f"{slug}-{code:08x}"
 
 
 def _with_class(feature: dict, renamed: Dict[str, str]) -> dict:

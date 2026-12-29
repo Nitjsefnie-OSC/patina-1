@@ -152,6 +152,14 @@ class ProjectToTilesAndBack(unittest.TestCase):
             {l["id"] for l in project.predictions(pancreas)},
             {"left-score", "another", "mitoses"},
         )
+        # Names that differ never share a layer.
+        names = ["PD-L1 +", "PD-L1 -", "腫瘍"]
+        ids = [project.show_scores(pancreas, one, mine, scores, n) for n in names]
+        self.assertEqual(ids, ["pd-l1-a7d418be", "pd-l1", "layer-bdb3b73f"])
+        for n in names:
+            project.remove_scores(pancreas, n)
+        with self.assertRaisesRegex(PatinaError, "Another"):
+            project.show_scores(pancreas, one, mine, scores, "another")
         # Cell detections were never overwritten or created by show_scores.
         self.assertEqual(project._call("GET", f"/slides/{pancreas.id}/detections/summary")["count"], 0)
         with self.assertRaises(ValueError):

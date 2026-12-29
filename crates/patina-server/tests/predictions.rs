@@ -300,3 +300,46 @@ fn prediction_layers_rest_store_exports_and_rbac() {
         .unwrap();
     assert_eq!(put_bin.status().as_u16(), 200);
 }
+
+/// Who saved a layer and whether anyone reviewed it is not the client's to
+/// say; one layer never takes the place of another; a removed slide brings
+/// its layers back.
+#[test]
+fn a_layer_is_not_reviewed_or_replaced_or_lost_by_accident() {
+    let lab = lab();
+    let put = |id: &str, name: &str| {
+        let body = json!({
+            "name": name,
+            "tiles": [[0, 0, 256, 256]],
+            "values": [0.5],
+            "provenance": { "reviewed": true, "created_by": "Dr Somebody" }
+        });
+        let mut r = http()
+            .put(pred_url(&lab, id))
+            .header("authorization", format!("Bearer {}", token("alice")))
+            .header("content-type", "application/json")
+            .send(body.to_string())
+            .unwrap();
+        let text = r.body_mut().read_to_string().unwrap();
+        (r.status().as_u16(), text)
+    };
+    let (status, text) = put("/score", "Score");
+    assert_eq!(status, 200, "{text}");
+    let summary: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(summary["provenance"]["reviewed"], false);
+    assert_eq!(summary["provenance"]["created_by"], "alice");
+
+    assert_eq!(put("/score", "Score").0, 200, "a newer run of the same");
+    let (status, text) = put("/score", "Another score");
+    assert_eq!(status, 409, "{text}");
+    assert!(text.contains("Score"), "{text}");
+
+    let (p, s) = (&lab.project, &lab.slide);
+    pollster::block_on(lab.alice.remove_slides(p, std::slice::from_ref(s))).unwrap();
+    let trash = pollster::block_on(lab.alice.list_trash(p)).unwrap();
+    pollster::block_on(lab.alice.restore(p, &trash[0].id)).unwrap();
+    let back = pollster::block_on(lab.alice.list_slides(p)).unwrap();
+    let list = pollster::block_on(lab.alice.list_predictions(p, &back[0].id)).unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].name, "Score");
+}
