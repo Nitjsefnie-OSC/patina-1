@@ -1777,6 +1777,7 @@ pub fn toggled_layer(id: &str) -> Option<Layer> {
         "view.lens" => Some(Layer::Lens),
         "explore.panel" => Some(Layer::ExplorePanel),
         "view.density-maps" => Some(Layer::DensityMaps),
+        "view.predictions" => Some(Layer::Predictions),
         "view.notes" => Some(Layer::Notes),
         "notes.panel" => Some(Layer::NotesPanel),
         "view.qc-outlines" => Some(Layer::QcOutlines),

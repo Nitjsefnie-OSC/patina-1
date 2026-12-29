@@ -36,6 +36,9 @@ pub struct Notes {
     pub trail: Vec<[f64; 4]>,
     /// Draw the trail on the slide.
     pub show_trail: bool,
+    /// The note whose pin was pressed last, with a number that goes up on
+    /// every press, for the page around the browser's canvas.
+    pub picked: Option<(String, u64)>,
     /// On a server, everywhere agents have looked, by the finest zoom:
     /// drawn with the trail.
     pub looked: Option<Looked>,
@@ -132,6 +135,8 @@ pub struct PanelUi {
     sent: Option<(Sent, u64)>,
     /// Resolved notes that were opened again to read.
     opened: std::collections::HashSet<String>,
+    /// The note to bring into view in the panel.
+    scroll_to: Option<String>,
     /// The finding being amended and its text so far.
     pub amending: Option<(String, String)>,
 }
@@ -1663,7 +1668,13 @@ pub fn panel(
                     );
                 }
                 for note in in_session {
-                    note_card(ui, set, note, around, n.generation, &mut n.ui, pending);
+                    let card = ui.scope(|ui| {
+                        note_card(ui, set, note, around, n.generation, &mut n.ui, pending);
+                    });
+                    if n.ui.scroll_to.as_ref() == Some(&note.id) {
+                        n.ui.scroll_to = None;
+                        card.response.scroll_to_me(Some(egui::Align::Center));
+                    }
                 }
             }
         });
@@ -1986,6 +1997,50 @@ fn note_card(
 
 // ---- the canvas ----
 
+/// The pin's radius on screen, in points.
+const PIN: f32 = 11.0;
+
+/// Where on screen a note's pin is, given its anchor's rectangle there.
+fn pin_at(a: &Anchor, r: egui::Rect) -> egui::Pos2 {
+    if matches!(a, Anchor::Point { .. }) || r.width() < 8.0 {
+        r.center() - egui::vec2(0.0, 14.0)
+    } else {
+        r.right_top() + egui::vec2(0.0, -2.0)
+    }
+}
+
+impl Notes {
+    /// The note whose pin is at `at` on screen, the nearest within `reach`.
+    pub fn pin_under(
+        &self,
+        to_screen: &dyn Fn([f64; 2]) -> egui::Pos2,
+        at: egui::Pos2,
+        reach: f32,
+    ) -> Option<String> {
+        self.set
+            .pins()
+            .into_iter()
+            .filter_map(|(note, _)| {
+                let a = note.anchor.as_ref()?;
+                let r = a.rect();
+                let r = egui::Rect::from_two_pos(to_screen([r[0], r[1]]), to_screen([r[2], r[3]]));
+                Some((pin_at(a, r).distance(at), note))
+            })
+            .filter(|(d, _)| *d <= reach)
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, note)| note.id.clone())
+    }
+
+    /// A pin was pressed: its note opens, unfolded and in view.
+    pub fn pick(&mut self, id: String) {
+        static PRESSES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let n = PRESSES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.ui.opened.insert(id.clone());
+        self.ui.scroll_to = Some(id.clone());
+        self.picked = Some((id, n));
+    }
+}
+
 /// Draw pins, outlines and the focus box. `to_screen` maps level-0 slide
 /// pixels to the canvas.
 pub fn paint(
@@ -2067,12 +2122,8 @@ pub fn paint(
             }
             _ => {}
         }
-        let at = if matches!(a, Anchor::Point { .. }) || r.width() < 8.0 {
-            r.center() - egui::vec2(0.0, 14.0)
-        } else {
-            r.right_top() + egui::vec2(0.0, -2.0)
-        };
-        painter.circle(at, 11.0, c, egui::Stroke::new(1.5, egui::Color32::WHITE));
+        let at = pin_at(a, r);
+        painter.circle(at, PIN, c, egui::Stroke::new(1.5, egui::Color32::WHITE));
         painter.text(
             at,
             egui::Align2::CENTER_CENTER,

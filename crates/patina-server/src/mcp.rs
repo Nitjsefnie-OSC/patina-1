@@ -2098,7 +2098,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "review_import_candidates",
         title: "Import candidate regions",
-        description: "Put regions a detector flagged on queue slides for the reviewer to look at. slides maps a slide id (or a name unique in the queue) to GeoJSON: a FeatureCollection, a Feature or a list of Features. Features without a class become Candidate. Each slide's earlier Candidate boxes are replaced; boxes a reviewer reclassified (to Redact, say) stay. Each slide is saved as a new annotation revision; one bad slide does not stop the rest. At most 200 slides per call. Needs the right to annotate.",
+        description: "Put regions a detector flagged on queue slides for the reviewer to look at. slides maps a slide id (or a name unique in the queue) to GeoJSON: a FeatureCollection, a Feature or a list of Features. Features without a class become Candidate. Each slide's earlier Candidate boxes are replaced; boxes a reviewer reclassified (to Redact, say) stay, and so do locked ones, which kept_locked counts. Each slide is saved as a new annotation revision; one bad slide does not stop the rest. At most 200 slides per call. Needs the right to annotate.",
         schema: || {
             props(
                 json!({

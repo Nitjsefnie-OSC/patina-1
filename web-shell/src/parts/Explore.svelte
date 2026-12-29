@@ -2,25 +2,66 @@
   // Two measurements against each other, one dot per cell (an even sample
   // of up to 6,000). Drag a box to pick the cells inside it: they become
   // the cell selection, which lights up on the slide.
+  import { untrack } from "svelte";
   import { viewer, run } from "../lib/viewer.svelte.js";
   import { ui, act, classColor, columnName, keys } from "../lib/shell.svelte.js";
 
   const measurements = $derived(ui.summary?.measurements ?? []);
+  const hasStain = $derived(measurements.some((m) => / mean$/.test(m.name)));
+  const isTranscript = $derived(measurements.some((m) => m.name === "Transcripts"));
   let ax = $state([null, null]);
+  let pts = $state(null);
+  let box = $state(null), start = null;
+  let picked = $state(null);
+
+  $effect(() => {
+    keys.slide;
+    ax = [null, null];
+    pts = null;
+    box = null;
+    picked = null;
+  });
+
   $effect(() => {
     // Default to the first two markers, else the first two measurements.
-    if (ax[0] || measurements.length < 2) return;
+    // If a new detection drops a chosen measurement, fall back to what the
+    // current cells have.
+    if (measurements.length < 2) {
+      ax = [null, null];
+      pts = null;
+      box = null;
+      picked = null;
+      return;
+    }
+    const names = new Set(measurements.map((m) => m.name));
+    const cur = untrack(() => ax);
+    const ok0 = cur[0] && names.has(cur[0]);
+    const ok1 = cur[1] && names.has(cur[1]);
+    if (ok0 && ok1) return;
     const means = measurements.filter((m) => / mean$/.test(m.name) && !/DAPI|Hoechst/i.test(m.name));
-    const pickTwo = (means.length >= 2 ? means : measurements).slice(0, 2).map((m) => m.name);
-    ax = pickTwo;
+    const pool = (means.length >= 2 ? means : measurements).map((m) => m.name);
+    const x = ok0 ? cur[0] : (pool.find((n) => n !== (ok1 ? cur[1] : null)) ?? pool[0]);
+    const y = ok1 ? cur[1] : (pool.find((n) => n !== x) ?? pool[1]);
+    ax = [x, y];
+    box = null;
+    picked = null;
   });
-  let pts = $state(null);
+
+  const cellsRev = $derived(keys.cells);
   const rev = $derived(keys.cellSelection);
   $effect(() => {
+    cellsRev;
     rev;
     const [x, y] = ax;
-    if (!x || !y) return;
-    run("stats.scatter", { x, y, max: 6000 }).then((r) => (pts = r)).catch(() => (pts = null));
+    if (!x || !y || !stat(x) || !stat(y)) {
+      pts = null;
+      return;
+    }
+    let stale = false;
+    run("stats.scatter", { x, y, max: 6000 })
+      .then((r) => { if (!stale) pts = r; })
+      .catch(() => { if (!stale) pts = null; });
+    return () => { stale = true; };
   });
 
   // Log axes for skewed, positive measurements (most marker intensities).
@@ -39,12 +80,13 @@
   const X = (v) => ((sx.f(v) - sx.lo) / (sx.hi - sx.lo || 1)) * W;
   const Y = (v) => H - ((sy.f(v) - sy.lo) / (sy.hi - sy.lo || 1)) * H;
   $effect(() => {
-    if (!cv || !pts) return;
+    if (!cv) return;
     const d = devicePixelRatio || 1;
     cv.width = W * d; cv.height = H * d;
     const g = cv.getContext("2d");
     g.scale(d, d);
     g.clearRect(0, 0, W, H);
+    if (!pts) return;
     const picked = new Set(pts.selected);
     const any = picked.size > 0;
     const colours = pts.classes.map((c) => classColor(c));
@@ -57,14 +99,12 @@
     }
   });
 
-  let box = $state(null), start = null;
   const at = (e) => { const r = cv.getBoundingClientRect(); return [Math.max(0, Math.min(W, ((e.clientX - r.left) / r.width) * W)), Math.max(0, Math.min(H, ((e.clientY - r.top) / r.height) * H))]; };
   function down(e) { cv.setPointerCapture(e.pointerId); start = at(e); box = null; }
   function move(e) { if (!start) return; const p = at(e); box = { x: Math.min(p[0], start[0]), y: Math.min(p[1], start[1]), w: Math.abs(p[0] - start[0]), h: Math.abs(p[1] - start[1]) }; }
-  let picked = $state(null);
   async function up() {
     start = null;
-    if (!box || box.w < 3 || box.h < 3) { box = null; return; }
+    if (!box || box.w < 3 || box.h < 3 || !ax[0] || !ax[1] || !stat(ax[0]) || !stat(ax[1])) { box = null; return; }
     const vx = (px) => sx.inv(sx.lo + (px / W) * (sx.hi - sx.lo));
     const vy = (py) => sy.inv(sy.lo + ((H - py) / H) * (sy.hi - sy.lo));
     const [x0, x1, y0, y1] = [vx(box.x), vx(box.x + box.w), vy(box.y + box.h), vy(box.y)];
@@ -93,6 +133,9 @@
       </label>
     {/each}
   </div>
+  {#if !hasStain && !isTranscript && measurements.length >= 2}
+    <p class="facts">These cells have no stain measured; showing shape measurements.</p>
+  {/if}
   <div class="plot" bind:clientWidth={W} style:height="{H}px">
     <canvas bind:this={cv} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}
       aria-label="{short(ax[1])} against {short(ax[0])}, one dot per cell"></canvas>

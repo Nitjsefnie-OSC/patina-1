@@ -32,6 +32,8 @@ const CELL_STEPS: usize = 20;
 /// Most of those that keep other cells, with their outlines and
 /// measurements.
 const SWAPPED_STEPS: usize = 3;
+/// Most memory that the prediction layers in the steps may take.
+const LAYER_BYTES: usize = 256 << 20;
 
 /// Changes with the same name less than this many seconds apart, or while
 /// the mouse is down, are one step: a slider moved, a colour picked.
@@ -93,6 +95,13 @@ enum What {
         /// What the file held, or none where there was no file.
         to: Option<Vec<u8>>,
     },
+    /// A prediction layer added, replaced or removed on the open slide.
+    Prediction {
+        slide: Weak<dyn TileSource>,
+        layer_id: String,
+        to: Option<Box<patina_core::PredictionLayer>>,
+        now: Option<Box<patina_core::PredictionLayer>>,
+    },
     Project {
         /// Where the project is, and its id there.
         project: (String, String),
@@ -138,7 +147,8 @@ impl State {
             What::Look { slide, .. } => self.shown_at(slide).is_some(),
             What::Cells { slide, .. }
             | What::Swapped { slide, .. }
-            | What::Finding { slide, .. } => self.slide.as_ref().is_some_and(|s| is(s, slide)),
+            | What::Finding { slide, .. }
+            | What::Prediction { slide, .. } => self.slide.as_ref().is_some_and(|s| is(s, slide)),
             #[cfg(not(target_arch = "wasm32"))]
             What::Classifier { .. } => true,
             #[cfg(not(target_arch = "wasm32"))]
@@ -249,7 +259,8 @@ impl State {
             What::Look { slide, .. }
             | What::Cells { slide, .. }
             | What::Swapped { slide, .. }
-            | What::Finding { slide, .. } => slide.strong_count() > 0,
+            | What::Finding { slide, .. }
+            | What::Prediction { slide, .. } => slide.strong_count() > 0,
             #[cfg(not(target_arch = "wasm32"))]
             What::Classifier { .. } | What::Anatomy { .. } => true,
             What::Project { .. } => true,
@@ -258,6 +269,8 @@ impl State {
         keep(&mut h.done, SWAPPED_STEPS, |w| {
             matches!(w, What::Anatomy { .. })
         });
+        keep(&mut h.done, 10, |w| matches!(w, What::Prediction { .. }));
+        keep_layers(&mut h.done, LAYER_BYTES);
         keep(&mut h.done, CELL_STEPS, |w| matches!(w, What::Cells { .. }));
         keep_swapped(&mut h.done);
         if h.done.len() > STEPS {
@@ -468,6 +481,24 @@ impl State {
         }
     }
 
+    /// A prediction layer was added, replaced or removed on the open slide.
+    pub(super) fn remember_prediction(
+        &mut self,
+        label: impl Into<String>,
+        layer_id: String,
+        before: Option<patina_core::PredictionLayer>,
+        after: Option<patina_core::PredictionLayer>,
+    ) {
+        let Some(s) = &self.slide else { return };
+        let what = What::Prediction {
+            slide: Arc::downgrade(&s.source),
+            layer_id,
+            to: before.map(Box::new),
+            now: after.map(Box::new),
+        };
+        self.add_step(label.into(), what);
+    }
+
     /// Undo the last change, or with `again` redo the last one undone.
     pub(super) fn go_back(&mut self, again: bool) -> Result<Option<String>, String> {
         let next = if again {
@@ -615,6 +646,37 @@ impl State {
                 self.notify(done_again(&label, verb));
                 Ok(())
             }
+            What::Prediction {
+                slide: _,
+                layer_id,
+                to,
+                now,
+            } => {
+                self.check_may_annotate()?;
+                // Someone saved the layer since: putting the old one back
+                // would lose theirs, so this step is over.
+                if let Err(e) = self.prediction_is(layer_id, now.as_deref()) {
+                    return Err(format!("\"{label}\" could not be {verb}: {e}"));
+                }
+                if let Err(e) = self.save_prediction_to_store(layer_id, to.as_deref()) {
+                    let h = &mut self.history;
+                    if again { &mut h.undone } else { &mut h.done }.insert(i, s);
+                    return Err(format!("\"{label}\" could not be {verb}: {e}"));
+                }
+                if let Some(sl) = &mut self.slide {
+                    match to.as_deref() {
+                        Some(layer) => {
+                            sl.predictions.upsert(layer.clone());
+                        }
+                        None => {
+                            sl.predictions.remove(layer_id);
+                        }
+                    }
+                }
+                std::mem::swap(to, now);
+                self.notify(done_again(&label, verb));
+                Ok(())
+            }
             What::Project { edits, .. } => {
                 let taken = std::mem::take(edits);
                 match self.make_edits(taken, &label, verb) {
@@ -754,6 +816,31 @@ fn keep(steps: &mut Vec<Step>, most: usize, kind: fn(&What) -> bool) {
     }
 }
 
+/// Forget the oldest steps on prediction layers until what the others hold
+/// fits in `most` bytes. The last one always stays, however large.
+fn keep_layers(steps: &mut Vec<Step>, most: usize) {
+    let size = |s: &Step| match &s.what {
+        What::Prediction { to, now, .. } => Some(
+            [to, now]
+                .into_iter()
+                .flatten()
+                .map(|l| l.size())
+                .sum::<usize>(),
+        ),
+        _ => None,
+    };
+    let mut held: usize = steps.iter().filter_map(size).sum();
+    let mut left = steps.iter().filter_map(size).count();
+    steps.retain(|s| match size(s) {
+        Some(n) if held > most && left > 1 => {
+            held -= n;
+            left -= 1;
+            false
+        }
+        _ => true,
+    });
+}
+
 /// Keep the last few steps that hold other cells. What was done to the
 /// cells before the oldest can't be taken back once that is gone.
 fn keep_swapped(steps: &mut Vec<Step>) {
@@ -845,4 +932,55 @@ fn look_label(a: &DisplaySettings, b: &DisplaySettings, names: &[String]) -> Str
         _ => "Change brightness and contrast",
     }
     .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use patina_core::prediction::{PredictionData, PredictionLayer, ScoredPoint, ScoredPoints};
+
+    fn step(label: &str, points: usize) -> Step {
+        let point = ScoredPoint {
+            x: 0.0,
+            y: 0.0,
+            score: 1.0,
+            class: String::new(),
+            radius: 0.0,
+        };
+        let layer = PredictionLayer {
+            id: "a".into(),
+            name: "A".into(),
+            provenance: Default::default(),
+            display: Default::default(),
+            data: PredictionData::Points(ScoredPoints {
+                points: vec![point; points],
+                class_colors: Vec::new(),
+            }),
+        };
+        Step {
+            step: 0,
+            label: label.into(),
+            at: 0.0,
+            what: What::Prediction {
+                slide: Weak::<patina_core::synthetic::SyntheticSource>::new(),
+                layer_id: "a".into(),
+                to: None,
+                now: Some(Box::new(layer)),
+            },
+        }
+    }
+
+    #[test]
+    fn steps_on_layers_give_way_to_newer_ones() {
+        let each = size_of::<ScoredPoint>();
+        let labels = |most: usize| {
+            let mut steps = vec![step("old", 10), step("small", 1), step("new", 10)];
+            keep_layers(&mut steps, most * each);
+            steps.into_iter().map(|s| s.label).collect::<Vec<_>>()
+        };
+        assert_eq!(labels(21), ["old", "small", "new"]);
+        assert_eq!(labels(20), ["small", "new"]);
+        assert_eq!(labels(10), ["new"]);
+        assert_eq!(labels(1), ["new"], "the last can always be undone");
+    }
 }

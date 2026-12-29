@@ -11,12 +11,12 @@
 // judged it: a box as large as the slide's scanned area. Zooming into it
 // opens the slide (through.svelte.js).
 import { api } from "./api.js";
-import { lengthOf, measured, named } from "./measure.js";
+import { measured, named } from "./measure.js";
 import { route, go, href } from "./router.svelte.js";
 import { images, nameOf } from "./images.svelte.js";
 import { flip, inExam, keepLevel, levelNow } from "./flip.svelte.js";
 import { viewer, run } from "./viewer.svelte.js";
-import { ui, act, say, tell, area } from "./shell.svelte.js";
+import { ui, act, say, tell, size } from "./shell.svelte.js";
 
 export const SHAPES = [
   // On a scan (series.draw) and on a slide (tools.*).
@@ -80,9 +80,7 @@ const annotationsRead = () => ui.featuresOf === route.slide;
 export function sizeOf(m) {
   if (m.on === "slide") {
     const f = m.slide === route.slide && ui.features.find((x) => x.id === m.annotation);
-    const um = f && (f.properties?.patina?.measurements ?? f.properties?.patina)?.length_um;
-    if (f && um && !f.geometry?.type?.includes("Polygon")) return lengthOf(um / 1000);
-    return f ? area(f) : "";
+    return f ? size(f) : "";
   }
   return m.spacing ? measured(m).text : "";
 }
@@ -202,6 +200,13 @@ export async function draw(on, id = null) {
   } catch (e) {
     say(e);
   }
+}
+
+/// Pick the shape to draw, also of what is being drawn.
+export async function pickShape(id) {
+  findings.shape = id;
+  const d = findings.drawing;
+  if (d && !d.place) await draw(d.on, d.id);
 }
 
 /// Width and height of a slide's scanned area in mm, where it says.

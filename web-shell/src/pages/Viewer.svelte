@@ -18,7 +18,7 @@
   import { checksOf } from "../lib/scanruns.svelte.js";
   import { session, signOut, displayName, viewOnly, publicSite, hasOwn, signInUrl, saysViewOnly } from "../lib/session.svelte.js";
   import { viewer, startViewer, show, run, reason, isOn } from "../lib/viewer.svelte.js";
-  import { ui, drawn, qcOutlines, act, say, sayUnsaved, messages, closeMessage, tasks, scanOnly as onlyScan, TITLE, setTask, selectedFeature, hasCells, multichannel } from "../lib/shell.svelte.js";
+  import { ui, drawn, qcOutlines, act, openNote, say, sayUnsaved, elsewhere, messages, closeMessage, tasks, scanOnly as onlyScan, TITLE, setTask, selectedFeature, hasCells, multichannel } from "../lib/shell.svelte.js";
   import { usage, countsUsage, startUsage, closeNotice } from "../lib/usage.svelte.js";
   import { hf, loadAccount, closed } from "../lib/huggingface.svelte.js";
   import Icon from "../parts/Icon.svelte";
@@ -28,6 +28,7 @@
   import Zoom from "../parts/Zoom.svelte";
   import Overview from "../parts/Overview.svelte";
   import Annotations from "../parts/Annotations.svelte";
+  import Predictions from "../parts/Predictions.svelte";
   import SlideQc from "../parts/SlideQc.svelte";
   import CellTypes from "../parts/CellTypes.svelte";
   import Found from "../parts/Found.svelte";
@@ -89,7 +90,7 @@
   let acctOpen = $state(false);
   // The slide name opens a menu: the way out, and the project's other slides.
   let slideMenu = $state(false);
-  let open = $state({ find: true, agent: true, check: true, stored: true, anatomy: true, features: true, pub: true, scan: true, ann: true, qc: true, cells: true, image: true });
+  let open = $state({ find: true, agent: true, check: true, stored: true, anatomy: true, features: true, pub: true, scan: true, ann: true, qc: true, cells: true, pred: true, image: true });
 
   // What is on screen: a slide, a scan, or a scan with a slide beside it.
   const both = $derived(!!(route.slide && route.scan));
@@ -341,8 +342,25 @@
   // Which of the scans with its name: on the line above, where it isn't cut off.
   const numbered = $derived(scanOnly && !missing && flip.scan && flip.scan.name !== flip.scan.label ? flip.scan.which : null);
   const slideName = $derived(missing ? "" : both ? (flip.patient?.name ?? `${flip.scan?.label ?? "Scan"} and ${flip.slide?.label ?? "slide"}`) : scanOnly ? scanName : (ui.slides.find((s) => s.id === route.slide)?.name ?? viewer.page?.place?.slide_name ?? ""));
+  // What an error now would be about. The patient is named too: two can have
+  // scans of one name.
+  $effect(() => {
+    const image = [flip.scan, flip.slide].filter(Boolean);
+    const who = flip.patient?.name;
+    const name = image.map(nameOf).join(" and ") || slideName;
+    // Some patients' names aren't shown: the project tells those apart.
+    const of = who && who !== name ? (name.includes(who) ? "" : ` of ${who}`) : project ? ` in ${project.name}` : "";
+    ui.image = name ? { scan: route.scan, slide: route.slide, name: `“${name}”${of}` } : null;
+    return () => (ui.image = null);
+  });
   $effect(() => {
     document.title = slideName ? `${slideName} – Patina` : "Patina";
+  });
+
+  // A note's pin was pressed on the slide.
+  const pressed = $derived(viewer.page?.slide?.note_picked?.n);
+  $effect(() => {
+    if (pressed && !viewOnly()) untrack(() => openNote(viewer.page.slide.note_picked));
   });
 
   // Re-read annotations and classes only when the viewer says they changed.
@@ -521,6 +539,12 @@
       ui.palette = !ui.palette;
       return;
     }
+    if (e.key === "Escape" && slideMenu && !ui.palette && !e.target.closest?.("dialog")) {
+      slideMenu = false;
+      e.stopPropagation();
+      e.preventDefault();
+      return;
+    }
     if (e.key === "Escape" && ui.hint && !ui.palette && !e.target.closest?.("input, select, textarea, dialog, [contenteditable]")) {
       e.preventDefault();
       e.stopPropagation();
@@ -606,12 +630,16 @@
     ...(route.scan ? [["scan", both ? `${flip.scan?.label ?? "Scan"} window` : "Window", viewer.page?.series?.preset ?? "", null]] : []),
     ...(scanOnly ? [] : slideSections()),
   ]);
-  function slideSections() { return [
-    ["ann", "Annotations", `${drawn().length}`, "view.annotations"],
-    ...(qcOutlines().length ? [["qc", "Slide QC", "", "view.qc-outlines"]] : []),
-    ...(hasCells() ? [["cells", "Cells", (s?.detections ?? 0).toLocaleString(), "view.detections"]] : []),
-    ["image", multichannel() ? "Channels" : "Colour", multichannel() ? `${(s?.display?.channels ?? []).filter((c) => c.visible).length} of ${(s?.display?.channels ?? []).length}${s?.display?.loading ? " · loading…" : ""}` : "", null],
-  ]; }
+  function slideSections() {
+    const preds = s?.predictions ?? [];
+    return [
+      ["ann", "Annotations", `${drawn().length}`, "view.annotations"],
+      ...(qcOutlines().length ? [["qc", "Slide QC", "", "view.qc-outlines"]] : []),
+      ...(hasCells() ? [["cells", "Cells", (s?.detections ?? 0).toLocaleString(), "view.detections"]] : []),
+      ...(preds.length ? [["pred", "Predictions", `${preds.length}`, "view.predictions"]] : []),
+      ["image", multichannel() ? "Channels" : "Colour", multichannel() ? `${(s?.display?.channels ?? []).filter((c) => c.visible).length} of ${(s?.display?.channels ?? []).length}${s?.display?.loading ? " · loading…" : ""}` : "", null],
+    ];
+  }
   // Compare: every slide on the canvas has its own controls.
   let folded = $state({});
   const sides = $derived.by(() => {
@@ -654,7 +682,7 @@
           <button class="fold" aria-expanded={open[id]} onclick={() => (open[id] = !open[id])}><Icon name={open[id] ? "down" : "right"} size={14} />{name}<small>{count}</small></button>
           {#if id === "agent"}<Eye on={agentMarks.visible} label="what an agent drew" flip={hideAgentMarks} />{:else if toggle}<Eye on={isOn(toggle)} label={id === "qc" ? "slide QC outlines" : name.toLowerCase()} flip={() => act(toggle)} />{/if}
         </div>
-        {#if open[id]}{#if id === "find"}<Findings />{:else if id === "agent"}<AgentMarks />{:else if id === "pub"}<Outlines {published} done={() => ui.phone && (ui.sheet = false)} />{:else if id === "check"}{#each checks as c (c.run.id + c.unit)}<ScanCheck check={c} reload={readAnatomy} />{/each}{:else if id === "stored"}<Outlines done={() => ui.phone && (ui.sheet = false)} />{:else if id === "anatomy"}<Anatomy state={anatomy} reload={readAnatomy} />{:else if id === "features"}<Features state={features} reload={readFeatures} />{:else if id === "scan"}<Contrast />{:else if id === "ann"}<Annotations done={() => ui.phone && (ui.sheet = false)} />{:else if id === "qc"}<SlideQc />{:else if id === "cells"}<ColorBy done={() => ui.phone && (ui.sheet = false)} /><CellTypes /><Found />{:else}<Channels />{/if}{/if}
+        {#if open[id]}{#if id === "find"}<Findings />{:else if id === "agent"}<AgentMarks />{:else if id === "pub"}<Outlines {published} done={() => ui.phone && (ui.sheet = false)} />{:else if id === "check"}{#each checks as c (c.run.id + c.unit)}<ScanCheck check={c} reload={readAnatomy} />{/each}{:else if id === "stored"}<Outlines done={() => ui.phone && (ui.sheet = false)} />{:else if id === "anatomy"}<Anatomy state={anatomy} reload={readAnatomy} />{:else if id === "features"}<Features state={features} reload={readFeatures} />{:else if id === "scan"}<Contrast />{:else if id === "ann"}<Annotations done={() => ui.phone && (ui.sheet = false)} />{:else if id === "qc"}<SlideQc />{:else if id === "cells"}<ColorBy done={() => ui.phone && (ui.sheet = false)} /><CellTypes /><Found />{:else if id === "pred"}<Predictions done={() => ui.phone && (ui.sheet = false)} />{:else}<Channels />{/if}{/if}
       </div>
     {/each}
   {:else}
@@ -745,7 +773,7 @@
     {/if}
     <div class="toasts">
     {#each ui.problems.slice(-3) as text (text)}
-      <div class="toast ask problem" role="alert"><span>{text}</span><button class="shut" aria-label="Close message" title="Close" onclick={() => { ui.problems = ui.problems.filter((p) => p !== text); canvas.focus({ preventScroll: true }); }}><Icon name="close" /></button></div>
+      <div class="toast ask problem" role="alert"><span>{#if elsewhere(text)}<b>About {elsewhere(text)}, not the image shown:</b>{" "}{/if}{text}</span><button class="shut" aria-label="Close message" title="Close" onclick={() => { ui.problems = ui.problems.filter((p) => p !== text); canvas.focus({ preventScroll: true }); }}><Icon name="close" /></button></div>
     {/each}
     {#each messages().filter((m) => m.error).slice(-3) as m (m.id)}
       <div class="toast ask problem" role="alert"><span>{m.text}</span>{#if closed(route.project).length}<button onclick={() => (hf.asked = true)}>Get access…</button>{/if}<button class="shut" aria-label="Close message" title="Close" onclick={() => { closeMessage(m); canvas.focus({ preventScroll: true }); }}><Icon name="close" /></button></div>

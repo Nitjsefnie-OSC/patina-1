@@ -516,6 +516,71 @@ impl Entry {
         ))
     }
 
+    /// Whether `uri` is a streamed slide address belonging to this public
+    /// catalog dataset (no personal account required).
+    pub fn owns_public_stream_url(&self, uri: &str) -> bool {
+        if self.server_refusal(false).is_some()
+            || !patina_slide::is_stream_url(uri)
+            || patina_slide::is_account_url(uri)
+            || uri.split('/').any(|seg| seg == "..")
+        {
+            return false;
+        }
+        match self.source.adapter.as_str() {
+            "s3" | "gcs" => {
+                if !self.source.anonymous || self.source.bucket.is_empty() {
+                    return false;
+                }
+                let scheme = if self.source.adapter == "gcs" {
+                    "gs"
+                } else {
+                    "s3"
+                };
+                let prefix = format!("{scheme}://{}/{}", self.source.bucket, self.source.prefix);
+                let Some(rest) = uri.strip_prefix(&prefix) else {
+                    return false;
+                };
+                if rest.is_empty() {
+                    return false;
+                }
+                if self.source.keys.is_empty() {
+                    true
+                } else {
+                    self.source.keys.iter().any(|k| k == rest)
+                }
+            }
+            "idc" => {
+                let bucket = if self.source.bucket.is_empty() {
+                    "idc-open-data"
+                } else {
+                    self.source.bucket.as_str()
+                };
+                let prefix = format!("s3://{bucket}/");
+                uri.strip_prefix(&prefix)
+                    .is_some_and(|rest| !rest.is_empty())
+            }
+            "zenodo" => {
+                if self.source.record.is_empty() {
+                    return false;
+                }
+                let prefix = format!("https://zenodo.org/records/{}/files/", self.source.record);
+                uri.strip_prefix(&prefix)
+                    .is_some_and(|rest| !rest.is_empty())
+            }
+            "biostudies" => {
+                if self.source.record.is_empty()
+                    || !uri.starts_with("https://ftp.ebi.ac.uk/biostudies/")
+                {
+                    return false;
+                }
+                let marker = format!("/{}/Files/", self.source.record);
+                uri.find(&marker)
+                    .is_some_and(|i| i + marker.len() < uri.len())
+            }
+            _ => false,
+        }
+    }
+
     /// What the dataset holds, for people: "782 slides, 787 scan series".
     pub fn count_text(&self) -> String {
         let n = |n: u64, one: &str| match n {
@@ -606,12 +671,18 @@ pub fn kb_url(kb: &str) -> String {
 
 /// The built-in catalog: this repository's `catalog/` folder.
 pub fn builtin() -> Vec<Entry> {
-    compiled::ENTRIES
-        .iter()
-        .map(|(name, text)| {
-            Entry::parse(text).unwrap_or_else(|e| panic!("catalog/{name} does not parse: {e}"))
+    static ENTRIES: std::sync::OnceLock<Vec<Entry>> = std::sync::OnceLock::new();
+    ENTRIES
+        .get_or_init(|| {
+            compiled::ENTRIES
+                .iter()
+                .map(|(name, text)| {
+                    Entry::parse(text)
+                        .unwrap_or_else(|e| panic!("catalog/{name} does not parse: {e}"))
+                })
+                .collect()
         })
-        .collect()
+        .clone()
 }
 
 /// The locks committed under `catalog/locks/`, compiled in, so a fresh
@@ -963,5 +1034,40 @@ mod committed_locks {
             ]
         );
         assert!(lock.rows.iter().all(|r| r.action == "stream"));
+    }
+
+    #[test]
+    fn owns_public_stream_url_matches_public_entries_only() {
+        let entries = builtin();
+        let camelyon = find(&entries, "camelyon16").unwrap();
+        assert!(
+            camelyon
+                .owns_public_stream_url("s3://camelyon-dataset/CAMELYON16/images/normal_001.tif")
+        );
+        assert!(!camelyon.owns_public_stream_url("s3://camelyon-dataset/CAMELYON16/"));
+        assert!(!camelyon.owns_public_stream_url("s3://camelyon-dataset/OTHER/a.tif"));
+        assert!(
+            !camelyon.owns_public_stream_url("s3://camelyon-dataset/CAMELYON16/../OTHER/a.tif")
+        );
+        assert!(!camelyon.owns_public_stream_url("s3://someone-else/a.tif"));
+
+        // Entries with an explicit key list only allow their listed keys.
+        let chol = find(&entries, "tcga-chol").unwrap();
+        let listed = format!("s3://tcga-2-open/{}", chol.source.keys[0]);
+        assert!(chol.owns_public_stream_url(&listed));
+        assert!(!chol.owns_public_stream_url("s3://tcga-2-open/unlisted/slide.svs"));
+
+        // Zenodo and IDC entries match their published prefixes.
+        let scc = find(&entries, "multi-scanner-scc").unwrap();
+        assert!(
+            scc.owns_public_stream_url("https://zenodo.org/records/7418555/files/scc_34_nz20.tif")
+        );
+        assert!(!scc.owns_public_stream_url("https://zenodo.org/records/9999999/files/a.tif"));
+
+        // Account-gated datasets never match as public catalog URLs.
+        for e in entries.iter().filter(|e| e.needs_account()) {
+            assert!(!e.owns_public_stream_url("hf://datasets/org/repo/a.svs"));
+            assert!(!e.owns_public_stream_url("synapse://syn123/a.svs"));
+        }
     }
 }

@@ -1218,6 +1218,44 @@ pub trait ProjectStore: MaybeSendSync {
         None
     }
 
+    // ---- Prediction layers (PredictionMap & ScoredPoints) ----
+
+    /// Summaries of every prediction layer saved on `slide`, ordered by id.
+    async fn list_predictions(
+        &self,
+        _project: &ProjectId,
+        _slide: &SlideId,
+    ) -> Result<Vec<crate::prediction::PredictionSummary>> {
+        Ok(Vec::new())
+    }
+
+    /// URL of the slide's prediction layers endpoint when the browser fetches
+    /// them directly with its session cookie.
+    fn predictions_url(&self, _project: &ProjectId, _slide: &SlideId) -> Option<String> {
+        None
+    }
+
+    /// The stored compact `PPRD` bytes of prediction layer `layer_id`, or `None`.
+    async fn load_prediction(
+        &self,
+        _project: &ProjectId,
+        _slide: &SlideId,
+        _layer_id: &str,
+    ) -> Result<Option<Vec<u8>>> {
+        Ok(None)
+    }
+
+    /// Save (or replace) prediction layer `layer_id` on `slide`; `None` deletes it.
+    async fn save_prediction(
+        &self,
+        _project: &ProjectId,
+        _slide: &SlideId,
+        _layer_id: &str,
+        _data: Option<Vec<u8>>,
+    ) -> Result<()> {
+        unsupported("prediction layers")
+    }
+
     // ---- Phase 15: agent notes ----
 
     /// The slide's agent notes, in [`crate::notes::NoteSet::encode`] form,
@@ -1779,6 +1817,7 @@ struct MemoryProject {
     slides: Vec<SlideRef>,
     annotations: BTreeMap<SlideId, AnnotationSet>,
     detections: BTreeMap<SlideId, Vec<u8>>,
+    predictions: BTreeMap<SlideId, BTreeMap<String, Vec<u8>>>,
     notes: BTreeMap<SlideId, String>,
     registrations: BTreeMap<u64, RegistrationRecord>,
     next_registration: u64,
@@ -1910,6 +1949,71 @@ impl ProjectStore for MemoryStore {
             Some(d) => p.detections.insert(slide.clone(), d),
             None => p.detections.remove(slide),
         };
+        Ok(())
+    }
+
+    async fn list_predictions(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+    ) -> Result<Vec<crate::prediction::PredictionSummary>> {
+        let projects = self.projects.lock().expect("store lock");
+        let p = projects
+            .get(project)
+            .ok_or_else(|| PatinaError::NotFound(format!("project {project}")))?;
+        let Some(layers) = p.predictions.get(slide) else {
+            return Ok(Vec::new());
+        };
+        let mut out = Vec::with_capacity(layers.len());
+        for data in layers.values() {
+            out.push(
+                crate::prediction::PredictionLayer::decode_summary(data)
+                    .map_err(PatinaError::Backend)?,
+            );
+        }
+        Ok(out)
+    }
+
+    async fn load_prediction(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        layer_id: &str,
+    ) -> Result<Option<Vec<u8>>> {
+        let projects = self.projects.lock().expect("store lock");
+        let p = projects
+            .get(project)
+            .ok_or_else(|| PatinaError::NotFound(format!("project {project}")))?;
+        Ok(p.predictions
+            .get(slide)
+            .and_then(|m| m.get(layer_id))
+            .cloned())
+    }
+
+    async fn save_prediction(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        layer_id: &str,
+        data: Option<Vec<u8>>,
+    ) -> Result<()> {
+        let mut projects = self.projects.lock().expect("store lock");
+        let p = projects
+            .get_mut(project)
+            .ok_or_else(|| PatinaError::NotFound(format!("project {project}")))?;
+        match data {
+            Some(d) => {
+                p.predictions
+                    .entry(slide.clone())
+                    .or_default()
+                    .insert(layer_id.to_owned(), d);
+            }
+            None => {
+                if let Some(m) = p.predictions.get_mut(slide) {
+                    m.remove(layer_id);
+                }
+            }
+        }
         Ok(())
     }
 

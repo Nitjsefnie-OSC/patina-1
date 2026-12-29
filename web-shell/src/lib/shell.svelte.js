@@ -58,10 +58,15 @@ export const ui = $state({
   map: true,
   /// The phone's sheet is open.
   sheet: false,
+  /// The note whose pin was pressed, until Review shows it.
+  note: null,
   palette: false,
   notice: null,
   /// Errors, newest last. Each stays until it is closed.
   problems: [],
+  /// What is on screen, { scan, slide, name }, and the one each problem came up on.
+  image: null,
+  about: {},
   /// The viewer's own messages (`page.messages`) that were closed, by id.
   closed: [],
   /// What the first scroll or drag did, and the other thing it could do.
@@ -100,8 +105,11 @@ export const keys = {
   get cellSelection() { return selectionKey; },
 };
 
-export function say(e) {
+/// Show an error. It is about the image on screen, or the one it was asked
+/// of where the answer came later.
+export function say(e, image = ui.image) {
   const text = String(e?.message || e);
+  ui.about[text] = image;
   ui.problems = [...ui.problems.filter((p) => p !== text), text];
 }
 let told = null;
@@ -110,7 +118,8 @@ let told = null;
 /// until it is closed.
 export function sayUnsaved(u) {
   if (told && !told.lost && told.n !== u?.n) ui.problems = ui.problems.filter((p) => p !== told.text);
-  if (u && u.n !== told?.n) say(u.text);
+  // It names what it is about itself.
+  if (u && u.n !== told?.n) say(u.text, null);
   told = u;
 }
 /// What the viewer says, such as how a cell detection ended or what an agent
@@ -124,7 +133,16 @@ export function tell(text) {
 }
 /// Run a command; show its error, if any, and resolve to its value (or
 /// undefined when it failed).
-export const act = (id, args) => run(id, args).catch(say);
+export const act = (id, args) => {
+  const image = ui.image;
+  return run(id, args).catch((e) => say(e, image));
+};
+/// The name of the image a problem is about, unless that is on screen.
+export function elsewhere(text) {
+  const [of, now] = [ui.about[text], ui.image];
+  if (!of || (of.scan && of.scan === now?.scan) || (of.slide && of.slide === now?.slide)) return null;
+  return of.name;
+}
 
 export const slideState = () => viewer.page?.slide;
 export const selectedIds = () => new Set(viewer.page?.slide?.selected ?? []);
@@ -148,6 +166,16 @@ export async function setTask(id) {
   ui.card = true;
   if (ui.phone) ui.sheet = true;
   await enter(id);
+}
+/// A note's pin was pressed: `ui.note` is the note for Review to show.
+let pressed = 0;
+export function openNote({ id, n }) {
+  // The same press again, when the page comes back to the slide.
+  if (n <= pressed) return;
+  pressed = n;
+  ui.note = id;
+  if (ui.task !== "review" || viewer.page?.mode === "compare" || (ui.phone && !ui.sheet)) setTask("review");
+  else ui.card = true;
 }
 onTask((id) => tasks().some(([t]) => t === id) && enter(id));
 
@@ -212,8 +240,13 @@ export function columnName(c) {
   const whole = (_, part, first, second) => `${part} ${/[a-z]/.test(second) ? first.toLowerCase() : first}`;
   return (twice ? c.replace(PART, whole) : bare(c)).replace("^2", "²");
 }
-export function area(f) {
+/// A shape's size, as the Mac app gives it: the area of an outline, the
+/// length of a line, or how many points.
+export function size(f) {
   const um = areaUm2(f), m = sizes(f);
+  if (m.num_points) return `${m.num_points.toLocaleString()} point${m.num_points === 1 ? "" : "s"}`;
+  if (m.length_um) return m.length_um >= 1000 ? `${(m.length_um / 1000).toFixed(2)} mm` : `${m.length_um.toFixed(1)} µm`;
+  if (m.length_px) return `${Math.round(m.length_px).toLocaleString()} px`;
   if (um) return areaText(um);
   return m.area_px ? `${Math.round(m.area_px).toLocaleString()} px²` : "";
 }

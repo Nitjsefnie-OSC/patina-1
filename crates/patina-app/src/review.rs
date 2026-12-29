@@ -304,7 +304,8 @@ fn import_candidates(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> 
     let (ctx, review, slides) = current(v)?;
     let dir = std::path::PathBuf::from(args["dir"].as_str().ok_or("a folder is required")?);
     let open = v.open_project_slide_id();
-    let (mut slides_done, mut features, mut missing, mut skipped) = (0, 0, Vec::new(), Vec::new());
+    let (mut slides_done, mut features, mut kept) = (0, 0, 0);
+    let (mut missing, mut skipped) = (Vec::new(), Vec::new());
     for s in queue(&slides, &review.tag) {
         let Some(file) = stems(&s.name)
             .into_iter()
@@ -334,13 +335,15 @@ fn import_candidates(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> 
                 continue;
             };
             // Importing again replaces the earlier candidate boxes; boxes the reviewer
-            // reclassified (to Redact, say) are no longer candidates and stay.
-            let old: Vec<String> = anns
+            // reclassified (to Redact, say) are no longer candidates and stay, and so
+            // do locked ones.
+            let (locked, old): (Vec<_>, Vec<_>) = anns
                 .all()
                 .iter()
                 .filter(|a| a.class.as_deref() == Some(CANDIDATE_CLASS))
-                .map(|a| a.id.clone())
-                .collect();
+                .partition(|a| a.locked);
+            kept += locked.len();
+            let old: Vec<String> = old.into_iter().map(|a| a.id.clone()).collect();
             if !old.is_empty() {
                 anns.remove(&old, true);
             }
@@ -361,6 +364,7 @@ fn import_candidates(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> 
         }
         let saved = block_on(ctx.0.load_annotations(&ctx.1, &s.id)).map_err(e)?;
         features += parsed.len();
+        kept += core::locked_candidates(&saved.features);
         let all = core::replace_candidates(
             &saved.features,
             parsed.into_iter().map(|(f, _)| f).collect(),
@@ -372,6 +376,7 @@ fn import_candidates(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> 
     Ok(json!({
         "slides": slides_done,
         "features": features,
+        "kept_locked": kept,
         "missing": missing,
         "skipped_open": skipped,
     }))
@@ -739,12 +744,14 @@ fn second_check(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
         .ok_or("verdict is confirm or send_back")?;
     let ctx = project(v)?;
     let s = slide_arg(v, &ctx, &args["slide"])?;
+    let features = features_of(v, &ctx, &s.id)?;
+    let built = sheet::build_under(&s, &features, ctx.0.phi_rules().as_ref());
     let note = args["note"]
         .as_str()
         .filter(|n| !n.trim().is_empty())
         .map(str::to_owned);
     // Checked here first for a plain message; the store checks again.
-    sheet::second_check(&s, &v.actor(), v.now(), verdict, note.clone())?;
+    sheet::second_check(&s, &built, &v.actor(), v.now(), verdict, note.clone())?;
     let status = block_on(ctx.0.second_check_phi(&ctx.1, &s.id, verdict, note)).map_err(e)?;
     v.slides_changed(std::slice::from_ref(&s.id));
     if !v.in_work_mode() {
