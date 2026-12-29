@@ -52,7 +52,7 @@ fn within(scores: &[Score], by: Pick, these: &[usize]) -> Option<f64> {
         won += auc(mine).unwrap_or(0.0) * n;
         pairs += n;
     }
-    (pairs > 0.0).then(|| won / pairs)
+    (pairs > 0.0).then_some(won / pairs)
 }
 
 /// How well `by` tells the patients apart. The interval is over patients.
