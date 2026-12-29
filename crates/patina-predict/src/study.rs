@@ -243,6 +243,11 @@ impl Named {
     }
 }
 
+/// "1 patient", "2 patients".
+pub fn many(n: usize, what: &str) -> String {
+    format!("{n} {what}{}", if n == 1 { "" } else { "s" })
+}
+
 /// Read a study and its tables.
 pub fn read(at: &Path) -> Result<(Recipe, Patients), String> {
     let text =

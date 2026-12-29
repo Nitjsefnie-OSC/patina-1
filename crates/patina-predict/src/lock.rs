@@ -5,7 +5,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::split::divide;
-use crate::study::{Outcome, Patients, Recipe, Split, Test};
+use crate::study::{Outcome, Patients, Recipe, Split, Test, many};
 
 /// The file's name in a study's folder of results.
 pub const FILE: &str = "split.json";
@@ -87,24 +87,33 @@ impl Locked {
             lost.count()
         };
         let (added, removed) = (gone(now, self), gone(self, now));
-        say(added > 0, &format!("{added} more patients"));
-        say(removed > 0, &format!("{removed} patients gone"));
+        say(added > 0, &format!("{} added", many(added, "patient")));
+        say(removed > 0, &format!("{} gone", many(removed, "patient")));
         let differ = |same: fn(&Place, &Place) -> bool| {
             let both = self.patients.iter();
             both.filter(|p| find(now, &p.patient).is_some_and(|n| !same(p, &n)))
                 .count()
         };
         let outcome = differ(|a, b| a.positive == b.positive);
-        say(outcome > 0, &format!("the outcome of {outcome} patients"));
+        say(
+            outcome > 0,
+            &format!("the outcome of {}", many(outcome, "patient")),
+        );
         let hospital = differ(|a, b| a.hospital == b.hospital);
         say(
             hospital > 0,
-            &format!("the hospital of {hospital} patients"),
+            &format!("the hospital of {}", many(hospital, "patient")),
         );
         let slides = differ(|a, b| a.slides == b.slides);
-        say(slides > 0, &format!("the slides of {slides} patients"));
+        say(
+            slides > 0,
+            &format!("the slides of {}", many(slides, "patient")),
+        );
         let moved = differ(|a, b| a.fold == b.fold);
-        say(moved > 0, &format!("the place of {moved} patients"));
+        say(
+            moved > 0,
+            &format!("the place of {}", many(moved, "patient")),
+        );
         out
     }
 
@@ -181,13 +190,13 @@ mod tests {
         assert!(refused(&other, &patients).contains("the seed"));
         let mut other = patients.clone();
         other.all.remove(0);
-        assert!(refused(&recipe, &other).contains("1 patients gone"));
+        assert!(refused(&recipe, &other).contains("1 patient gone"));
         let mut other = patients.clone();
         other.all[0].positive = !other.all[0].positive;
-        assert!(refused(&recipe, &other).contains("the outcome of 1 patients"));
+        assert!(refused(&recipe, &other).contains("the outcome of 1 patient"));
         let mut other = patients.clone();
         other.all[0].slides.push(("new".into(), "new.h5".into()));
-        assert!(refused(&recipe, &other).contains("the slides of 1 patients"));
+        assert!(refused(&recipe, &other).contains("the slides of 1 patient"));
 
         // None of that touched the file, and nothing else is left behind.
         assert_eq!(std::fs::read(dir.path().join(FILE)).unwrap(), bytes);

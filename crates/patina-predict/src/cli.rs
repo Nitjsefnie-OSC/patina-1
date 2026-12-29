@@ -7,7 +7,7 @@ use patina_analysis::embed::{About, about};
 
 use crate::lock::Locked;
 use crate::split::FEWEST;
-use crate::study::{Patient, Patients, Recipe, read};
+use crate::study::{Patient, Patients, Recipe, many, read};
 
 const USAGE: &str = "Usage: patina predict check STUDY.toml
        patina predict split STUDY.toml --out DIR
@@ -84,8 +84,9 @@ fn described(recipe: &Recipe, patients: &Patients) -> String {
         let (positive, negative) = Patients::count(side(test));
         let slides: usize = side(test).map(|p| p.slides.len()).sum();
         format!(
-            "{what}: {} patients, {positive} positive and {negative} negative, {slides} slides\n",
-            positive + negative
+            "{what}: {}, {positive} positive and {negative} negative, {}\n",
+            many(positive + negative, "patient"),
+            many(slides, "slide")
         )
     };
     out += &count("Training", false);
@@ -104,17 +105,17 @@ fn described(recipe: &Recipe, patients: &Patients) -> String {
     let left = &patients.left_out;
     for (value, n) in &left.outcomes {
         out += &match value.as_str() {
-            "" => format!("Left out: {n} patients without an outcome\n"),
-            v => format!("Left out: {n} patients with \"{v}\"\n"),
+            "" => format!("Left out: {} without an outcome\n", many(*n, "patient")),
+            v => format!("Left out: {} with \"{v}\"\n", many(*n, "patient")),
         };
     }
     if !left.without_slides.is_empty() {
-        let n = left.without_slides.len();
-        out += &format!("Left out: {n} patients without a slide\n");
+        let n = many(left.without_slides.len(), "patient");
+        out += &format!("Left out: {n} without a slide\n");
     }
     if left.unknown_patients > 0 {
-        let n = left.unknown_patients;
-        out += &format!("Left out: {n} slides of patients who are not in the table\n");
+        let n = many(left.unknown_patients, "slide");
+        out += &format!("Left out: {n} of patients who are not in the table\n");
     }
     if recipe.hospital.is_none() {
         out += "Note: no hospitals named. A model can tell hospitals apart by their stain and \
@@ -126,10 +127,13 @@ fn described(recipe: &Recipe, patients: &Patients) -> String {
         let mine = hospitals.entry(p.hospital.as_deref().unwrap_or_default());
         mine.or_default().push(p);
     }
-    out += &format!("{} hospitals:\n", hospitals.len());
+    out += &format!("{}:\n", many(hospitals.len(), "hospital"));
     for (name, mine) in hospitals {
         let (positive, _) = Patients::count(mine.iter().copied());
-        out += &format!("  {name}: {} patients, {positive} positive\n", mine.len());
+        out += &format!(
+            "  {name}: {}, {positive} positive\n",
+            many(mine.len(), "patient")
+        );
     }
     out
 }
@@ -139,8 +143,8 @@ fn folds(locked: &Locked) -> String {
     for f in 1..=locked.split.folds {
         let mine = || locked.patients.iter().filter(|p| p.fold == Some(f));
         let positive = mine().filter(|p| p.positive).count();
-        let n = mine().count();
-        out += &format!("Fold {f}: {n} patients, {positive} positive\n");
+        let n = many(mine().count(), "patient");
+        out += &format!("Fold {f}: {n}, {positive} positive\n");
     }
     out
 }
@@ -167,10 +171,8 @@ impl Embeddings {
     /// Whether a model can learn from them together.
     fn fit(&self) -> Result<(), String> {
         if let Some(first) = self.failed.first() {
-            let n = self.failed.len();
-            return Err(format!(
-                "{n} embeddings can't be used, the first of {first}"
-            ));
+            let n = many(self.failed.len(), "embedding");
+            return Err(format!("{n} can't be used, the first of {first}"));
         }
         let Some((slide, one)) = self.found.first() else {
             return Err("no patient can take part".into());
@@ -296,7 +298,7 @@ mod tests {
         assert!(
             split(&at, &out)
                 .unwrap_err()
-                .contains("1 embeddings can't be used")
+                .contains("1 embedding can't be used")
         );
         assert!(check(&at).unwrap().contains("Can't be used: s5"));
         assert!(!out.exists());
