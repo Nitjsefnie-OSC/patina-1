@@ -92,9 +92,10 @@ The model is attention pooling ([Ilse et al. 2018](https://arxiv.org/abs/1802.04
 from the weighted average. Two simpler models are trained beside it: one on the plain average of all tiles, one on the clinical
 columns. **If the attention model isn't better than those, the slides' details added nothing.**
 
-Allow a few hours for some hundreds of patients on an ordinary computer. A step on 4,096 tiles of 1,536 numbers took about 0.4
-seconds on a cloud machine with 4 processors, and 500 patients at the usual settings need about 40,000 steps. If training is
-stopped, run the same command again: it goes on after the last fold it finished, unless a setting changed.
+Allow a few hours for some hundreds of patients on an ordinary computer: one round of all five folds took under 7 minutes with 498
+patients on a cloud machine with 4 processors, and the usual settings have 20 rounds. If training is stopped, run the same command
+again: folds that were finished are kept, unless a setting changed. On a processor the folds are taught side by side, so they
+finish at about the same time.
 
 Training again needs `--again`. The report says how often a study was trained.
 

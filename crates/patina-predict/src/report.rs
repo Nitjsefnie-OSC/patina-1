@@ -332,7 +332,8 @@ fn day(when: &str) -> String {
 fn notes(recipe: &Recipe, patients: &Patients, trained: &Trained, looks: &[Opened]) -> String {
     let mut all = Vec::new();
     all.push(format!(
-        "Patients' places were locked on {}. Trained on {}, in {}.",
+        "Patients' places were locked on {}. Trained on {}; the slowest fold \
+         took {}.",
         day(&trained.locked),
         day(&trained.trained),
         many((trained.seconds / 60.0).ceil() as usize, "minute")

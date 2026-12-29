@@ -7,6 +7,8 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Sender, channel};
+use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
 
 use patina_analysis::embed::{self, About};
@@ -60,6 +62,7 @@ pub struct Trained {
     pub sensitivity: f64,
     /// Scores from here up count as positive.
     pub cut_off: f64,
+    /// What the slowest fold took.
     pub seconds: f64,
     /// Every training patient, scored by the models that never saw them.
     pub scores: Vec<Score>,
@@ -241,29 +244,34 @@ pub fn train(
     let read = |i: usize| tiles_of(all[i], made.dim);
     let encoder = made.encoder.clone().or_else(|| recipe.encoder.clone());
     let network = |fold: usize| keep.join(format!("fold-{fold}.safetensors"));
-    let mut averages: Vec<Vec<f64>> = Vec::new();
+    let record = |fold: usize| keep.join(format!("fold-{fold}.json"));
     let mut finished: Vec<Fold> = Vec::new();
+    let mut left: Vec<usize> = Vec::new();
     for fold in 1..=recipe.split.folds {
-        let record = keep.join(format!("fold-{fold}.json"));
-        if let Some(f) = load::<Fold>(&record)?
-            && network(fold).is_file()
-            && f.locked == locked.locked
-            && f.encoder == encoder
-            && f.dim == made.dim
-            && f.learning == recipe.learning
-            && f.clinical == recipe.clinical
-        {
-            say(format!("Fold {fold} was finished before"));
-            finished.push(f);
-            continue;
+        match load::<Fold>(&record(fold))? {
+            Some(f)
+                if network(fold).is_file()
+                    && f.locked == locked.locked
+                    && f.encoder == encoder
+                    && f.dim == made.dim
+                    && f.learning == recipe.learning
+                    && f.clinical == recipe.clinical =>
+            {
+                say(format!("Fold {fold} was finished before"));
+                finished.push(f);
+            }
+            _ => left.push(fold),
         }
+    }
+    let mut averages: Vec<Vec<f64>> = Vec::new();
+    if !left.is_empty() {
+        averages = (0..all.len())
+            .map(|i| Ok(average(&read(i)?)))
+            .collect::<Result<_>>()?;
+        say(format!("Read the slides of {} patients", all.len()));
+    }
+    let one = |fold: usize, say: &mut dyn FnMut(String)| -> Result<Fold> {
         let start = Instant::now();
-        if averages.is_empty() {
-            averages = (0..all.len())
-                .map(|i| Ok(average(&read(i)?)))
-                .collect::<Result<_>>()?;
-            say(format!("Read the slides of {} patients", all.len()));
-        }
         let (mine, others): (Vec<usize>, Vec<usize>) =
             (0..all.len()).partition(|i| folds[*i] == fold);
         let from: Vec<_> = others.iter().map(|i| (all[*i], &averages[*i])).collect();
@@ -306,10 +314,42 @@ pub fn train(
             baselines,
             scores,
         };
-        save(&record, &done)?;
-        finished.push(done);
-    }
-    let seconds = finished.iter().map(|f| f.seconds).sum();
+        save(&record(fold), &done)?;
+        Ok(done)
+    };
+
+    // Much of a step runs on one core, so folds are taught side by side. A
+    // GPU takes one at a time.
+    let cores = std::thread::available_parallelism().map_or(1, usize::from);
+    let beside = if device.is_cpu() {
+        cores + cores / 4
+    } else {
+        1
+    };
+    let next = Mutex::new(left.into_iter());
+    let (tell, hear) = channel();
+    let work = |tell: Sender<String>| {
+        let take = || next.lock().unwrap_or_else(PoisonError::into_inner).next();
+        let mut mine = Vec::new();
+        while let Some(fold) = take() {
+            mine.push(one(fold, &mut |said| _ = tell.send(said))?);
+        }
+        Ok::<_, String>(mine)
+    };
+    let work = &work;
+    let taught = std::thread::scope(|s| {
+        let workers: Vec<_> = (0..beside.min(recipe.split.folds))
+            .map(|_| tell.clone())
+            .map(|tell| s.spawn(move || work(tell)))
+            .collect();
+        drop(tell);
+        hear.into_iter().for_each(say);
+        let ends = workers.into_iter().map(|w| w.join());
+        ends.map(|end| end.map_err(|_| "a fold could not be taught".to_owned())?)
+            .collect::<Result<Vec<_>>>()
+    })?;
+    finished.extend(taught.into_iter().flatten());
+    let seconds = finished.iter().map(|f| f.seconds).fold(0.0, f64::max);
     let mut of: BTreeMap<String, Score> = finished
         .into_iter()
         .flat_map(|f| f.scores)
