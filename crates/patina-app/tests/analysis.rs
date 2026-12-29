@@ -201,6 +201,21 @@ fn detects_cells_and_shows_the_table() {
         "the legend follows the classes"
     );
     assert!(h.query_by_label("Unclassified").is_none());
+    // #754: the record says what they were classified by.
+    let rec = run(&mut h, "layers.describe", json!({ "id": "detections" }));
+    let by = rec["classified_by"].as_str().unwrap_or_default();
+    let want = format!("Nucleus: Area µm² at or above 0: {n} Positive; below: 0 Negative (by ");
+    assert!(by.starts_with(&want), "{rec}");
+    let beside_the_counts = format!("Classified by {want}");
+    assert!(h.query_by_label_contains(&beside_the_counts).is_some());
+    let s = run(&mut h, "detections.summary", json!({}));
+    assert_eq!(s["classified_by"][0]["cells"][""], json!([n, 0]), "{s}");
+    run(&mut h, "edit.undo", json!({}));
+    let rec = run(&mut h, "layers.describe", json!({ "id": "detections" }));
+    assert!(rec["classified_by"].is_null(), "{rec}");
+    h.run_steps(2);
+    assert!(h.query_by_label_contains(&beside_the_counts).is_none());
+    run(&mut h, "edit.redo", json!({}));
     let dir = temp_dir("detections");
     let csv = dir.join("cells.csv");
     let geo = dir.join("cells.geojson");

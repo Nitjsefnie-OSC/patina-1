@@ -433,6 +433,8 @@ fn register(r: &mut Registry) {
                     "cells": d.len(),
                     "cell_outlines": d.items().iter().filter(|x| x.is_cell()).count(),
                     "classes": d.class_counts(),
+                    // The measurements and cut-offs those classes came from.
+                    "classified_by": d.classified(),
                     "measurements": cols,
                     "runs": d.runs,
                     "selected": d.selected(),
@@ -442,7 +444,7 @@ fn register(r: &mut Registry) {
         .needs_slide()
         .read_only()
         .hidden()
-        .describe("Count, classes and per-measurement mean, std, min and max of the detections."),
+        .describe("Count, classes, the measurements and cut-offs the cells were classified by (with how many cells each decided), and per-measurement mean, std, min and max of the detections."),
     );
     r.add(
         Command::with_args(
@@ -506,8 +508,12 @@ fn register(r: &mut Registry) {
                 let t = args["threshold"].as_f64().ok_or("threshold is required")? as f32;
                 let above = args["above"].as_str().unwrap_or("Positive").to_owned();
                 let below = args["below"].as_str().unwrap_or("Negative").to_owned();
+                let (who, now) = (v.actor(), v.now());
                 let d = need_detections(v)?;
                 let [high, low] = d.classify_threshold(m, t, Some(&above), Some(&below))?;
+                if high + low > 0 {
+                    d.sign_classification(who, now);
+                }
                 let mut out = json!({ above: high, below: low });
                 // Never counted as below: nobody measured them.
                 let left = d.len() - high - low;
@@ -1163,11 +1169,14 @@ pub struct TableUi {
     pub filter: String,
     /// Show only the selected cells (Explore).
     pub selected_only: bool,
+    /// What the classes came from, a line each, for a slide's cells at one
+    /// generation.
+    classified: Option<((String, u64), Vec<String>)>,
 }
 
 /// The measurement table, at the bottom of the window. Returns commands to
 /// run.
-pub fn panel(ui: &mut egui::Ui, dets: &Detections, state: &mut TableUi) -> Vec<Edit> {
+pub fn panel(ui: &mut egui::Ui, slide: &str, dets: &Detections, state: &mut TableUi) -> Vec<Edit> {
     let mut edits = Vec::new();
     ui.horizontal(|ui| {
         ui.strong(format!("{} detections", dets.len()));
@@ -1207,6 +1216,15 @@ pub fn panel(ui: &mut egui::Ui, dets: &Detections, state: &mut TableUi) -> Vec<E
             edits.push(("detections.clear", json!({})));
         }
     });
+    // What "Positive" means, beside its count (#754).
+    let key = (slide.to_owned(), dets.generation());
+    if state.classified.as_ref().is_none_or(|(k, _)| *k != key) {
+        let lines = dets.classified().iter().map(|r| r.text_for_all()).collect();
+        state.classified = Some((key, lines));
+    }
+    for line in state.classified.iter().flat_map(|(_, lines)| lines) {
+        ui.weak(format!("Classified by {line}"));
+    }
     ui.separator();
     if dets.is_empty() {
         ui.weak("No detections yet. Select an area annotation and choose Analyze > Detect cells.");
