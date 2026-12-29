@@ -32,6 +32,7 @@
 - [Outlining anatomy on CT](anatomy.md)
 - [Measuring outlines on CT](features.md)
 - [Cohort studies: tumour features and survival](cohorts.md)
+- [Predicting an outcome from slides](slide-prediction.md)
 - [Adding a method](new-methods.md)
 
 # Work and review

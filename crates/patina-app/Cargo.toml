@@ -58,6 +58,7 @@ patina-catalog.workspace = true
 patina-phi.workspace = true
 # `patina cohort`: studies of many patients' scans.
 patina-cohort.workspace = true
+patina-predict.workspace = true
 # `patina anatomy`: outlines of organs and bones on CT.
 patina-radiomics.workspace = true
 patina-anatomy.workspace = true

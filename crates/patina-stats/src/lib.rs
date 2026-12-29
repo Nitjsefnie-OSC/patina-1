@@ -339,6 +339,27 @@ pub fn auc(scores: &[(f64, bool)]) -> Option<f64> {
     Some(s / (pos.len() * neg.len()) as f64)
 }
 
+/// The Wilson interval for a share: `k` of `n`, for the central 95%. Unlike
+/// a bootstrap interval, it has a width when `k` is 0 or `n`.
+pub fn share_interval(k: usize, n: usize) -> Option<(f64, f64)> {
+    const Z: f64 = 1.959_963_984_540_054;
+    if n == 0 || k > n {
+        return None;
+    }
+    let (p, n) = (k as f64 / n as f64, n as f64);
+    let wide = 1.0 + Z * Z / n;
+    let middle = (p + Z * Z / (2.0 * n)) / wide;
+    let half = Z / wide * (p * (1.0 - p) / n + Z * Z / (4.0 * n * n)).sqrt();
+    Some(((middle - half).max(0.0), (middle + half).min(1.0)))
+}
+
+/// The Brier score: the mean squared distance of predicted probabilities
+/// from what happened. 0 is perfect.
+pub fn brier(scores: &[(f64, bool)]) -> Option<f64> {
+    let far = |(p, y): &(f64, bool)| Some((p - f64::from(u8::from(*y))).powi(2));
+    mean(scores.iter().map(far))
+}
+
 /// Match two point sets one to one, closest pairs first, accepting pairs
 /// no further apart than `radius`. Returns `(matches, only_in_a,
 /// only_in_b)` with matches as index pairs. This greedy matching is the
@@ -480,6 +501,18 @@ mod tests {
 
     // Reference values below come from scikit-learn 1.x, pingouin and the
     // `krippendorff` package on the same data (see docs/studies.md).
+
+    #[test]
+    fn shares_have_an_interval_and_probabilities_a_score() {
+        // The same formula, worked out apart from this.
+        let (low, high) = share_interval(8, 10).unwrap();
+        assert!((low - 0.4901625).abs() < 1e-6 && (high - 0.9433178).abs() < 1e-6);
+        let (low, high) = share_interval(10, 10).unwrap();
+        assert!((low - 0.7224672).abs() < 1e-6 && high > 0.999_999);
+        assert_eq!(share_interval(0, 0), None);
+        assert_eq!(brier(&[(1.0, true), (0.5, false)]), Some(0.125));
+        assert_eq!(brier(&[]), None);
+    }
 
     #[test]
     fn kappas_match_sklearn() {
