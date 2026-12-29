@@ -33,6 +33,21 @@ pub fn name_of(cells: &Detections) -> String {
     model.unwrap_or("Imported cells").to_owned()
 }
 
+/// Which models found these cells and how many each, most first. Those that
+/// came from a file are counted as "Imported cells".
+pub fn found_by(cells: &Detections) -> Vec<(String, usize)> {
+    let mut by: Vec<(String, usize)> = Vec::new();
+    for (run, n) in runs_behind(cells, |_| true) {
+        let name = run.and_then(run_name).unwrap_or("Imported cells");
+        match by.iter_mut().find(|b| b.0 == name) {
+            Some(b) => b.1 += n,
+            None => by.push((name.to_owned(), n)),
+        }
+    }
+    by.sort_by_key(|b| std::cmp::Reverse(b.1));
+    by
+}
+
 /// `name`, or with a number after it if a set of that name is `taken`. The
 /// ids are told apart too, as `"A b"` and `"A-b"` have the same one.
 pub fn free_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
@@ -358,6 +373,65 @@ mod tests {
     }
 
     const ALL: [f64; 4] = [0.0, 0.0, 1000.0, 1000.0];
+
+    /// Reading a stored set and writing it again gives the same bytes, or it
+    /// would look as if somebody had changed it.
+    #[test]
+    fn a_kept_set_reads_back_exactly() {
+        for k in 0..2000u32 {
+            let seconds = f64::from(k).mul_add(0.000_731_419, 0.151_260_341);
+            let mut d = set(&[(10.0, 10.0, None)]);
+            let run = serde_json::json!({ "model": "A", "seconds": seconds, "ids": [0, 0] });
+            d.runs.push(run);
+            let layer = keep(&d, "A", "me", "2026-12-29T00:00:00Z");
+            let bytes = layer.encode();
+            let again = PredictionLayer::decode(&bytes).unwrap();
+            assert_eq!(again.encode(), bytes, "{seconds}");
+            assert_eq!(again.content_fingerprint(), layer.content_fingerprint());
+        }
+    }
+
+    /// The browser's build orders the fields of a run by name, the server's
+    /// keeps them as they came. Both have to give the same fingerprint.
+    #[test]
+    fn a_kept_set_is_the_same_whatever_the_order_of_its_settings() {
+        let content = |run: &str| {
+            let mut d = set(&[(10.0, 10.0, None)]);
+            d.runs.push(serde_json::from_str(run).unwrap());
+            keep(&d, "A", "me", "").content_fingerprint()
+        };
+        assert_eq!(
+            content(r#"{"name":"A","ids":[0,0],"at":{"y":1,"x":2}}"#),
+            content(r#"{"at":{"x":2,"y":1},"ids":[0,0],"name":"A"}"#)
+        );
+    }
+
+    #[test]
+    fn another_models_cells_do_not_take_the_name() {
+        let run = |model: &str, at: f32| crate::analysis::DetectorOutput {
+            columns: Vec::new(),
+            rows: set(&[(at, 10.0, None)])
+                .items()
+                .iter()
+                .map(|d| (d.clone(), Vec::new()))
+                .collect(),
+            run: serde_json::json!({ "model": model }),
+        };
+        let everywhere = Region::rect(0.0, 0.0, 100.0, 100.0);
+        let mut d = Detections::new();
+        crate::analysis::merge_detections(&mut d, &everywhere, run("A", 10.0));
+        let left = Region::rect(200.0, 0.0, 300.0, 100.0);
+        crate::analysis::merge_detections(&mut d, &left, run("A", 250.0));
+        d.explore.name = Some("Mine".into());
+        crate::analysis::merge_detections(&mut d, &everywhere, run("A", 12.0));
+        assert_eq!(name_of(&d), "Mine", "the same model again");
+        crate::analysis::merge_detections(&mut d, &everywhere, run("B", 10.0));
+        assert_eq!(name_of(&d), "B");
+        // The other model's cells beside them are still there.
+        let mut by = found_by(&d);
+        by.sort();
+        assert_eq!(by, [("A".to_owned(), 1), ("B".to_owned(), 1)]);
+    }
 
     #[test]
     fn another_models_cells_are_the_ones_to_keep() {

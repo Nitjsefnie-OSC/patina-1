@@ -6,7 +6,7 @@ use std::cell::RefCell;
 
 use egui::{Color32, Pos2, Rect as ERect};
 use patina_api::{Command, CommandResult, Extension, Menu, Registry, Viewer, json};
-use patina_core::cell_sets::name_of;
+use patina_core::cell_sets::{found_by, name_of};
 use patina_core::prediction::{KeptCells, PredictionData, PredictionLayer, PredictionSummary};
 use patina_core::{Detections, Rect, Viewport};
 use serde_json::Value;
@@ -32,15 +32,23 @@ struct KeptSet {
     /// Read when the set is first shown, switched to or compared.
     layer: Option<PredictionLayer>,
     visible: bool,
+    /// Draw only these of its cells, in order.
+    only: Option<Vec<usize>>,
+    /// Which of [`COLORS`]. It stays the same when other sets come and go.
+    color: usize,
 }
+
+/// A name, and the models that found the cells with how many each did.
+type Named = (String, Vec<(String, usize)>);
 
 #[derive(Default)]
 pub struct KeptSets {
     sets: Vec<KeptSet>,
     /// Bumped whenever the list or what is shown changes.
     pub generation: u64,
-    /// What the current cells are called, at one generation of them.
-    current: RefCell<Option<(u64, usize, String)>>,
+    /// What the current cells are called and which models found them, at
+    /// one generation of them.
+    current: RefCell<Option<(u64, usize, Named)>>,
     /// The last comparison: with which set, at which generation of the
     /// current cells, and what came out.
     pub compared: Option<(String, u64, Value)>,
@@ -65,10 +73,33 @@ impl KeptSets {
 
     pub fn show(&mut self, id: &str, on: bool) -> Result<(), String> {
         let set = self.sets.iter_mut().find(|s| s.summary.id == id);
-        set.ok_or_else(|| format!("this slide has no kept set of cells {id:?}"))?
-            .visible = on;
+        let set = set.ok_or_else(|| format!("this slide has no kept set of cells {id:?}"))?;
+        (set.visible, set.only) = (on, None);
         self.generation += 1;
         Ok(())
+    }
+
+    /// Show only `which` of the cells of a set.
+    pub fn show_only(&mut self, id: &str, which: Vec<usize>) -> Result<(), String> {
+        self.show(id, true)?;
+        let set = self.sets.iter_mut().find(|s| s.summary.id == id);
+        set.expect("shown just now").only = Some(which);
+        Ok(())
+    }
+
+    /// The first colour that no set has yet.
+    fn free_color(&self) -> usize {
+        let taken = |c: &usize| self.sets.iter().any(|s| s.color == *c);
+        let free = (0..COLORS.len()).find(|c| !taken(c));
+        free.unwrap_or(self.sets.len() % COLORS.len())
+    }
+
+    /// The cells of a set as the project has them.
+    pub fn read(&mut self, layer: PredictionLayer) {
+        if let Some(set) = self.sets.iter_mut().find(|s| s.summary.id == layer.id) {
+            set.layer = Some(layer);
+            self.generation += 1;
+        }
     }
 
     /// The set, if there is one, and its cells if they were read.
@@ -85,12 +116,15 @@ impl KeptSets {
         self.generation += 1;
         self.forget_comparison(&layer.id);
         let summary = layer.summary();
-        let visible = self.shows(&layer.id);
+        let was = self.at(&layer.id).map(|s| (s.visible, s.color));
+        let (visible, color) = was.unwrap_or_else(|| (false, self.free_color()));
         self.sets.retain(|s| s.summary.id != layer.id);
         self.sets.push(KeptSet {
             summary,
             layer: Some(layer),
             visible,
+            only: None,
+            color,
         });
         self.sort();
     }
@@ -112,38 +146,53 @@ impl KeptSets {
 
     /// Follow what the project has: `stored` are all of the slide's layers.
     pub fn follow(&mut self, stored: &[PredictionSummary]) {
-        let mut was = std::mem::take(&mut self.sets);
+        let there = |set: &KeptSet| {
+            let mut cells = stored.iter().filter(|s| s.kind == "cells");
+            cells.any(|s| s.id == set.summary.id)
+        };
+        let (mut was, gone): (Vec<_>, Vec<_>) =
+            std::mem::take(&mut self.sets).into_iter().partition(there);
+        self.generation += gone.len() as u64;
+        for g in gone {
+            self.forget_comparison(&g.summary.id);
+        }
+        let mut new = Vec::new();
         for s in stored.iter().filter(|s| s.kind == "cells") {
-            let old = was.iter().position(|w| w.summary.id == s.id);
-            let mut set = old.map(|i| was.swap_remove(i)).unwrap_or(KeptSet {
-                summary: s.clone(),
-                layer: None,
-                visible: false,
-            });
+            let Some(i) = was.iter().position(|w| w.summary.id == s.id) else {
+                new.push(s);
+                continue;
+            };
+            let mut set = was.swap_remove(i);
             if set.summary.content != s.content {
                 // Other cells: nobody asked to see these yet.
-                (set.layer, set.visible) = (None, false);
+                (set.layer, set.visible, set.only) = (None, false, None);
                 self.compared.take_if(|c| c.0 == s.id);
                 self.generation += 1;
             }
-            self.generation += u64::from(old.is_none());
             set.summary = s.clone();
             self.sets.push(set);
         }
-        self.generation += was.len() as u64;
-        for gone in was {
-            self.forget_comparison(&gone.summary.id);
+        for s in new {
+            let color = self.free_color();
+            self.sets.push(KeptSet {
+                summary: s.clone(),
+                layer: None,
+                visible: false,
+                only: None,
+                color,
+            });
+            self.generation += 1;
         }
         self.sort();
     }
 
-    fn current_name(&self, cells: &Detections) -> String {
+    fn current_name(&self, cells: &Detections) -> Named {
         let (generation, n) = (cells.generation(), cells.len());
         let mut known = self.current.borrow_mut();
         match &*known {
             Some((g, m, name)) if (*g, *m) == (generation, n) => name.clone(),
             _ => {
-                let name = name_of(cells);
+                let name = (name_of(cells), found_by(cells));
                 *known = Some((generation, n, name.clone()));
                 name
             }
@@ -153,20 +202,23 @@ impl KeptSets {
     /// The current cells and the kept sets, as commands and the page around
     /// the browser's canvas read them.
     pub fn json(&self, cells: &Detections) -> Value {
-        let current = (!cells.is_empty())
-            .then(|| json!({ "name": self.current_name(cells), "cells": cells.len() }));
+        let current = (!cells.is_empty()).then(|| {
+            let (name, by) = self.current_name(cells);
+            let by = by.iter().map(|(m, n)| json!({ "model": m, "cells": n }));
+            json!({ "name": name, "cells": cells.len(), "found_by": by.collect::<Vec<_>>() })
+        });
         let kept: Vec<Value> = self
             .sets
             .iter()
-            .enumerate()
-            .map(|(i, s)| {
+            .map(|s| {
                 let p = &s.summary.provenance;
                 json!({
                     "id": s.summary.id,
                     "name": s.summary.name,
                     "cells": s.summary.count,
                     "visible": s.visible,
-                    "color": COLORS[i % COLORS.len()],
+                    "shown": s.only.as_ref().map_or(s.summary.count, Vec::len),
+                    "color": COLORS[s.color],
                     "model": p.method,
                     "kept_at": p.created_at,
                     "kept_by": p.created_by,
@@ -184,14 +236,14 @@ impl KeptSets {
 
     /// Draw the outlines of the sets that are shown, over the current cells.
     pub fn paint(&self, painter: &egui::Painter, vp: &Viewport, screen: Rect, opacity: f32) {
-        for (i, set) in self.sets.iter().enumerate().filter(|(_, s)| s.visible) {
+        for set in self.sets.iter().filter(|s| s.visible) {
             let Some(PredictionData::Cells(KeptCells(cells))) = set.layer.as_ref().map(|l| &l.data)
             else {
                 continue;
             };
-            let [r, g, b] = COLORS[i % COLORS.len()];
+            let [r, g, b] = COLORS[set.color];
             let color = Color32::from_rgba_unmultiplied(r, g, b, (opacity * 242.0) as u8);
-            paint_set(painter, cells, vp, screen, color);
+            paint_set(painter, cells, set.only.as_deref(), vp, screen, color);
         }
     }
 }
@@ -199,16 +251,19 @@ impl KeptSets {
 fn paint_set(
     painter: &egui::Painter,
     cells: &Detections,
+    only: Option<&[usize]>,
     vp: &Viewport,
     screen: Rect,
     color: Color32,
 ) {
     let v = vp.visible_slide_rect(screen);
     let rect = [v.min.x, v.min.y, v.max.x, v.max.y].map(|n| n as f32);
+    let faint = color.gamma_multiply(0.45);
+    let drawn = |i: usize| only.is_none_or(|o| o.binary_search(&i).is_ok());
     let mut mesh = egui::Mesh::default();
     if vp.zoom < 0.02 || cells.more_in_rect_than(rect, MOST_DRAWN) {
         let step = cells.len().div_ceil(2 * MOST_DRAWN).max(1);
-        for i in (0..cells.len()).step_by(step) {
+        for i in (0..cells.len()).step_by(step).filter(|&i| drawn(i)) {
             let [x, y] = cells.centroid(i);
             if (rect[0]..=rect[2]).contains(&x) && (rect[1]..=rect[3]).contains(&y) {
                 let at = to_screen(vp, screen, [x, y]);
@@ -216,10 +271,15 @@ fn paint_set(
             }
         }
     } else {
-        for i in cells.in_rect(rect) {
-            let ring = cells.items()[i].outline().iter();
-            let ring: Vec<Pos2> = ring.map(|p| to_screen(vp, screen, *p)).collect();
-            crate::analysis::ring_quads(&mut mesh, &ring, 1.5, color);
+        for i in cells.in_rect(rect).into_iter().filter(|&i| drawn(i)) {
+            // The nucleus stands out: it is what most models find, and the
+            // cell is only grown around it.
+            let cell = &cells.items()[i];
+            let grown = cell.is_cell().then_some((&cell.cell, 1.0, faint));
+            for (ring, width, color) in [(&cell.nucleus, 1.75, color)].into_iter().chain(grown) {
+                let ring: Vec<Pos2> = ring.iter().map(|p| to_screen(vp, screen, *p)).collect();
+                crate::analysis::ring_quads(&mut mesh, &ring, width, color);
+            }
         }
     }
     painter.add(mesh);
@@ -254,9 +314,12 @@ pub fn compared_text(r: &Value) -> Vec<String> {
     if let Some(k) = r["kappa"].as_f64() {
         lines.push(format!("Classes of the shared cells: Cohen's kappa {k:.2}"));
     }
+    if r["area_known"] == true && r["whole_slide"] == false {
+        lines.push("Only the area searched for both sets is compared, not the whole slide".into());
+    }
     if n("left_out") > 0 {
         lines.push(format!(
-            "{} left out: outside the area searched for both sets",
+            "{} left out, because they are outside that area",
             count("left_out")
         ));
     } else if r["area_known"] == false {
@@ -266,6 +329,14 @@ pub fn compared_text(r: &Value) -> Vec<String> {
         );
     }
     lines
+}
+
+/// Says so when more than one model found the current cells.
+fn mixed_text(current: &Value) -> Option<String> {
+    let by = current["found_by"].as_array().filter(|b| b.len() > 1)?;
+    let part = |b: &Value| format!("{} {}", b["cells"], b["model"].as_str().unwrap_or_default());
+    let parts: Vec<String> = by.iter().map(part).collect();
+    Some(format!("Found by more than one: {}", parts.join(", ")))
 }
 
 /// Being typed in the panel: the id of the set to rename (none for the
@@ -299,6 +370,9 @@ pub fn panel_section(
             ui.label(name);
             ui.weak(format!("{} · current", cells(&v["current"]["cells"])));
         });
+        if let Some(mix) = mixed_text(&v["current"]) {
+            ui.label(mix);
+        }
         if editable {
             ui.horizontal(|ui| {
                 if ui
@@ -358,7 +432,7 @@ pub fn panel_section(
                     {
                         run.push(("cellsets.use", json!({ "id": id })));
                     }
-                    if !v["current"].is_null() && button(ui, "Compare", &format!("Compare {name} with the current cells")).clicked() {
+                    if !v["current"].is_null() && button(ui, "Compare with current", &format!("Compare {name} with the current cells")).clicked() {
                         run.push(("cellsets.compare", json!({ "id": id })));
                     }
                     if editable {
@@ -375,6 +449,17 @@ pub fn panel_section(
                     let r = &v["compared"]["result"];
                     for line in compared_text(r) {
                         ui.label(line);
+                    }
+                    let shown = s["shown"].as_u64().unwrap_or(0);
+                    if s["visible"] == true && shown < s["cells"].as_u64().unwrap_or(0) {
+                        ui.weak(format!("Shown over the slide: only those {}", cells(&s["shown"])));
+                    } else if r["only_kept"].as_u64().unwrap_or(0) > 0
+                        && ui.small_button("Show those only in the kept set").clicked()
+                    {
+                        run.push((
+                            "cellsets.compare",
+                            json!({ "id": id, "select": "only_kept" }),
+                        ));
                     }
                     if r["only_current"].as_u64().unwrap_or(0) > 0
                         && ui.small_button("Select those only in the current set").clicked()
@@ -522,7 +607,7 @@ impl Extension for CellSetCommands {
             json!({
                 "id": id,
                 "reach_um": { "type": "number", "description": "Most distance between the centres of the same cell, in µm (default 3)" },
-                "select": { "type": "string", "enum": ["both", "only_current"], "description": "Also select these of the current cells" },
+                "select": { "type": "string", "enum": ["both", "only_current", "only_kept"], "description": "Also select these of the current cells, or with only_kept show just those of the kept set over the slide" },
             }),
             "Compare the current cells with a kept set: how many cells both have, how many only one has, and how their classes agree on the shared ones. Cells are paired by how close their centres are, only in the area searched for both sets when that is recorded. It says nothing about the outlines, and neither set is the truth.",
             false,

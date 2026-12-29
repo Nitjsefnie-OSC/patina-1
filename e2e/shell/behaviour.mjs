@@ -729,6 +729,10 @@ const BEHAVIOURS = [
       await t.button("Compare First pass with the current cells").click();
       await kept.getByText(`In both: ${cells} cells`).waitFor();
       await kept.getByText(/^Only in First pass \(kept\): 0 cells/).waitFor();
+      // The comparison and the outlines stay through the refresh in the background.
+      await t.button("Show First pass").click();
+      await t.page.waitForTimeout(12000);
+      same([true, "first-pass"], await sets().then((s) => [s.kept[0].visible, s.compared?.id]), "shown and compared after a while");
       await t.page.screenshot({ path: join(out, `cell-sets-${size.width}.png`) });
 
       await t.button("Switch to First pass").click();
@@ -747,6 +751,25 @@ const BEHAVIOURS = [
       same(more, (await sets()).kept[0].cells, "the cells put back");
     },
   })),
+  {
+    rule: "UNDO-1",
+    title: "cells the server kept before another model's run can be switched to",
+    async play(t) {
+      const act = (command, args) => t.page.evaluate(([c, a]) => window.patina.act(c, a), [command, args]);
+      const sets = () => t.page.evaluate(() => window.patina.page().slide.cell_sets);
+      await t.task("Cells");
+      // Several times: whether a run's numbers survived was a matter of luck.
+      for (const [k, detector] of ["nuclei-threshold", "tiny-stardist", "nuclei-threshold", "tiny-stardist"].entries()) {
+        await act("analysis.detect", { rect: [20000 + 4000 * (k >> 1), 15000, 1500, 1000], detector });
+        await t.until(`run ${k + 1} is done`, async () => (await t.run("analysis.status")).state === "done", 60000);
+      }
+      await t.until("a set was kept", async () => (await sets()).kept.length > 0, 20000);
+      for (const { id, name, cells } of (await sets()).kept) {
+        await act("cellsets.use", { id });
+        await t.until(`${name} is the current set`, async () => (await sets()).current.cells === cells);
+      }
+    },
+  },
   {
     rule: "UNDO-1",
     title: "Undo takes back cells found after reloading a slide that already has cells",

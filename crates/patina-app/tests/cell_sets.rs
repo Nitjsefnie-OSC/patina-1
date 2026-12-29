@@ -141,6 +141,16 @@ fn sets_are_switched_renamed_compared_and_undone() {
     );
     assert_eq!(c["area_known"], false);
     assert_eq!(h.state().state_json()["selected_cells"], 1);
+    // Model A has nothing that only B found. The other way round it does.
+    run(&mut h, "cellsets.use", json!({ "id": "model-b" }));
+    let differ = json!({ "id": "model-a", "select": "only_kept" });
+    assert_eq!(run(&mut h, "cellsets.compare", differ)["only_kept"], 1);
+    let kept = run(&mut h, "cellsets.list", json!({}))["kept"][0].clone();
+    assert_eq!(
+        (&kept["visible"], &kept["shown"]),
+        (&json!(true), &json!(1))
+    );
+    run(&mut h, "cellsets.use", json!({ "id": "model-a" }));
 
     run(
         &mut h,

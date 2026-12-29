@@ -135,7 +135,7 @@ impl State {
         let bytes = block_on(p.store.load_prediction(&p.id, &open.slide, id))
             .map_err(|e| format!("Could not read the set of cells: {e}"))?;
         let layer = PredictionLayer::decode(&bytes.ok_or_else(none)?)?;
-        s.cell_sets.put(layer.clone());
+        s.cell_sets.read(layer.clone());
         Ok(layer)
     }
 
@@ -351,6 +351,14 @@ impl State {
             |c| cell_sets::within(in_a.as_deref(), c) && cell_sets::within(in_b.as_deref(), c);
         let c = cell_sets::compare(a, b, reach as f32, inside);
         let classes = c.classes(a, b);
+        // Whether both models looked all over the slide.
+        let size = [s.source.info().width(), s.source.info().height()];
+        let whole = |places: &Option<Vec<[f64; 4]>>| {
+            let all = |b: &[f64; 4]| {
+                b[0] <= 0.0 && b[1] <= 0.0 && b[2] >= size[0] as f64 && b[3] >= size[1] as f64
+            };
+            places.as_ref().is_some_and(|p| p.iter().any(all))
+        };
         let left_out = a.len() + b.len() - 2 * c.both.len() - c.only_a.len() - c.only_b.len();
         let table: Vec<Value> = classes
             .counts
@@ -368,19 +376,29 @@ impl State {
             "reach_px": reach,
             "left_out": left_out,
             "area_known": in_a.is_some() && in_b.is_some(),
+            "whole_slide": whole(&in_a) && whole(&in_b),
             "classes": table,
             "kappa": classes.kappa,
         });
         let chosen: Option<Vec<usize>> = match args["select"].as_str() {
-            None => None,
+            None | Some("only_kept") => None,
             Some("both") => Some(c.both.iter().map(|p| p.0).collect()),
             Some("only_current") => Some(c.only_a.clone()),
-            Some(other) => return Err(format!("select is both or only_current, not {other:?}")),
+            Some(other) => {
+                return Err(format!(
+                    "select is both, only_current or only_kept, not {other:?}"
+                ));
+            }
         };
         if let Some(chosen) = chosen {
             let set = patina_core::explore::CellSet::from_indices(a.len(), chosen);
             s.detections.set_cell_selection(set);
         }
+        if args["select"] == "only_kept" {
+            s.cell_sets.show_only(id, c.only_b)?;
+            self.hidden.remove(&Layer::Detections);
+        }
+        let s = self.slide.as_mut().expect("checked");
         s.cell_sets.compared = Some((id.to_owned(), s.detections.generation(), out.clone()));
         self.ctx.request_repaint();
         Ok(out)

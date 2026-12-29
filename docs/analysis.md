@@ -246,13 +246,18 @@ and the browser, and are saved with the slide.
 - **Kept for you.** When a run by another model replaces cells that no kept set has, all the cells from before the run are kept
   first, with their classes and measurements. That also happens on a server, on a cluster and in a workflow.
 - **Keep a copy** keeps the current cells as they are now, for example before you classify them another way.
-- **The eye** draws a kept set over the slide in its own colour, together with the current cells.
+- **The eye** draws a kept set over the slide in its own colour, together with the current cells: nuclei in a strong line, the cells
+  grown around them in a faint one.
 - **Switch to this** makes a kept set the current one. The cells that were current are kept as a set in its place.
-- **Compare** counts the cells that are in both sets and those in only one. Two outlines are counted as the same cell when their centres
+- **Compare with current** counts the cells that are in both sets and those in only one. Two outlines are counted as the same cell when their centres
   are at most 3 µm apart (12 pixels on a slide without a pixel size), and each cell is paired once. Only the area searched for both
   sets counts, when that is recorded. It also gives Cohen's kappa for the classes of the shared cells. It says nothing about how well
-  the outlines fit, and **neither set is the truth**.
+  the outlines fit, and **neither set is the truth**. A clump that one
+  model outlines as one nucleus and another as three counts as cells found by only one. Two buttons show where the sets differ: one
+  selects the cells only in the current set, the other draws just those only in the kept set.
 - **Rename** and **Remove** do what they say.
+- **Found by more than one** appears when the current set holds cells of several models, for example after a run on part of the
+  area. It says how many each found.
 
 Undo takes back each of these. For a run on this computer, Undo also takes back the set that was kept for it. For a run on a server
 or a cluster it brings the cells back and leaves the kept set, which you can remove.

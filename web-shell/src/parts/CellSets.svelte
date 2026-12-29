@@ -33,8 +33,9 @@
       `Only in ${r.kept} (kept): ${cells(r.only_kept)}`,
       `Counted as the same cell when the centres are at most ${reach} apart. Neither set is the truth.`,
       r.kappa != null && `Classes of the shared cells: Cohen's kappa ${r.kappa.toFixed(2)}`,
+      r.area_known && !r.whole_slide && "Only the area searched for both sets is compared, not the whole slide",
       r.left_out > 0
-        ? `${cells(r.left_out)} left out: outside the area searched for both sets`
+        ? `${cells(r.left_out)} left out, because they are outside that area`
         : !r.area_known && "Where cells were looked for isn't recorded for both, so all cells are compared",
     ].filter(Boolean);
   }
@@ -55,6 +56,9 @@
   <h3>Sets of cells</h3>
   {#if sets.current}
     <p class="facts"><strong>{sets.current.name}</strong>, {cells(sets.current.cells)}, current</p>
+    {#if sets.current.found_by.length > 1}
+      <p class="facts">Found by more than one: {sets.current.found_by.map((b) => `${b.cells.toLocaleString()} ${b.model}`).join(", ")}</p>
+    {/if}
     {#if editable}
       <div class="row">
         <button type="button" class="quiet" title="Keep these cells as they are now, beside the current ones" onclick={() => act("cellsets.keep")}>Keep a copy</button>
@@ -79,7 +83,7 @@
               <button type="button" class="quiet" aria-label="Switch to {s.name}" title="Measure, classify and explore these cells. The current ones are kept as a set" onclick={() => act("cellsets.use", { id: s.id })}>Switch to this</button>
             {/if}
             {#if sets.current}
-              <button type="button" class="quiet" aria-label="Compare {s.name} with the current cells" onclick={() => act("cellsets.compare", { id: s.id })}>Compare</button>
+              <button type="button" class="quiet" aria-label="Compare {s.name} with the current cells" onclick={() => act("cellsets.compare", { id: s.id })}>Compare with current</button>
             {/if}
             {#if editable}
               <button type="button" class="quiet" aria-label="Rename {s.name}" onclick={() => startNaming(s.id, s.name)}>Rename</button>
@@ -91,6 +95,11 @@
             <div role="status">
               {#each lines(sets.compared.result) as line (line)}<p class="facts">{line}</p>{/each}
             </div>
+            {#if s.visible && s.shown < s.cells}
+              <p class="facts">Shown over the slide: only those {cells(s.shown)}</p>
+            {:else if sets.compared.result.only_kept > 0}
+              <button type="button" class="quiet" onclick={() => act("cellsets.compare", { id: s.id, select: "only_kept" })}>Show those only in the kept set</button>
+            {/if}
             {#if sets.compared.result.only_current > 0}
               <button type="button" class="quiet" onclick={() => act("cellsets.compare", { id: s.id, select: "only_current" })}>Select those only in the current set</button>
             {/if}
