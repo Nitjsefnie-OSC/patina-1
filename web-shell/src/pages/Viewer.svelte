@@ -38,6 +38,7 @@
   import Slides from "../parts/Slides.svelte";
   import Compare from "../parts/Compare.svelte";
   import Explore from "../parts/Explore.svelte";
+  import Spatial from "../parts/Spatial.svelte";
   import Gating from "../parts/Gating.svelte";
   import CellCard from "../parts/CellCard.svelte";
   import CellTable from "../parts/CellTable.svelte";
@@ -687,6 +688,7 @@
           {#if markers}<Gating />{/if}
           <h3>Plot two measurements</h3>
           <Explore />
+          <Spatial />
           <CellTable />
           <Classify />
           {#if canDetect()}
