@@ -15,6 +15,7 @@ the server, so this runs on any computer that reaches it and has the program
 
 import csv
 import json
+import re
 import os
 import subprocess
 import tempfile
@@ -65,8 +66,9 @@ class Patina:
         except urllib.error.HTTPError as e:
             said = e.read().decode(errors="replace")
             try:
-                said = json.loads(said)["error"]
-            except (ValueError, KeyError, TypeError):
+                error = json.loads(said)
+                said = error.get("message") or error["error"]
+            except (ValueError, KeyError, TypeError, AttributeError):
                 pass
             raise PatinaError(f"{said} ({e.code})") from None
         return json.loads(text) if text else None
@@ -213,6 +215,10 @@ class Project:
         """A set that was made before, with its slides read from this server."""
         return TrainingSet(Path(folder) / "set.json", environment=self.server.environment())
 
+    def predictions(self, slide: Slide) -> List[dict]:
+        """Prediction layers currently saved on `slide`."""
+        return self._call("GET", f"/slides/{slide.id}/predictions")
+
     def show_scores(
         self,
         slide: Slide,
@@ -223,42 +229,90 @@ class Project:
         *,
         scale=(0.0, 1.0),
         replace: bool = False,
-    ) -> None:
-        """Colour the slide by what a network says of these `tiles` of `data`.
+        method: str = "notebook",
+        colormap: str = "viridis",
+    ) -> str:
+        """Save patch `scores` as a named prediction layer on `slide`.
 
-        They take the place of the slide's cells. Cells, and scores of another
-        name, are only replaced if `replace` says so.
+        Stored alongside the slide's cell detections without overwriting them;
+        multiple score layers with different names can coexist on one slide.
+        Returns the layer id.
         """
-        there = self._call("GET", f"/slides/{slide.id}/detections/summary")
-        names = {m["name"] for m in there.get("measurements", [])}
-        if there["count"] and names != {name} and not replace:
-            raise PatinaError(
-                f"{slide.name} has {there['count']} cells or tiles already: "
-                "replace=True puts the scores in their place"
-            )
+        del replace  # kept for backwards compatibility; layers no longer overwrite cells
         if len(tiles) != len(scores):
             raise ValueError(f"{len(tiles)} tiles and {len(scores)} scores")
-        if any(data.slides[n]["id"] != slide.name for n in np.unique(tiles["slide"])):
+        if len(tiles) and any(data.slides[n]["id"] != slide.name for n in np.unique(tiles["slide"])):
             raise ValueError(f"not all of these tiles are on {slide.name}")
-        side = data.slides[int(tiles["slide"][0])]["side"]
+        side = float(data.slides[int(tiles["slide"][0])]["side"]) if len(tiles) else 0.0
+        layer_id = _slugify_layer_id(name)
+        body = {
+            "id": layer_id,
+            "name": name,
+            "kind": "map",
+            "channels": [name],
+            "tiles": [
+                [float(x), float(y), side, side]
+                for x, y in zip(tiles["x"].tolist(), tiles["y"].tolist())
+            ],
+            "values": [float(s) for s in scores],
+            "provenance": {"method": method, "reviewed": False},
+            "display": {
+                "colormap": colormap,
+                "opacity": 0.55,
+                "range": [float(scale[0]), float(scale[1])],
+            },
+        }
+        self._call("PUT", f"/slides/{slide.id}/predictions/{layer_id}", body)
+        return layer_id
 
-        def feature(x, y, score):
-            ring = [[x, y], [x + side, y], [x + side, y + side], [x, y + side], [x, y]]
-            return {
-                "type": "Feature",
-                "geometry": {"type": "Polygon", "coordinates": [ring]},
-                "properties": {"objectType": "tile", "measurements": {name: score}},
-            }
+    def show_points(
+        self,
+        slide: Slide,
+        points,
+        name: str,
+        *,
+        method: str = "notebook",
+        colormap: str = "viridis",
+    ) -> str:
+        """Save scored candidate points (e.g. mitotic figures) as a prediction layer on `slide`.
 
-        rows = zip(tiles["x"].tolist(), tiles["y"].tolist(), map(float, scores))
-        body = {"type": "FeatureCollection", "features": [feature(*r) for r in rows]}
-        query = urllib.parse.urlencode({"color_by": name, "min": scale[0], "max": scale[1]})
-        path = f"/slides/{slide.id}/detections?{query}"
-        self._call("PUT", path, body, kind="application/geo+json")
+        Each item in `points` may be a dict `{x, y, score, class?, radius?}` or
+        a tuple `(x, y, score[, class_name[, radius]])`. Returns the layer id.
+        """
+        layer_id = _slugify_layer_id(name)
+        items = []
+        for p in points:
+            if isinstance(p, dict):
+                items.append(p)
+            else:
+                item = {"x": float(p[0]), "y": float(p[1]), "score": float(p[2])}
+                if len(p) > 3 and p[3] is not None:
+                    item["class"] = str(p[3])
+                if len(p) > 4 and p[4] is not None:
+                    item["radius"] = float(p[4])
+                items.append(item)
+        body = {
+            "id": layer_id,
+            "name": name,
+            "kind": "points",
+            "points": items,
+            "provenance": {"method": method, "reviewed": False},
+            "display": {"colormap": colormap, "opacity": 0.85},
+        }
+        self._call("PUT", f"/slides/{slide.id}/predictions/{layer_id}", body)
+        return layer_id
 
-    def remove_scores(self, slide: Slide) -> None:
-        """Take the scores, or the cells, off a slide."""
-        self._call("DELETE", f"/slides/{slide.id}/detections")
+    def remove_scores(self, slide: Slide, name: Optional[str] = None) -> None:
+        """Remove one prediction layer (by `name`), or all prediction layers on `slide`.
+
+        Leaves cell detections untouched.
+        """
+        if name is not None:
+            layer_id = _slugify_layer_id(name)
+            self._call("DELETE", f"/slides/{slide.id}/predictions/{layer_id}")
+            return
+        for layer in self.predictions(slide):
+            self._call("DELETE", f"/slides/{slide.id}/predictions/{layer['id']}")
 
     def ask(self, slide: Slide, data: TrainingSet, tile: np.void, question: str) -> None:
         """Pin a question to a tile, for people to answer beside the slide."""
@@ -267,6 +321,23 @@ class Project:
         anchor = {"type": "region", "rect": [x, y, x + side, y + side]}
         body = {"op": "post", "kind": "question", "text": question, "anchor": anchor}
         self._call("POST", f"/slides/{slide.id}/notes", body)
+
+
+def _slugify_layer_id(name: str) -> str:
+    """The id of the layer called `name`, as `slugify_layer_id` in Rust gives it.
+
+    A name that says more than its id can hold gets a short code from the whole
+    name too, so that two names never take each other's place.
+    """
+    slug = re.sub(r"[^A-Za-z0-9]+", "-", name).lstrip("-").lower()
+    exact = re.fullmatch(r"[A-Za-z0-9 _-]*", name) and len(slug) <= 64
+    slug = slug[:64].strip("-") or "layer"
+    if exact:
+        return slug
+    code = 0x811C9DC5
+    for byte in name.encode():
+        code = (code ^ byte) * 0x01000193 & 0xFFFFFFFF
+    return f"{slug}-{code:08x}"
 
 
 def _with_class(feature: dict, renamed: Dict[str, str]) -> dict:

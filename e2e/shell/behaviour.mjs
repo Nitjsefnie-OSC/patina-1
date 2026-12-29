@@ -1166,6 +1166,63 @@ const BEHAVIOURS = [
       same([], [...new Set(wrong)], "these break CTRL-3 or CTRL-4");
     },
   })),
+  ...[LAPTOP, PHONE].map((size) => ({
+    rule: "UNDO-1",
+    title: `scores saved elsewhere show at once and are never put back (${size === PHONE ? "phone" : "laptop"})`,
+    size,
+    async play(t) {
+      const place = await t.page.evaluate(() => window.patina.page().place);
+      const at = `/projects/${place.project}/slides/${place.slide}/predictions/score`;
+      const tiles = [0, 1, 2, 3].map((i) => [8000 + i * 1024, 8000, 1024, 1024]);
+      const save = (values) => api("PUT", at, { name: "Score", tiles, values });
+      const shown = () => t.page.evaluate(() => window.patina.page().slide.predictions[0]);
+      await save([0.1, 0.2, 0.3, 0.4]);
+      await t.until("the scores show without a reload", async () => (await shown()).value_range[1] < 0.5, 20000);
+      // Another run of the notebook, then a change of look here.
+      await save([0.6, 0.7, 0.8, 0.9]);
+      await t.run("predictions.set", { id: "score", opacity: 0.3 });
+      await t.until("the new scores show", async () => (await shown()).value_range[1] > 0.5, 20000);
+      await t.run("predictions.set", { id: "score", opacity: 0.4 });
+      const stored = await api("GET", `${at}?format=json`);
+      same([0.6, 0.7, 0.8, 0.9], stored.values.map((v) => +v.toFixed(3)), "the stored scores");
+      // The first step goes to the best tile.
+      if (size === PHONE) await t.page.getByRole("button", { name: "Look", exact: true }).first().click();
+      await t.page.getByRole("button", { name: "Next top tile for Score" }).click();
+      await t.until("the best tile is shown", async () => (await shown()).top_index === 0);
+    },
+  })),
+  {
+    rule: "MSG-5",
+    title: "the cell plot switches to the measurements the new cells have",
+    async play(t) {
+      await t.run("analysis.detect", { detector: "tiny-stardist", rect: [20000, 15000, 1500, 1000] });
+      await t.until("there are cells", async () => (await t.look()).cells > 0, 60000);
+      await t.task("Cells");
+      const across = t.page.getByLabel("Across");
+      const up = t.page.getByLabel("Up");
+      await t.until("the plot picks intensity measurements", async () => {
+        const [x, y] = [await across.inputValue(), await up.inputValue()];
+        return / mean$/.test(x) && / mean$/.test(y);
+      }, 15000);
+      // Replace with threshold nuclei in the same area (shape only, no stain/channel intensities).
+      await t.run("analysis.detect", { detector: "nuclei-threshold", rect: [20000, 15000, 1500, 1000] });
+      await t.until("the plot falls back to measurements the new cells have", async () => {
+        const [x, y] = [await across.inputValue(), await up.inputValue()];
+        return !!x && !!y && !/ mean$/.test(x) && !/ mean$/.test(y);
+      }, 15000);
+      await t.page.getByText(/no stain measured/i).waitFor({ timeout: 10000 });
+      // Dragging a box on the plot selects cells without an error alert.
+      const plot = t.page.locator(".explore .plot canvas");
+      const r = await plot.boundingBox();
+      await t.page.mouse.move(r.x + 10, r.y + 10);
+      await t.page.mouse.down();
+      await t.page.mouse.move(r.x + r.width - 10, r.y + r.height - 10, { steps: 5 });
+      await t.page.mouse.up();
+      await t.until("dragging a box picks cells", async () =>
+        (await t.page.evaluate(() => window.patina.page().slide.cells_selected)) > 0, 10000);
+      check(!(await t.page.getByRole("alert").isVisible()), "an error alert appeared");
+    },
+  },
 ];
 
 // ---- the server, with the slides the behaviours use ----

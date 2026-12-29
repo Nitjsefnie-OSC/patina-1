@@ -1558,20 +1558,10 @@ impl CatalogPanel {
                     phi_check,
                     &mut |done, _, _| set(&|p| p.done = done as u64),
                 )?;
-                let mut msg = format!(
-                    "{} {project}: {} added, {} already there",
-                    if created { "Created" } else { "Added to" },
-                    out.added,
-                    out.existing
-                );
-                if out.failed > 0 {
-                    msg.push_str(&format!(
-                        ", {} failed ({})",
-                        out.failed,
-                        out.errors.join("; ")
-                    ));
-                }
-                if !layers.is_empty() || patina_catalog::has_views(&entry) {
+                let mut extra = String::new();
+                if (out.added > 0 || out.existing > 0)
+                    && (!layers.is_empty() || patina_catalog::has_views(&entry))
+                {
                     let listed = crate::loader::block_on(
                         patina_core::project::ProjectStore::list_slides(store.as_ref(), &pid),
                     )
@@ -1587,7 +1577,7 @@ impl CatalogPanel {
                     if let Some(v) =
                         patina_catalog::views_onto(store.as_ref(), &pid, &entry, &lock, &on)
                     {
-                        msg.push_str(&views_message(&v));
+                        extra.push_str(&views_message(&v));
                     }
                     // The layers' files come now: the bar follows them.
                     let size: u64 = layers
@@ -1601,7 +1591,7 @@ impl CatalogPanel {
                             (p.bytes, p.then_reads) = (true, true);
                         });
                     }
-                    let (out, _) = layers_onto(
+                    let (layer_out, _) = layers_onto(
                         store.as_ref(),
                         &pid,
                         &entry,
@@ -1616,10 +1606,9 @@ impl CatalogPanel {
                             most_detections: None,
                         },
                     );
-                    msg.push_str(&layer_message(&out));
+                    extra.push_str(&layer_message(&layer_out));
                 }
-                msg.push_str(". The server is checking the new slides for PHI.");
-                Ok(msg)
+                server_add_outcome(&project, created, &out, phi_check, &extra)
             })();
             set(&|p| {
                 p.finished = Some(result.clone());
@@ -3551,5 +3540,135 @@ fn copies_line(ui: &mut egui::Ui, panel: &mut CatalogPanel, entries: &[Entry]) {
     if let Some(e) = go.and_then(|id| entries.iter().find(|e| e.id == id)) {
         choose(panel, e);
         panel.dataset_open = true;
+    }
+}
+
+fn failed_slides_text(out: &crate::catalog_add::Registered) -> String {
+    if out.errors.is_empty() {
+        format!("{} failed", out.failed)
+    } else {
+        format!("{} failed ({})", out.failed, out.errors.join("; "))
+    }
+}
+
+/// The message shown after registering catalog slides on a server.
+///
+/// Returns `Err` when slides failed and none were added (so the window shows an
+/// error rather than a green success), names which slides failed whenever any
+/// did, and mentions PHI checking only when new slides are actually being
+/// checked.
+fn server_add_outcome(
+    project: &str,
+    created: bool,
+    out: &crate::catalog_add::Registered,
+    phi_check: bool,
+    extra: &str,
+) -> Result<String, String> {
+    if out.added == 0 && out.failed > 0 {
+        let mut msg = if out.existing > 0 {
+            format!(
+                "{} {project}: 0 added, {} already there, {}",
+                if created { "Created" } else { "Added to" },
+                out.existing,
+                failed_slides_text(out)
+            )
+        } else {
+            format!(
+                "Could not add slides to {project}: {}",
+                failed_slides_text(out)
+            )
+        };
+        msg.push_str(extra);
+        return Err(msg);
+    }
+    let mut msg = format!(
+        "{} {project}: {} added, {} already there",
+        if created { "Created" } else { "Added to" },
+        out.added,
+        out.existing
+    );
+    if out.failed > 0 {
+        msg.push_str(&format!(", {}", failed_slides_text(out)));
+    }
+    msg.push_str(extra);
+    if out.added > 0 && phi_check {
+        msg.push_str(". The server is checking the new slides for PHI.");
+    }
+    Ok(msg)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::server_add_outcome;
+    use crate::catalog_add::Registered;
+
+    #[test]
+    fn all_failed_is_an_error_without_phi_claim() {
+        let out = Registered {
+            added: 0,
+            existing: 0,
+            failed: 2,
+            errors: vec![
+                "s3://b/one.tif: forbidden".into(),
+                "s3://b/two.tif: forbidden".into(),
+            ],
+        };
+        for phi_check in [false, true] {
+            let err = server_add_outcome("Lab", false, &out, phi_check, "").unwrap_err();
+            assert!(err.contains("2 failed"), "{err}");
+            assert!(err.contains("s3://b/one.tif: forbidden"), "{err}");
+            assert!(err.contains("s3://b/two.tif: forbidden"), "{err}");
+            assert!(!err.contains("checking"), "{err}");
+            assert!(!err.contains("PHI"), "{err}");
+        }
+    }
+
+    #[test]
+    fn none_added_with_existing_and_failures_is_an_error() {
+        let out = Registered {
+            added: 0,
+            existing: 1,
+            failed: 1,
+            errors: vec!["s3://b/bad.tif: cannot open".into()],
+        };
+        let err = server_add_outcome("Lab", false, &out, true, "").unwrap_err();
+        assert!(err.contains("1 already there"), "{err}");
+        assert!(err.contains("s3://b/bad.tif: cannot open"), "{err}");
+        assert!(!err.contains("PHI"), "{err}");
+    }
+
+    #[test]
+    fn partial_failure_names_failed_slides_and_respects_phi_check() {
+        let out = Registered {
+            added: 1,
+            existing: 0,
+            failed: 1,
+            errors: vec!["s3://b/bad.tif: timeout".into()],
+        };
+        let without = server_add_outcome("Lab", false, &out, false, "").unwrap();
+        assert!(without.contains("1 added"), "{without}");
+        assert!(without.contains("s3://b/bad.tif: timeout"), "{without}");
+        assert!(!without.contains("PHI"), "{without}");
+
+        let with = server_add_outcome("Lab", true, &out, true, "").unwrap();
+        assert!(with.starts_with("Created Lab: 1 added"), "{with}");
+        assert!(with.contains("s3://b/bad.tif: timeout"), "{with}");
+        assert!(
+            with.contains("The server is checking the new slides for PHI."),
+            "{with}"
+        );
+    }
+
+    #[test]
+    fn already_present_only_does_not_claim_phi_check() {
+        let out = Registered {
+            added: 0,
+            existing: 2,
+            failed: 0,
+            errors: vec![],
+        };
+        let ok = server_add_outcome("Lab", false, &out, true, "").unwrap();
+        assert!(ok.contains("0 added, 2 already there"), "{ok}");
+        assert!(!ok.contains("PHI"), "{ok}");
     }
 }

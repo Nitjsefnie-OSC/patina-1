@@ -13319,6 +13319,371 @@
         }
       }
     },
+    "/api/v1/projects/{p}/slides/{s}/predictions": {
+      "get": {
+        "tags": [
+          "annotations"
+        ],
+        "summary": "List the prediction layers (score maps and scored points) saved on a slide",
+        "operationId": "list_predictions",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "s",
+            "in": "path",
+            "description": "Slide id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PredictionSummary"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/slides/{s}/predictions/{layer}": {
+      "get": {
+        "tags": [
+          "annotations"
+        ],
+        "summary": "Fetch a slide's prediction layer as compact binary (PPRD), JSON, GeoJSON or CSV",
+        "operationId": "get_prediction",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "s",
+            "in": "path",
+            "description": "Slide id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "layer",
+            "in": "path",
+            "description": "Prediction layer id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "binary (default, compact PPRD), json, geojson, or csv",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The prediction layer",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "annotations"
+        ],
+        "summary": "Save or replace a prediction layer on a slide (compact PPRD binary or JSON)",
+        "operationId": "set_prediction",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "s",
+            "in": "path",
+            "description": "Slide id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "layer",
+            "in": "path",
+            "description": "Prediction layer id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Compact PPRD binary or structured JSON (`kind`: `map` or `points`)",
+          "content": {
+            "application/json": {
+              "schema": {}
+            },
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "u-int8",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictionSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another layer has this id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "annotations"
+        ],
+        "summary": "Remove a prediction layer from a slide",
+        "operationId": "delete_prediction",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "s",
+            "in": "path",
+            "description": "Slide id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "layer",
+            "in": "path",
+            "description": "Prediction layer id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{p}/slides/{s}/annotations": {
       "get": {
         "tags": [
@@ -19485,6 +19850,16 @@
           "identified"
         ]
       },
+      "ColorMap": {
+        "type": "string",
+        "description": "Continuous or categorical colour palette for rendering prediction layers.",
+        "enum": [
+          "viridis",
+          "magma",
+          "diverging",
+          "categorical"
+        ]
+      },
       "Column": {
         "type": "object",
         "description": "Which shared field a published column gives, and what its values mean.",
@@ -22225,6 +22600,144 @@
           },
           "fit": {
             "type": "boolean"
+          }
+        }
+      },
+      "PredictionDisplay": {
+        "type": "object",
+        "description": "Display defaults stored with a prediction layer (and adjustable in the UI).",
+        "properties": {
+          "colormap": {
+            "$ref": "#/components/schemas/ColorMap",
+            "default": "viridis"
+          },
+          "opacity": {
+            "type": "number",
+            "format": "float",
+            "default": 0.6499999761581421
+          },
+          "channel": {
+            "type": "integer",
+            "default": 0,
+            "minimum": 0
+          },
+          "range": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "number",
+              "format": "float"
+            },
+            "description": "Optional explicit `[min, max]` display range; when `None`, derived from\nthe finite values of the active channel or point scores.",
+            "default": null
+          },
+          "threshold": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float",
+            "description": "Optional cut-off below which tiles or points are hidden.",
+            "default": null
+          }
+        }
+      },
+      "PredictionProvenance": {
+        "type": "object",
+        "description": "Where a prediction layer came from and whether a person has reviewed it.",
+        "properties": {
+          "method": {
+            "type": "string",
+            "description": "Method or notebook identifier (e.g. `\"notebook\"`, `\"lab.mitosis-detector\"`).",
+            "default": ""
+          },
+          "version": {
+            "type": "string",
+            "description": "Model or method version.",
+            "default": ""
+          },
+          "digest": {
+            "type": "string",
+            "description": "Optional digest of weights or manifest.",
+            "default": ""
+          },
+          "created_at": {
+            "type": "string",
+            "description": "RFC 3339 UTC timestamp when the layer was produced.",
+            "default": ""
+          },
+          "created_by": {
+            "type": "string",
+            "description": "Person or agent who saved the layer.",
+            "default": ""
+          },
+          "reviewed": {
+            "type": "boolean",
+            "description": "False until accepted in a review workflow; unreviewed layers show a\nclear \"Unreviewed model output\" badge.",
+            "default": false
+          }
+        }
+      },
+      "PredictionSummary": {
+        "type": "object",
+        "description": "Lightweight summary of a stored prediction layer (for listing, API and web UI).",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "count",
+          "channels",
+          "provenance",
+          "display",
+          "value_range",
+          "fingerprint"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`\"map\"` or `\"points\"`."
+          },
+          "count": {
+            "type": "integer",
+            "description": "Number of tiles or points.",
+            "minimum": 0
+          },
+          "channels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Channel names (for `\"map\"`) or empty (for `\"points\"`)."
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/PredictionProvenance"
+          },
+          "display": {
+            "$ref": "#/components/schemas/PredictionDisplay"
+          },
+          "value_range": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "float"
+            },
+            "description": "Finite `[min, max]` of the active channel (or point scores)."
+          },
+          "fingerprint": {
+            "type": "string",
+            "description": "Fingerprint of the layer as it is stored (hex FNV-1a 64-bit of the\nencoded binary)."
+          },
+          "content": {
+            "type": "string",
+            "description": "Fingerprint of what it says: its name and values, without its colours\nor who saved it. See [`PredictionLayer::content_fingerprint`]."
           }
         }
       },

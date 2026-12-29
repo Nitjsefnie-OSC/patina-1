@@ -174,6 +174,7 @@ has its own MCP endpoint at `/mcp`, limited by the user's permissions.
 | `crates/patina-radiomics` | Features of an outlined region of a CT: shape, intensity, texture, and Laws, Gabor and Laplacian-of-Gaussian filters, checked against the reference values of the Image Biomarker Standardisation Initiative. No dependencies. |
 | `crates/patina-anatomy` | Outlines of 117 organs, bones, muscles and vessels on CT (`patina anatomy`): runs TotalSegmentator's networks on the processor or a graphics card from the weights their authors publish. Native only. |
 | `crates/patina-cohort` | Cohort studies (`patina cohort`): measures every patient's tumour, groups the patients by a network of features, and compares survival and immune cells between the groups. Native only. |
+| `crates/patina-predict` | Studies that predict an outcome from slides (`patina predict`): reads the patients and their slides' embeddings, keeps patients and hospitals whole, locks the test set, trains an attention model and reports how it did. Native only. |
 | `crates/patina-dicom-store` | The server's DICOM archive: instances as files with an SQLite index, behind a `DicomStore` trait that an Orthanc server can also fill. |
 | `crates/patina-dicom-codecs` | Pure-Rust decoders for JPEG-LS and 12-bit JPEG, so DICOM needs no C libraries. |
 | `crates/patina-register` | Slide registration in pure Rust: landmark fits, automatic rigid and affine registration, and deformable (non-rigid) registration after VALIS's method. |

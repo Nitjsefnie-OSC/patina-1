@@ -40,8 +40,9 @@ impl Project {
             t.delete::<TrashDoc>(&at);
             t.drop_text(e.payload);
             // Those the slide did not take back.
-            for file in [e.thumbnail, e.detections] {
-                file.into_iter().for_each(|f| t.drop_file(f));
+            let files = [e.thumbnail, e.detections].into_iter().flatten();
+            for file in files.chain(e.predictions.into_values().map(|p| p.file)) {
+                t.drop_file(file);
             }
             Ok(out)
         })
@@ -256,6 +257,9 @@ impl Project {
         if s.detections.is_none() {
             s.detections = e.detections.take();
         }
+        if s.predictions.is_empty() {
+            s.predictions = std::mem::take(&mut e.predictions);
+        }
         let has = |x: &Option<SlideText>| x.is_some();
         if let Some(display) = &kept.display {
             let there = t.get(&self.text_key(&id, What::Display)).await?;
@@ -306,6 +310,7 @@ impl Project {
             noted: false,
             thumbnail: None,
             detections: None,
+            predictions: BTreeMap::new(),
             details: s.details,
         })
     }
