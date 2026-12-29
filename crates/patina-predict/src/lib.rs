@@ -10,5 +10,10 @@
 
 pub mod cli;
 pub mod lock;
+pub mod logistic;
+pub mod model;
+pub mod report;
+pub mod run;
 pub mod split;
 pub mod study;
+pub mod train;

@@ -9,7 +9,7 @@ const USAGE: &str = "Usage: patina [SLIDE | URL] [options]
        patina phi [--help]     check slides for PHI (metadata, file names, label images)
        patina cohort [--help]  run a cohort study: tumour features on CT, survival,
                                immune cells
-       patina predict [--help] set up a study that predicts an outcome from slides:
+       patina predict [--help] run a study that predicts an outcome from slides:
                                count the patients, lock the test set
        patina anatomy [--help] outline organs, bones, muscles and vessels on a CT series
        patina ai [--help]      approve AI connections for patient data on this computer

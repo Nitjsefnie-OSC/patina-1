@@ -346,6 +346,21 @@ pub fn about(path: &Path) -> Result<About> {
     })
 }
 
+/// The numbers of the embedding file at `path`, tile by tile, as
+/// [`about`] describes them.
+pub fn read(path: &Path) -> Result<Vec<f32>> {
+    let bad = |what: &str| format!("{}: {what}", path.display());
+    let e = |e: hdf5_reader::error::Error| bad(&e.to_string());
+    let file = hdf5_reader::Hdf5File::open(path).map_err(e)?;
+    let features = file.dataset("features").map_err(e)?;
+    let numbers = features.read_array::<f32>().map_err(e)?;
+    let numbers: Vec<f32> = numbers.iter().copied().collect();
+    match numbers.iter().all(|v| v.is_finite()) {
+        true => Ok(numbers),
+        false => Err(bad("some of its numbers are missing or infinite")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -460,6 +475,7 @@ mod tests {
         assert_eq!((found.tiles, found.dim), (r.coords.len(), 3));
         assert_eq!(found.encoder.as_deref(), Some(r.encoder.as_str()));
         assert_eq!(found.pixel_size_um, Some(r.pixel_size_um));
+        assert_eq!(super::read(&path).unwrap(), r.features);
         let f = hdf5_reader::Hdf5File::open(&path).unwrap();
         let features = f.dataset("features").unwrap();
         assert_eq!(features.shape(), [r.coords.len() as u64, 3]);

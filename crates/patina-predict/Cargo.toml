@@ -15,6 +15,9 @@ patina-stats.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml = "1"
+# The network is built and taught with what patina-analysis runs its own on.
+candle-core = "0.11"
+candle-nn = "0.11"
 
 [dev-dependencies]
 tempfile = "3"

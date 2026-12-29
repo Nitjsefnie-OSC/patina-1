@@ -1,6 +1,6 @@
 # Slide-level prediction: learning an outcome from many slides
 
-**Partly built.** Designed 2026-12-29. Steps 1 and 2 are agreed; the others are not.
+**Partly built.** Designed 2026-12-29. Steps 1 and 2 are built; the others are not agreed.
 How it works today: [Predicting an outcome from slides](../../docs/slide-prediction.md).
 
 Patina can turn a folder of slides into tile embeddings, but it can't learn from them.
@@ -13,7 +13,7 @@ around it.
 | Step | What it adds | Status |
 | --- | --- | --- |
 | 1. Study and splits | The study file, outcome counts, folds by patient and hospital, a locked test set | Built |
-| 2. Model and testing | An attention model, two baselines, intervals, calibration, a report | Agreed |
+| 2. Model and testing | An attention model, two baselines, intervals, calibration, a report | Built, on the command line |
 | 3. Proof | A study on public slides, with its result in the manual | Not agreed |
 | 4. In the app | A page for a study, heatmaps, scores in the patient table, Undo, server and cluster runs, agent commands | Not agreed |
 | 5. New slides and teaching | Applying a model to another project, a workflow step, guided demos | Not agreed |
@@ -34,6 +34,9 @@ It is finished when all of [the list for new methods](../../docs/new-methods.md)
   for its tasks.
 - **Start with attention pooling (ABMIL).** In that benchmark it averaged 0.01 AUROC
   below a transformer, and slide encoders helped only when training data were few.
+- **Training patients are compared within their fold.** Each fold is scored by its
+  own model. Pooled, the scores of a study with nothing to find come out below 0.5.
+- **Every look at the test set is counted**, and the report says how many there were.
 - **In Rust, with no new dependency.** Models that need Python come through the
   [outside methods proposal](https://github.com/jim-bo/patina/pull/761), which leaves
   splits and testing to this page.

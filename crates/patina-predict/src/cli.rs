@@ -1,4 +1,4 @@
-//! `patina predict`: set up a study from the command line.
+//! `patina predict`: run a study from the command line.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -8,29 +8,51 @@ use patina_analysis::embed::{About, about};
 use crate::lock::Locked;
 use crate::split::FEWEST;
 use crate::study::{Patient, Patients, Recipe, many, read};
+use crate::{report, run};
 
 const USAGE: &str = "Usage: patina predict check STUDY.toml
        patina predict split STUDY.toml --out DIR
+       patina predict train STUDY.toml --out DIR [--again]
+       patina predict test  STUDY.toml --out DIR
 
-Sets up a study that predicts an outcome, such as a tumour's mutation, from
-the embeddings of each patient's slides.
+A study that predicts an outcome, such as a tumour's mutation, from the
+embeddings of each patient's slides.
 
   check       read the study and say how many patients have the outcome, who
               is left out, and how the outcome is spread over the hospitals
   split       divide the patients into a test set and folds for training,
               with every patient and hospital whole on one side, and lock it
               in DIR/split.json. A study that has changed since is refused
+  train       teach a model for each fold, score every training patient with
+              a model that has not seen them, and write DIR/report.html and
+              DIR/scores.csv. Takes minutes to hours. --again trains anew
+  test        try the trained models on the test set. Every time is counted
+              and shown in the report
+
+Models run on the processor, or on the GPU that PATINA_DEVICE names in a
+build that has one.
 
 For research use only. See docs/slide-prediction.md.";
 
 /// Run `patina predict` with its arguments (after `predict`); returns the
 /// exit code.
 pub fn main(args: Vec<String>) -> i32 {
-    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let mut words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let all = words.len();
+    if words.first() == Some(&"train") {
+        words.retain(|w| *w != "--again");
+    }
+    let again = words.len() < all;
     let done = match words[..] {
         ["check", at] => check(Path::new(at)),
-        ["split", at, "--out", to] | ["split", "--out", to, at] => {
-            split(Path::new(at), &PathBuf::from(to))
+        [what @ ("split" | "train" | "test"), at, "--out", to]
+        | [what @ ("split" | "train" | "test"), "--out", to, at] => {
+            let (at, to) = (Path::new(at), PathBuf::from(to));
+            match what {
+                "split" => split(at, &to),
+                "train" => train(at, &to, again),
+                _ => test(at, &to),
+            }
         }
         ["--help" | "-h" | "help"] => {
             println!("{USAGE}");
@@ -55,7 +77,7 @@ fn check(at: &Path) -> Result<String, String> {
     let (mut out, files) = (described(&recipe, &patients), Embeddings::of(&patients.all));
     out += &files.text();
     // The same questions the lock asks, so that nobody is surprised by it.
-    out += &match files.fit().and_then(|()| Locked::new(&recipe, &patients)) {
+    out += &match files.fit().and_then(|_| Locked::new(&recipe, &patients)) {
         Ok(locked) => folds(&locked) + "Ready to split.\n",
         Err(e) => format!("Not ready to split: {e}.\n"),
     };
@@ -74,6 +96,54 @@ fn split(at: &Path, to: &Path) -> Result<String, String> {
         ),
     };
     Ok(described(&recipe, &patients) + &folds(&locked) + &said)
+}
+
+fn train(at: &Path, to: &Path, again: bool) -> Result<String, String> {
+    let (recipe, patients) = read(at)?;
+    let files = Embeddings::of(&patients.all);
+    let made = files.fit()?;
+    let (locked, _) = Locked::new(&recipe, &patients)?.keep(to)?;
+    let say = &mut |said| eprintln!("{said}");
+    let done = run::train(&recipe, &patients, &locked, made, to, again, say)?;
+    let out = report::summary("Training patients", &done.scores);
+    Ok(out + &write(&recipe, &patients, to)?)
+}
+
+fn test(at: &Path, to: &Path) -> Result<String, String> {
+    let (recipe, patients) = read(at)?;
+    let files = Embeddings::of(&patients.all);
+    let made = files.fit()?;
+    if Locked::open(to)?.is_none() {
+        return Err("this study has not been trained yet".into());
+    }
+    Locked::new(&recipe, &patients)?.keep(to)?;
+    let look = run::test(&patients, recipe.split.folds, made, to)?;
+    let mut out = report::summary("Test set", &look.scores);
+    let times = run::opened(to)?.len();
+    if times > 1 {
+        out += &format!("Note: the test set has now been opened {times} times.\n");
+    }
+    Ok(out + &write(&recipe, &patients, to)?)
+}
+
+/// The report and the table of scores, from what is in `to`.
+fn write(recipe: &Recipe, patients: &Patients, to: &Path) -> Result<String, String> {
+    let trained = run::trained(to)?.ok_or("this study has not been trained yet")?;
+    let looks = run::opened(to)?;
+    let look = looks.last().filter(|l| l.times_trained == trained.times);
+    let put = |name: &str, text: String| {
+        let at = to.join(name);
+        std::fs::write(&at, text).map_err(|e| format!("{}: {e}", at.display()))
+    };
+    put("scores.csv", report::table(&trained, look))?;
+    put(
+        "report.html",
+        report::page(recipe, patients, &trained, &looks),
+    )?;
+    Ok(format!(
+        "Written to {}.\n",
+        to.join("report.html").display()
+    ))
 }
 
 /// Who takes part, who doesn't, and what a reader should know.
@@ -169,7 +239,7 @@ impl Embeddings {
     }
 
     /// Whether a model can learn from them together.
-    fn fit(&self) -> Result<(), String> {
+    pub fn fit(&self) -> Result<&About, String> {
         if let Some(first) = self.failed.first() {
             let n = many(self.failed.len(), "embedding");
             return Err(format!("{n} can't be used, the first of {first}"));
@@ -191,7 +261,7 @@ impl Embeddings {
                 made(one),
                 made(a)
             )),
-            None => Ok(()),
+            None => Ok(one),
         }
     }
 

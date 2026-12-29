@@ -127,6 +127,10 @@ opt-level = 3
 [profile.dev.package.patina-anatomy]
 opt-level = 3
 
+# Fits its regressions many times.
+[profile.dev.package.patina-predict]
+opt-level = 3
+
 # Runs slide QC's models, for the same reason.
 [profile.dev.package.rten]
 opt-level = 3

@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 
 use patina_core::metadata_csv::{self, Csv};
 
+use crate::train::Learning;
+
 /// What a study's `study.toml` says.
 #[derive(Debug, Clone, PartialEq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -27,6 +29,26 @@ pub struct Recipe {
     pub test: Option<Test>,
     #[serde(default)]
     pub split: Split,
+    /// Columns of patients, such as age and sex, that a second baseline
+    /// predicts the outcome from.
+    #[serde(default)]
+    pub clinical: Vec<String>,
+    /// Which network made the embeddings, where their files don't say.
+    #[serde(default)]
+    pub encoder: Option<String>,
+    /// Whether that network has learned from these slides itself.
+    #[serde(default)]
+    pub encoder_saw_slides: Option<bool>,
+    /// The cut-off is the highest one that finds this share of the positive
+    /// training patients.
+    #[serde(default = "sensitivity")]
+    pub sensitivity: f64,
+    #[serde(default)]
+    pub learning: Learning,
+}
+
+fn sensitivity() -> f64 {
+    0.9
 }
 
 /// What to predict: a column of patients, and which of its values count as
@@ -79,6 +101,14 @@ impl Recipe {
         if recipe.test.as_ref().is_some_and(|t| t.values.is_empty()) {
             return Err("test: name at least one value".into());
         }
+        if !(recipe.sensitivity > 0.0 && recipe.sensitivity <= 1.0) {
+            return Err("sensitivity: a number above 0, up to 1".into());
+        }
+        // The outcome would predict itself.
+        if recipe.clinical.contains(&o.column) {
+            return Err(format!("clinical: {} is the outcome", o.column));
+        }
+        recipe.learning.check()?;
         Ok(recipe)
     }
 }
@@ -94,6 +124,8 @@ pub struct Patient {
     pub test: bool,
     /// Their slides: name and embedding file.
     pub slides: Vec<(String, PathBuf)>,
+    /// Their values of the study's clinical columns.
+    pub clinical: Vec<String>,
 }
 
 /// Those who can't take part, and why.
@@ -130,6 +162,9 @@ impl Patients {
         let outcome = table.column(&recipe.outcome.column)?;
         let hospital = recipe.hospital.as_deref().map(|h| table.column(h));
         let hospital = hospital.transpose()?;
+        let clinical: Vec<Vec<String>> = (recipe.clinical.iter())
+            .map(|c| table.column(c))
+            .collect::<Result<_, _>>()?;
         let test = recipe.test.as_ref();
         let test = test.map(|t| Ok::<_, String>((t, table.column(&t.column)?)));
         let test = test.transpose()?;
@@ -167,6 +202,7 @@ impl Patients {
                 hospital,
                 test: test.as_ref().is_some_and(|(t, c)| t.values.contains(&c[i])),
                 slides,
+                clinical: clinical.iter().map(|c| c[i].clone()).collect(),
             });
         }
         left_out.unknown_patients = slides.values().map(Vec::len).sum();

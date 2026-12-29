@@ -118,6 +118,7 @@ pub(crate) mod tests {
             hospital: Some(format!("{}{}", if test { "t" } else { "h" }, rng.below(12))),
             test,
             slides: Vec::new(),
+            clinical: Vec::new(),
         };
         let all = (0..2 * n).map(|i| one(i >= n, i, &mut rng));
         all.collect()
