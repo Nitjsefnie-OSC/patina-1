@@ -28,6 +28,7 @@
   import Zoom from "../parts/Zoom.svelte";
   import Overview from "../parts/Overview.svelte";
   import Annotations from "../parts/Annotations.svelte";
+  import Predictions from "../parts/Predictions.svelte";
   import SlideQc from "../parts/SlideQc.svelte";
   import CellTypes from "../parts/CellTypes.svelte";
   import Found from "../parts/Found.svelte";
@@ -89,7 +90,7 @@
   let acctOpen = $state(false);
   // The slide name opens a menu: the way out, and the project's other slides.
   let slideMenu = $state(false);
-  let open = $state({ find: true, agent: true, check: true, stored: true, anatomy: true, features: true, pub: true, scan: true, ann: true, qc: true, cells: true, image: true });
+  let open = $state({ find: true, agent: true, check: true, stored: true, anatomy: true, features: true, pub: true, scan: true, ann: true, qc: true, cells: true, pred: true, image: true });
 
   // What is on screen: a slide, a scan, or a scan with a slide beside it.
   const both = $derived(!!(route.slide && route.scan));
@@ -604,12 +605,16 @@
     ...(route.scan ? [["scan", both ? `${flip.scan?.label ?? "Scan"} window` : "Window", viewer.page?.series?.preset ?? "", null]] : []),
     ...(scanOnly ? [] : slideSections()),
   ]);
-  function slideSections() { return [
-    ["ann", "Annotations", `${drawn().length}`, "view.annotations"],
-    ...(qcOutlines().length ? [["qc", "Slide QC", "", "view.qc-outlines"]] : []),
-    ...(hasCells() ? [["cells", "Cells", (s?.detections ?? 0).toLocaleString(), "view.detections"]] : []),
-    ["image", multichannel() ? "Channels" : "Colour", multichannel() ? `${(s?.display?.channels ?? []).filter((c) => c.visible).length} of ${(s?.display?.channels ?? []).length}${s?.display?.loading ? " · loading…" : ""}` : "", null],
-  ]; }
+  function slideSections() {
+    const preds = s?.predictions ?? [];
+    return [
+      ["ann", "Annotations", `${drawn().length}`, "view.annotations"],
+      ...(qcOutlines().length ? [["qc", "Slide QC", "", "view.qc-outlines"]] : []),
+      ...(hasCells() ? [["cells", "Cells", (s?.detections ?? 0).toLocaleString(), "view.detections"]] : []),
+      ...(preds.length ? [["pred", "Predictions", `${preds.length}`, "view.predictions"]] : []),
+      ["image", multichannel() ? "Channels" : "Colour", multichannel() ? `${(s?.display?.channels ?? []).filter((c) => c.visible).length} of ${(s?.display?.channels ?? []).length}${s?.display?.loading ? " · loading…" : ""}` : "", null],
+    ];
+  }
   // Compare: every slide on the canvas has its own controls.
   let folded = $state({});
   const sides = $derived.by(() => {
@@ -652,7 +657,7 @@
           <button class="fold" aria-expanded={open[id]} onclick={() => (open[id] = !open[id])}><Icon name={open[id] ? "down" : "right"} size={14} />{name}<small>{count}</small></button>
           {#if id === "agent"}<Eye on={agentMarks.visible} label="what an agent drew" flip={hideAgentMarks} />{:else if toggle}<Eye on={isOn(toggle)} label={id === "qc" ? "slide QC outlines" : name.toLowerCase()} flip={() => act(toggle)} />{/if}
         </div>
-        {#if open[id]}{#if id === "find"}<Findings />{:else if id === "agent"}<AgentMarks />{:else if id === "pub"}<Outlines {published} done={() => ui.phone && (ui.sheet = false)} />{:else if id === "check"}{#each checks as c (c.run.id + c.unit)}<ScanCheck check={c} reload={readAnatomy} />{/each}{:else if id === "stored"}<Outlines done={() => ui.phone && (ui.sheet = false)} />{:else if id === "anatomy"}<Anatomy state={anatomy} reload={readAnatomy} />{:else if id === "features"}<Features state={features} reload={readFeatures} />{:else if id === "scan"}<Contrast />{:else if id === "ann"}<Annotations done={() => ui.phone && (ui.sheet = false)} />{:else if id === "qc"}<SlideQc />{:else if id === "cells"}<ColorBy done={() => ui.phone && (ui.sheet = false)} /><CellTypes /><Found />{:else}<Channels />{/if}{/if}
+        {#if open[id]}{#if id === "find"}<Findings />{:else if id === "agent"}<AgentMarks />{:else if id === "pub"}<Outlines {published} done={() => ui.phone && (ui.sheet = false)} />{:else if id === "check"}{#each checks as c (c.run.id + c.unit)}<ScanCheck check={c} reload={readAnatomy} />{/each}{:else if id === "stored"}<Outlines done={() => ui.phone && (ui.sheet = false)} />{:else if id === "anatomy"}<Anatomy state={anatomy} reload={readAnatomy} />{:else if id === "features"}<Features state={features} reload={readFeatures} />{:else if id === "scan"}<Contrast />{:else if id === "ann"}<Annotations done={() => ui.phone && (ui.sheet = false)} />{:else if id === "qc"}<SlideQc />{:else if id === "cells"}<ColorBy done={() => ui.phone && (ui.sheet = false)} /><CellTypes /><Found />{:else if id === "pred"}<Predictions done={() => ui.phone && (ui.sheet = false)} />{:else}<Channels />{/if}{/if}
       </div>
     {/each}
   {:else}

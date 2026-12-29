@@ -185,6 +185,11 @@ fn export_and_import_round_trip() {
     };
     block_on(lib1.save_display(&p, std::slice::from_ref(&s), Some(&display))).unwrap();
     block_on(lib1.set_thumbnail(&p, &s, b"png")).unwrap();
+    let points = serde_json::json!({
+        "name": "Mitoses", "points": [{ "x": 1.0, "y": 2.0, "score": 0.5 }],
+    });
+    let layer = patina_core::PredictionLayer::from_json(&points, None).unwrap();
+    block_on(lib1.save_prediction(&p, &s, "mitoses", Some(layer.encode()))).unwrap();
     let clinical = block_on(lib1.save_clinical(&p, &patients())).unwrap();
     assert_eq!(clinical.created_by, "tester");
     assert!(block_on(lib1.save_clinical(&lib(), &patients())).is_err());
@@ -229,6 +234,14 @@ fn export_and_import_round_trip() {
     assert_eq!(
         block_on(lib2.thumbnail(&p, &slide.id)).unwrap().as_deref(),
         Some(&b"png"[..])
+    );
+    assert_eq!(
+        block_on(lib2.list_predictions(&p, &slide.id)).unwrap(),
+        [layer.summary()]
+    );
+    assert_eq!(
+        block_on(lib2.load_prediction(&p, &slide.id, "mitoses")).unwrap(),
+        Some(layer.encode())
     );
     let info = &block_on(lib2.list_projects()).unwrap()[1];
     assert_eq!(

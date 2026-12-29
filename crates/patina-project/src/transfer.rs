@@ -52,6 +52,8 @@ struct SlideData {
     display: Option<(String, Details)>,
     annotations: Option<(i64, String, Details)>,
     detections: Option<(Vec<u8>, Details)>,
+    /// Id and summary of each prediction layer.
+    predictions: Vec<(String, String, Details)>,
     /// PHI status: state, reason, set by, set at.
     phi: Option<(String, String, String, String)>,
 }
@@ -412,6 +414,13 @@ fn read_slide(c: &Connection, sid: i64) -> rusqlite::Result<SlideData> {
             |r| Ok((r.get(0)?, details(r, 1)?)),
         )
         .optional()?;
+    let predictions = c
+        .prepare(
+            "SELECT layer_id, summary, created_by, created_at, updated_at
+             FROM prediction_layer WHERE slide_id = ?1",
+        )?
+        .query_map([sid], |r| Ok((r.get(0)?, r.get(1)?, details(r, 2)?)))?
+        .collect::<rusqlite::Result<_>>()?;
     let phi = c
         .query_row(
             "SELECT state, reason, set_by, set_at FROM slide_phi WHERE slide_id = ?1",
@@ -428,6 +437,7 @@ fn read_slide(c: &Connection, sid: i64) -> rusqlite::Result<SlideData> {
         display,
         annotations,
         detections,
+        predictions,
         phi,
     })
 }
@@ -554,6 +564,19 @@ fn copy_slide(
             if new > 0 {
                 detections::copy_parts(src, sid, &tx, to)?;
             }
+        }
+        // One at a time, as each can be large.
+        for (layer, summary, d) in &data.predictions {
+            let bytes: Vec<u8> = src.conn.lock().expect("project lock").query_row(
+                "SELECT data FROM prediction_layer WHERE slide_id = ?1 AND layer_id = ?2",
+                params![sid, layer],
+                |r| r.get(0),
+            )?;
+            tx.execute(
+                "INSERT OR IGNORE INTO prediction_layer (slide_id, layer_id, summary, data, created_by, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![to, layer, summary, bytes, d.created_by, d.created_at, d.updated_at],
+            )?;
         }
         if let Some((state, reason, by, at)) = &data.phi {
             tx.execute(

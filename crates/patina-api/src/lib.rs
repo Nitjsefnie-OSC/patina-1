@@ -191,6 +191,8 @@ pub enum Layer {
     /// What slide QC outlined. Until someone chooses, shown where the
     /// project may be annotated and hidden where it can only be looked at.
     QcOutlines,
+    /// First-class prediction layers (PredictionMap and ScoredPoints) drawn over the slide.
+    Predictions,
 }
 
 /// The viewer as commands see it.
@@ -828,6 +830,14 @@ pub trait Viewer {
     fn notes(&mut self, op: &str, args: &Value) -> Result<Value, String> {
         let _ = (op, args);
         Err("agent notes are not available here".into())
+    }
+
+    /// Run a prediction-layer operation (`list`, `add`, `remove`, `set`,
+    /// `top`, `compare`, `export`; see the `predictions.*` commands) on the
+    /// open slide's prediction layers.
+    fn predictions(&mut self, op: &str, args: &Value) -> Result<Value, String> {
+        let _ = (op, args);
+        Err("prediction layers are not available here".into())
     }
 
     /// The person has finished reading the open slide of a project read

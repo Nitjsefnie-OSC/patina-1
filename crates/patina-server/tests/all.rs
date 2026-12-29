@@ -39,6 +39,8 @@ mod openapi;
 mod personal;
 #[path = "phi_mode.rs"]
 mod phi_mode;
+#[path = "predictions.rs"]
+mod predictions;
 #[path = "public.rs"]
 mod public;
 #[path = "publish.rs"]
