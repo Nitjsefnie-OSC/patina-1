@@ -330,21 +330,21 @@ fn a_map_must_have_a_value_for_each_tile() {
 
 /// The example in the repository, on a real slide. It needs `uv` and, the
 /// first time, the network:
-/// `PATINA_METHOD_SLIDE=guides/slides/demo-slide-1.svs cargo test -p patina-methods -- --ignored`
+/// docs/outside-methods.md has the command.
 #[test]
 #[ignore = "needs uv and a slide"]
 fn the_example_scores_a_real_slide() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../methods/dark-tiles");
     let slide = std::env::var("PATINA_METHOD_SLIDE").expect("PATINA_METHOD_SLIDE");
     let size = |name: &str| std::env::var(name).unwrap().parse::<u64>().unwrap();
-    let method = Method::load(&root.join("methods/dark-tiles")).unwrap();
+    let method = Method::load(&example).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let mut consent = Consent::load(&dir.path().join("methods.json")).unwrap();
     consent.set_enabled(true).unwrap();
     consent.agree(&method).unwrap();
     let request = Request {
         slide: SlideInput {
-            path: root.join(slide).canonicalize().unwrap(),
+            path: slide.into(),
             modality: Modality::Brightfield,
             width: size("PATINA_METHOD_WIDTH"),
             height: size("PATINA_METHOD_HEIGHT"),

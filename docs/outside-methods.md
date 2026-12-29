@@ -109,7 +109,7 @@ cargo test -p patina-methods
 The example on a real slide needs `uv`, and the network the first time:
 
 ```sh
-PATINA_METHOD_SLIDE=guides/slides/demo-slide-1.svs \
+PATINA_METHOD_SLIDE="$PWD/guides/slides/demo-slide-1.svs" \
 PATINA_METHOD_WIDTH=9461 PATINA_METHOD_HEIGHT=5232 \
   cargo test -p patina-methods -- --ignored --nocapture
 ```
