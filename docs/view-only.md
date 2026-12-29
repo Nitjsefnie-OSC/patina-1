@@ -645,6 +645,16 @@ runs. The tile server is deployed only when its image or the files in
 one). It ends by checking the live site (`scripts/check-live.mjs`): the new
 pages are served, and the tile server makes a tile.
 
+### Headers
+
+Every answer tells the browser to take the content type as given, to show the
+site in no other site's frame, to send other sites only the site's address as
+the referrer, and to come back over HTTPS for a year. The Worker adds these to
+what it answers itself (`HEADERS` in `src/worker.js`); `public/_headers` holds
+the same for the files Cloudflare serves without it. Change the two together:
+a test compares them. To show the viewer in a frame on a site of your own,
+take `X-Frame-Options` out and name that site in `frame-ancestors`.
+
 ### Setting it up, start to finish
 
 1. Cloudflare: add the domain, create the R2 bucket `patina-public`, and
