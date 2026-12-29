@@ -22733,7 +22733,11 @@
           },
           "fingerprint": {
             "type": "string",
-            "description": "Content fingerprint (hex FNV-1a 64-bit of the encoded binary)."
+            "description": "Fingerprint of the layer as it is stored (hex FNV-1a 64-bit of the\nencoded binary)."
+          },
+          "content": {
+            "type": "string",
+            "description": "Fingerprint of what it says: its name and values, without its colours\nor who saved it. See [`PredictionLayer::content_fingerprint`]."
           }
         }
       },

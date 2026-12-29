@@ -453,8 +453,13 @@ pub struct PredictionSummary {
     pub display: PredictionDisplay,
     /// Finite `[min, max]` of the active channel (or point scores).
     pub value_range: [f32; 2],
-    /// Content fingerprint (hex FNV-1a 64-bit of the encoded binary).
+    /// Fingerprint of the layer as it is stored (hex FNV-1a 64-bit of the
+    /// encoded binary).
     pub fingerprint: String,
+    /// Fingerprint of what it says: its name and values, without its colours
+    /// or who saved it. See [`PredictionLayer::content_fingerprint`].
+    #[serde(default)]
+    pub content: String,
 }
 
 /// Validate a prediction layer id: 1..=128 ASCII chars from `[A-Za-z0-9._:-]`,
@@ -509,12 +514,41 @@ pub fn slugify_layer_id(name: &str) -> String {
 
 /// Stable 64-bit FNV-1a hex fingerprint for compact prediction bytes.
 pub fn fingerprint(bytes: &[u8]) -> String {
-    let mut h: u64 = 0xcbf29ce484222325;
-    for &b in bytes {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x100000001b3);
+    let mut h = Fnv::default();
+    h.add(bytes);
+    h.hex()
+}
+
+/// Works out a [`fingerprint`] piece by piece.
+struct Fnv(u64);
+
+impl Default for Fnv {
+    fn default() -> Self {
+        Fnv(0xcbf2_9ce4_8422_2325)
     }
-    format!("{h:016x}")
+}
+
+impl Fnv {
+    fn add(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.0 = (self.0 ^ u64::from(b)).wrapping_mul(0x100_0000_01b3);
+        }
+    }
+
+    fn hex(&self) -> String {
+        format!("{:016x}", self.0)
+    }
+}
+
+impl Write for Fnv {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.add(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 }
 
 /// Header JSON stored inside the compact `PPRD` binary format.
@@ -541,50 +575,69 @@ struct WireHeader {
     score_range: [f32; 2],
 }
 
+impl WireHeader {
+    /// The start of a [`PredictionLayer::content_fingerprint`]; the values
+    /// follow. The ranges are left out, as they come from the values.
+    fn content(mut self) -> io::Result<Fnv> {
+        self.provenance = PredictionProvenance::default();
+        self.display = PredictionDisplay::default();
+        self.channel_ranges.clear();
+        self.score_range = [0.0, 1.0];
+        let mut h = Fnv::default();
+        h.add(&serde_json::to_vec(&self).map_err(io::Error::other)?);
+        Ok(h)
+    }
+
+    fn summary(&self, fingerprint: String, content: String) -> PredictionSummary {
+        let ranges = &self.channel_ranges;
+        let ch = self.display.channel.min(ranges.len().saturating_sub(1));
+        PredictionSummary {
+            id: self.id.clone(),
+            name: self.name.clone(),
+            kind: self.kind.clone(),
+            count: self.count,
+            channels: self.channels.clone(),
+            provenance: self.provenance.clone(),
+            display: self.display.clone(),
+            value_range: match self.kind.as_str() {
+                "map" => ranges.get(ch).copied().unwrap_or([0.0, 1.0]),
+                _ => self.score_range,
+            },
+            fingerprint,
+            content,
+        }
+    }
+}
+
 impl PredictionLayer {
     /// A fingerprint of what the layer says (its name and its values), which
-    /// stays the same when only its colours or who saved it differ.
+    /// stays the same when only its colours or who saved it differ. A stored
+    /// layer has it in its summary, so the layer itself need not be read.
     pub fn content_fingerprint(&self) -> String {
-        let bare = PredictionLayer {
-            provenance: PredictionProvenance::default(),
-            display: PredictionDisplay::default(),
-            ..self.clone()
-        };
-        fingerprint(&bare.encode())
+        let (header, classes) = self.header();
+        let mut h = header.content().expect("a header is always JSON");
+        self.payload(&classes, &mut h).expect("nothing to fail");
+        h.hex()
     }
 
     pub fn summary(&self) -> PredictionSummary {
-        let encoded = self.encode();
-        self.summary_with_fingerprint(fingerprint(&encoded))
+        self.summary_with_fingerprint(fingerprint(&self.encode()))
     }
 
     pub fn summary_with_fingerprint(&self, fp: String) -> PredictionSummary {
+        self.header().0.summary(fp, self.content_fingerprint())
+    }
+
+    /// Roughly how much memory its values take, in bytes.
+    pub fn size(&self) -> usize {
         match &self.data {
             PredictionData::Map(m) => {
-                let ch = self.display.channel.min(m.channels.len().saturating_sub(1));
-                PredictionSummary {
-                    id: self.id.clone(),
-                    name: self.name.clone(),
-                    kind: "map".into(),
-                    count: m.tiles.len(),
-                    channels: m.channels.clone(),
-                    provenance: self.provenance.clone(),
-                    display: self.display.clone(),
-                    value_range: m.value_range(ch),
-                    fingerprint: fp,
-                }
+                size_of_val(m.tiles.as_slice()) + size_of_val(m.values.as_slice())
             }
-            PredictionData::Points(p) => PredictionSummary {
-                id: self.id.clone(),
-                name: self.name.clone(),
-                kind: "points".into(),
-                count: p.points.len(),
-                channels: Vec::new(),
-                provenance: self.provenance.clone(),
-                display: self.display.clone(),
-                value_range: p.score_range(),
-                fingerprint: fp,
-            },
+            PredictionData::Points(p) => {
+                let text: usize = p.points.iter().map(|p| p.class.len()).sum();
+                size_of_val(p.points.as_slice()) + text
+            }
         }
     }
 
@@ -641,76 +694,78 @@ impl PredictionLayer {
     pub fn encode_into(&self, out: &mut dyn Write) -> io::Result<()> {
         out.write_all(MAGIC)?;
         out.write_all(&VERSION.to_le_bytes())?;
+        let (header, classes) = self.header();
+        let header = serde_json::to_vec(&header).map_err(io::Error::other)?;
+        out.write_all(&(header.len() as u32).to_le_bytes())?;
+        out.write_all(&header)?;
+        self.payload(&classes, out)
+    }
+
+    /// The header, and for points the number of each one's class in it.
+    fn header(&self) -> (WireHeader, Vec<u32>) {
+        let mut header = WireHeader {
+            id: self.id.clone(),
+            name: self.name.clone(),
+            provenance: self.provenance.clone(),
+            display: self.display.clone(),
+            kind: String::new(),
+            count: 0,
+            channels: Vec::new(),
+            channel_ranges: Vec::new(),
+            class_colors: Vec::new(),
+            point_classes: Vec::new(),
+            point_class_colors: Vec::new(),
+            score_range: [0.0, 1.0],
+        };
+        let mut indices = Vec::new();
         match &self.data {
             PredictionData::Map(m) => {
-                let header = WireHeader {
-                    id: self.id.clone(),
-                    name: self.name.clone(),
-                    provenance: self.provenance.clone(),
-                    display: self.display.clone(),
-                    kind: "map".into(),
-                    count: m.tiles.len(),
-                    channels: m.channels.clone(),
-                    channel_ranges: m.channel_ranges(),
-                    class_colors: m.class_colors.clone(),
-                    point_classes: Vec::new(),
-                    point_class_colors: Vec::new(),
-                    score_range: [0.0, 1.0],
-                };
-                let hbytes = serde_json::to_vec(&header).map_err(io::Error::other)?;
-                out.write_all(&(hbytes.len() as u32).to_le_bytes())?;
-                out.write_all(&hbytes)?;
+                header.kind = "map".into();
+                header.count = m.tiles.len();
+                header.channels.clone_from(&m.channels);
+                header.channel_ranges = m.channel_ranges();
+                header.class_colors.clone_from(&m.class_colors);
+            }
+            PredictionData::Points(p) => {
+                let mut known: HashMap<&str, u32> = HashMap::new();
+                indices.reserve(p.points.len());
+                for pt in &p.points {
+                    indices.push(*known.entry(&pt.class).or_insert_with(|| {
+                        header.point_classes.push(pt.class.clone());
+                        header.point_classes.len() as u32 - 1
+                    }));
+                }
+                header.kind = "points".into();
+                header.count = p.points.len();
+                header.point_class_colors.clone_from(&p.class_colors);
+                header.score_range = p.score_range();
+            }
+        }
+        (header, indices)
+    }
+
+    /// What follows the header.
+    fn payload(&self, classes: &[u32], out: &mut dyn Write) -> io::Result<()> {
+        match &self.data {
+            PredictionData::Map(m) => {
                 out.write_all(&(m.tiles.len() as u32).to_le_bytes())?;
                 out.write_all(&(m.channels.len() as u32).to_le_bytes())?;
                 for t in &m.tiles {
-                    out.write_all(&t.x.to_le_bytes())?;
-                    out.write_all(&t.y.to_le_bytes())?;
-                    out.write_all(&t.w.to_le_bytes())?;
-                    out.write_all(&t.h.to_le_bytes())?;
+                    for v in [t.x, t.y, t.w, t.h] {
+                        out.write_all(&v.to_le_bytes())?;
+                    }
                 }
                 for &v in &m.values {
                     out.write_all(&v.to_le_bytes())?;
                 }
             }
             PredictionData::Points(p) => {
-                let mut class_map: HashMap<&str, u32> = HashMap::new();
-                let mut classes: Vec<String> = Vec::new();
-                let mut indices: Vec<u32> = Vec::with_capacity(p.points.len());
-                for pt in &p.points {
-                    let idx = if let Some(&i) = class_map.get(pt.class.as_str()) {
-                        i
-                    } else {
-                        let i = classes.len() as u32;
-                        class_map.insert(pt.class.as_str(), i);
-                        classes.push(pt.class.clone());
-                        i
-                    };
-                    indices.push(idx);
-                }
-                let header = WireHeader {
-                    id: self.id.clone(),
-                    name: self.name.clone(),
-                    provenance: self.provenance.clone(),
-                    display: self.display.clone(),
-                    kind: "points".into(),
-                    count: p.points.len(),
-                    channels: Vec::new(),
-                    channel_ranges: Vec::new(),
-                    class_colors: Vec::new(),
-                    point_classes: classes,
-                    point_class_colors: p.class_colors.clone(),
-                    score_range: p.score_range(),
-                };
-                let hbytes = serde_json::to_vec(&header).map_err(io::Error::other)?;
-                out.write_all(&(hbytes.len() as u32).to_le_bytes())?;
-                out.write_all(&hbytes)?;
                 out.write_all(&(p.points.len() as u32).to_le_bytes())?;
-                for (pt, idx) in p.points.iter().zip(indices) {
-                    out.write_all(&pt.x.to_le_bytes())?;
-                    out.write_all(&pt.y.to_le_bytes())?;
-                    out.write_all(&pt.score.to_le_bytes())?;
-                    out.write_all(&pt.radius.to_le_bytes())?;
-                    out.write_all(&idx.to_le_bytes())?;
+                for (pt, class) in p.points.iter().zip(classes) {
+                    for v in [pt.x, pt.y, pt.score, pt.radius] {
+                        out.write_all(&v.to_le_bytes())?;
+                    }
+                    out.write_all(&class.to_le_bytes())?;
                 }
             }
         }
@@ -805,30 +860,18 @@ impl PredictionLayer {
         }
     }
 
-    /// Decode only the metadata header into a [`PredictionSummary`], without
-    /// unpacking the float arrays.
+    /// The summary of an encoded layer, without unpacking its values. It goes
+    /// through all of `bytes` for the fingerprints, so a store keeps it beside
+    /// the layer rather than asking for it at every listing.
     pub fn decode_summary(bytes: &[u8]) -> Result<PredictionSummary, String> {
         let mut r = Cursor::new(bytes);
         let header = read_header(&mut r)?;
-        let value_range = if header.kind == "map" {
-            let ch = header
-                .display
-                .channel
-                .min(header.channel_ranges.len().saturating_sub(1));
-            header.channel_ranges.get(ch).copied().unwrap_or([0.0, 1.0])
-        } else {
-            header.score_range
-        };
+        let summary = header.summary(fingerprint(bytes), String::new());
+        let mut content = header.content().map_err(|e| e.to_string())?;
+        content.add(&bytes[r.position() as usize..]);
         Ok(PredictionSummary {
-            id: header.id,
-            name: header.name,
-            kind: header.kind,
-            count: header.count,
-            channels: header.channels,
-            provenance: header.provenance,
-            display: header.display,
-            value_range,
-            fingerprint: fingerprint(bytes),
+            content: content.hex(),
+            ..summary
         })
     }
 
@@ -1348,6 +1391,32 @@ mod tests {
         assert_eq!(m.tile_at(300.0, 300.0), None);
         let grid = m.grid_layout().expect("regular 2x2 grid");
         assert_eq!((grid.cols, grid.rows), (2, 2));
+    }
+
+    #[test]
+    fn a_summary_says_whether_the_content_changed() {
+        for layer in [sample_map(), sample_points()] {
+            let was = PredictionLayer::decode_summary(&layer.encode()).unwrap();
+            assert_eq!(was, layer.summary());
+            assert_eq!(was.content, layer.content_fingerprint());
+
+            let mut seen = layer.clone();
+            seen.display.opacity = 0.1;
+            seen.provenance.created_by = "someone else".into();
+            let now = PredictionLayer::decode_summary(&seen.encode()).unwrap();
+            assert_ne!(now.fingerprint, was.fingerprint);
+            assert_eq!(now.content, was.content);
+
+            let mut other = layer.clone();
+            match &mut other.data {
+                PredictionData::Map(m) => m.values[0] = 0.123,
+                PredictionData::Points(p) => p.points[0].class = "Other".into(),
+            }
+            assert_ne!(other.summary().content, was.content);
+            other = layer;
+            other.name.push('!');
+            assert_ne!(other.summary().content, was.content);
+        }
     }
 
     #[test]

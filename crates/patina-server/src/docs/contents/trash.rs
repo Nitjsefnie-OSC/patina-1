@@ -41,7 +41,7 @@ impl Project {
             t.drop_text(e.payload);
             // Those the slide did not take back.
             let files = [e.thumbnail, e.detections].into_iter().flatten();
-            for file in files.chain(e.predictions.into_values()) {
+            for file in files.chain(e.predictions.into_values().map(|p| p.file)) {
                 t.drop_file(file);
             }
             Ok(out)

@@ -3705,13 +3705,10 @@ impl State {
         let Some(open) = &p.open else {
             return Ok(());
         };
-        let there = crate::loader::block_on(p.store.load_prediction(&p.id, &open.slide, id))
+        let there = crate::loader::block_on(p.store.list_predictions(&p.id, &open.slide))
             .map_err(|e| format!("Could not read prediction layer {id:?}: {e}"))?;
-        let there = there
-            .map(|b| patina_core::PredictionLayer::decode(&b))
-            .transpose()?;
-        let says = |l: &patina_core::PredictionLayer| l.content_fingerprint();
-        if there.as_ref().map(says) == expect.map(says) {
+        let there = there.into_iter().find(|l| l.id == id).map(|l| l.content);
+        if there == expect.map(patina_core::PredictionLayer::content_fingerprint) {
             Ok(())
         } else {
             Err("The prediction layer was changed elsewhere in the meantime".into())

@@ -32,6 +32,8 @@ const CELL_STEPS: usize = 20;
 /// Most of those that keep other cells, with their outlines and
 /// measurements.
 const SWAPPED_STEPS: usize = 3;
+/// Most memory that the prediction layers in the steps may take.
+const LAYER_BYTES: usize = 256 << 20;
 
 /// Changes with the same name less than this many seconds apart, or while
 /// the mouse is down, are one step: a slider moved, a colour picked.
@@ -268,6 +270,7 @@ impl State {
             matches!(w, What::Anatomy { .. })
         });
         keep(&mut h.done, 10, |w| matches!(w, What::Prediction { .. }));
+        keep_layers(&mut h.done, LAYER_BYTES);
         keep(&mut h.done, CELL_STEPS, |w| matches!(w, What::Cells { .. }));
         keep_swapped(&mut h.done);
         if h.done.len() > STEPS {
@@ -807,6 +810,31 @@ fn keep(steps: &mut Vec<Step>, most: usize, kind: fn(&What) -> bool) {
     }
 }
 
+/// Forget the oldest steps on prediction layers until what the others hold
+/// fits in `most` bytes. The last one always stays, however large.
+fn keep_layers(steps: &mut Vec<Step>, most: usize) {
+    let size = |s: &Step| match &s.what {
+        What::Prediction { to, now, .. } => Some(
+            [to, now]
+                .into_iter()
+                .flatten()
+                .map(|l| l.size())
+                .sum::<usize>(),
+        ),
+        _ => None,
+    };
+    let mut held: usize = steps.iter().filter_map(size).sum();
+    let mut left = steps.iter().filter_map(size).count();
+    steps.retain(|s| match size(s) {
+        Some(n) if held > most && left > 1 => {
+            held -= n;
+            left -= 1;
+            false
+        }
+        _ => true,
+    });
+}
+
 /// Keep the last few steps that hold other cells. What was done to the
 /// cells before the oldest can't be taken back once that is gone.
 fn keep_swapped(steps: &mut Vec<Step>) {
@@ -898,4 +926,55 @@ fn look_label(a: &DisplaySettings, b: &DisplaySettings, names: &[String]) -> Str
         _ => "Change brightness and contrast",
     }
     .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use patina_core::prediction::{PredictionData, PredictionLayer, ScoredPoint, ScoredPoints};
+
+    fn step(label: &str, points: usize) -> Step {
+        let point = ScoredPoint {
+            x: 0.0,
+            y: 0.0,
+            score: 1.0,
+            class: String::new(),
+            radius: 0.0,
+        };
+        let layer = PredictionLayer {
+            id: "a".into(),
+            name: "A".into(),
+            provenance: Default::default(),
+            display: Default::default(),
+            data: PredictionData::Points(ScoredPoints {
+                points: vec![point; points],
+                class_colors: Vec::new(),
+            }),
+        };
+        Step {
+            step: 0,
+            label: label.into(),
+            at: 0.0,
+            what: What::Prediction {
+                slide: Weak::<patina_core::synthetic::SyntheticSource>::new(),
+                layer_id: "a".into(),
+                to: None,
+                now: Some(Box::new(layer)),
+            },
+        }
+    }
+
+    #[test]
+    fn steps_on_layers_give_way_to_newer_ones() {
+        let each = size_of::<ScoredPoint>();
+        let labels = |most: usize| {
+            let mut steps = vec![step("old", 10), step("small", 1), step("new", 10)];
+            keep_layers(&mut steps, most * each);
+            steps.into_iter().map(|s| s.label).collect::<Vec<_>>()
+        };
+        assert_eq!(labels(21), ["old", "small", "new"]);
+        assert_eq!(labels(20), ["small", "new"]);
+        assert_eq!(labels(10), ["new"]);
+        assert_eq!(labels(1), ["new"], "the last can always be undone");
+    }
 }

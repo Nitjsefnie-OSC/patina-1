@@ -743,9 +743,9 @@ fn prediction_layers_roundtrip_and_survive_reopen() {
     drop(store);
     let store = LocalStore::open(&path, "tester").unwrap();
     let list = block_on(store.list_predictions(&p, &s)).unwrap();
-    assert_eq!(list.len(), 2);
-    assert_eq!(list[0].id, "mitoses");
-    assert_eq!(list[1].id, "tumour-map");
+    assert_eq!(list, [pts_layer.summary(), map_layer.summary()]);
+    let nonsense = Some(b"not a layer".to_vec());
+    assert!(block_on(store.save_prediction(&p, &s, "mitoses", nonsense)).is_err());
 
     let raw = block_on(store.load_prediction(&p, &s, "tumour-map"))
         .unwrap()
@@ -766,6 +766,7 @@ fn prediction_layers_roundtrip_and_survive_reopen() {
     block_on(store.restore(&p, &trash[0].id)).unwrap();
     let back = block_on(store.list_slides(&p)).unwrap();
     let list = block_on(store.list_predictions(&p, &back[0].id)).unwrap();
-    assert_eq!(list.len(), 1);
-    assert_eq!(list[0].name, "Tumour map");
+    assert_eq!(list, [map_layer.summary()]);
+    let raw = block_on(store.load_prediction(&p, &back[0].id, "tumour-map")).unwrap();
+    assert_eq!(raw, Some(map_layer.encode()));
 }
