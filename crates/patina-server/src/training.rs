@@ -151,7 +151,7 @@ fn open(uri: &str) -> Result<Arc<dyn TileSource>> {
 fn listed(path: &Path) -> Result<(Vec<Entry>, Tag)> {
     let e = |e: String| format!("{}: {e}", path.display());
     let text = std::fs::read_to_string(path).map_err(|x| e(x.to_string()))?;
-    let csv = patina_core::metadata_csv::parse(&text).map_err(e)?;
+    let csv = patina_core::metadata_csv::parse_table(&text).map_err(e)?;
     let column = |name: &str| {
         let mut all = csv.headers.iter();
         all.position(|h| h.trim().eq_ignore_ascii_case(name))

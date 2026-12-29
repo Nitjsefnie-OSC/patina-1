@@ -21,13 +21,25 @@ pub struct Csv {
     pub rows: Vec<Vec<String>>,
 }
 
-/// Parse CSV text: RFC 4180 quoting, a header row, comma, semicolon or tab
-/// separators (whichever the header uses most), and a leading BOM.
+/// Parse CSV text: RFC 4180 quoting, a header row with at least two columns
+/// (for metadata import), comma, semicolon or tab separators (whichever the
+/// header uses most), and a leading BOM.
 pub fn parse(text: &str) -> std::result::Result<Csv, String> {
+    let csv = parse_table(text)?;
+    if csv.headers.len() < 2 {
+        return Err("expected a header row with at least two columns".into());
+    }
+    Ok(csv)
+}
+
+/// Like [`parse`], but allows a single-column header (such as a slide list
+/// with only `uri`).
+pub fn parse_table(text: &str) -> std::result::Result<Csv, String> {
     let text = text.trim_start_matches('\u{feff}');
     let first = text.lines().next().unwrap_or("");
     let sep = [',', '\t', ';']
         .into_iter()
+        .filter(|c| first.contains(*c))
         .max_by_key(|c| first.matches(*c).count())
         .unwrap_or(',');
     let mut records: Vec<Vec<String>> = Vec::new();
@@ -79,8 +91,8 @@ pub fn parse(text: &str) -> std::result::Result<Csv, String> {
         .into_iter()
         .map(|h| h.trim().to_owned())
         .collect();
-    if headers.len() < 2 {
-        return Err("expected a header row with at least two columns".into());
+    if headers.is_empty() || headers.iter().all(String::is_empty) {
+        return Err("the file is empty".into());
     }
     let rows = it
         .map(|mut r| {
@@ -340,5 +352,15 @@ mod tests {
             [("id".into(), "7".into()), ("grade".into(), "2".into())]
         );
         assert!(plan(&csv, &slides, "x.csv", Some("nope")).is_err());
+    }
+
+    #[test]
+    fn single_column_table_parses_while_metadata_import_still_needs_two_columns() {
+        let single = "uri\n/data/a;1.svs\n/data/b.svs\n";
+        let t = parse_table(single).unwrap();
+        assert_eq!(t.headers, ["uri"]);
+        assert_eq!(t.rows, vec![vec!["/data/a;1.svs"], vec!["/data/b.svs"]]);
+        let err = parse(single).unwrap_err();
+        assert!(err.contains("at least two columns"), "{err}");
     }
 }
