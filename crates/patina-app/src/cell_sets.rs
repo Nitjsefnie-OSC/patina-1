@@ -237,8 +237,12 @@ pub fn compared_text(r: &Value) -> Vec<String> {
     let name = |k: &str| r[k].as_str().unwrap_or_default().to_owned();
     let mut lines = vec![
         format!("In both: {}", count("both")),
-        format!("Only in {}: {}", name("current"), count("only_current")),
-        format!("Only in {}: {}", name("kept"), count("only_kept")),
+        format!(
+            "Only in {} (current): {}",
+            name("current"),
+            count("only_current")
+        ),
+        format!("Only in {} (kept): {}", name("kept"), count("only_kept")),
     ];
     let reach = match r["reach_um"].as_f64() {
         Some(um) => format!("{um} µm"),
@@ -268,7 +272,14 @@ pub fn compared_text(r: &Value) -> Vec<String> {
 /// current one) and its new name.
 pub type Renaming = Option<(Option<String>, String)>;
 
-/// The kept sets in the Layers panel. Returns commands to run.
+/// A small button that is told apart from the same one of another set.
+fn button(ui: &mut egui::Ui, text: &str, name: &str) -> egui::Response {
+    let r = ui.small_button(text);
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, name));
+    r
+}
+
+/// The kept sets in the Cells card. Returns commands to run.
 pub fn panel_section(
     ui: &mut egui::Ui,
     sets: &KeptSets,
@@ -297,7 +308,7 @@ pub fn panel_section(
                 {
                     run.push(("cell-sets.keep", json!({})));
                 }
-                if ui.small_button("Rename").clicked() {
+                if button(ui, "Rename", &format!("Rename {name}, current")).clicked() {
                     *renaming = Some((None, name.to_owned()));
                 }
             });
@@ -314,8 +325,12 @@ pub fn panel_section(
             .show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     let mut on = s["visible"] == true;
-                    if ui
-                        .checkbox(&mut on, "")
+                    let show = ui.checkbox(&mut on, "");
+                    show.widget_info(|| {
+                        let name = format!("Show {name}");
+                        egui::WidgetInfo::selected(egui::accesskit::Role::CheckBox, true, on, name)
+                    });
+                    if show
                         .on_hover_text("Show its outlines over the current cells")
                         .changed()
                     {
@@ -335,8 +350,7 @@ pub fn panel_section(
                 }
                 ui.horizontal_wrapped(|ui| {
                     if editable
-                        && ui
-                            .small_button("Switch to this")
+                        && button(ui, "Switch to this", &format!("Switch to {name}"))
                             .on_hover_text(
                                 "Measure, classify and explore these cells. The current ones are kept as a set",
                             )
@@ -344,14 +358,14 @@ pub fn panel_section(
                     {
                         run.push(("cell-sets.use", json!({ "id": id })));
                     }
-                    if !v["current"].is_null() && ui.small_button("Compare").clicked() {
+                    if !v["current"].is_null() && button(ui, "Compare", &format!("Compare {name} with the current cells")).clicked() {
                         run.push(("cell-sets.compare", json!({ "id": id })));
                     }
                     if editable {
-                        if ui.small_button("Rename").clicked() {
+                        if button(ui, "Rename", &format!("Rename {name}")).clicked() {
                             *renaming = Some((Some(id.to_owned()), name.to_owned()));
                         }
-                        if ui.small_button("Remove").clicked() {
+                        if button(ui, "Remove", &format!("Remove {name}")).clicked() {
                             run.push(("cell-sets.remove", json!({ "id": id })));
                         }
                     }
@@ -454,7 +468,7 @@ impl Extension for CellSetCommands {
             "cell-sets.keep",
             "Keep a copy of the cells",
             &[],
-            json!({ "name": { "type": "string", "description": "What to call it (default: the name of the current cells)" } }),
+            json!({ "name": { "type": "string", "description": "What to call it (default: the name of the current cells, with \"copy\")" } }),
             "Keep the current cells as they are now, with their classes and measurements, as a set beside the current ones. With Undo.",
             true,
         );

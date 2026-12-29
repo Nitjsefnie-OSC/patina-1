@@ -79,7 +79,18 @@ pub fn replaced(cells: &Detections, region: &Region, by: Option<&str>) -> Vec<us
     if runs.iter().all(|(run, _)| same(*run)) {
         return Vec::new();
     }
+    // A model's own cells give way to its newer ones, as ever.
+    let own: Vec<(u64, u64)> = cells
+        .runs
+        .iter()
+        .filter(|r| same(Some(r)))
+        .filter_map(|r| Some((r["ids"][0].as_u64()?, r["ids"][1].as_u64()?)))
+        .collect();
+    let id = |i: usize| cells.items()[i].id;
     inside
+        .into_iter()
+        .filter(|&i| !own.iter().any(|(a, b)| (*a..=*b).contains(&id(i))))
+        .collect()
 }
 
 /// Whether `kept` has all of these `cells` as they are, with their
@@ -367,7 +378,9 @@ mod tests {
         };
         run(&mut d, "B", [0.0, 0.0, 100.0, 100.0], &[(12.0, 12.0)]);
         let lost = replaced(&d, &rect(ALL), Some("B"));
-        assert_eq!(lost.len(), 2, "one of A is still there");
+        assert_eq!(lost.len(), 1, "one of A is still there");
+        assert!(holds(kept, &d, &lost));
+        let lost = replaced(&d, &rect(ALL), Some("A"));
         assert!(!holds(kept, &d, &lost), "B's cell isn't kept anywhere");
         let old: Vec<usize> = (0..2).filter(|&i| d.items()[i].id == 1).collect();
         assert!(holds(kept, &d, &old));

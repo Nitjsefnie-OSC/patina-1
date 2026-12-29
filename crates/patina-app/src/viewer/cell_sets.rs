@@ -58,7 +58,8 @@ impl State {
                 if current.is_empty() {
                     return Err("there are no cells on this slide to keep".into());
                 }
-                let name = text("name").unwrap_or_else(|_| cell_sets::name_of(current));
+                let name = text("name")
+                    .unwrap_or_else(|_| format!("{}, copy", cell_sets::name_of(current)));
                 let layer = self.kept_layer(current, &name);
                 let label = format!("Keep a copy as {}", layer.name);
                 self.change_sets(label, vec![SetChange::new(layer)], None)?;

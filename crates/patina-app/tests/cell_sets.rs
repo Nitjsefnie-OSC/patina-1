@@ -175,7 +175,7 @@ fn sets_are_switched_renamed_compared_and_undone() {
     run(&mut h, "cell-sets.keep", json!({}));
     assert_eq!(
         sets(&mut h),
-        named(&[("Model B", 2), ("First", 3), ("Model B", 2)])
+        named(&[("Model B", 2), ("First", 3), ("Model B, copy", 2)])
     );
     let ids = run(&mut h, "cell-sets.list", json!({}));
     let copy = ids["kept"][1]["id"].clone();
@@ -245,15 +245,18 @@ fn the_panel_lists_the_sets() {
         "cell-sets.add",
         json!({ "name": "Model A", "cells": cells }),
     );
-    run(&mut h, "view.task", json!({ "task": "cells" }));
+    h.get_by_label("Cells").click();
     settle(&mut h);
     let _ = h.get_by_label("Sets of cells");
-    h.get_by_label("Switch to this").click();
+    h.get_by_label("Switch to Model A").click();
     settle(&mut h);
     assert_eq!(sets(&mut h), named(&[("Model A", 2)]));
     h.get_by_label("Keep a copy").click();
     settle(&mut h);
-    h.get_by_label("Compare").click();
+    h.get_by_label_contains("with the current cells").click();
     settle(&mut h);
     let _ = h.get_by_label("In both: 2 cells");
+    if let Some(to) = std::env::var_os("PATINA_LOOK") {
+        h.render().unwrap().save(to).unwrap();
+    }
 }

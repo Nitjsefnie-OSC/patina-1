@@ -11203,6 +11203,21 @@ impl ViewerApp {
         }
     }
 
+    /// The sets of cells kept beside the current ones, in the Cells card.
+    fn kept_cell_sets(&mut self, ui: &mut egui::Ui) {
+        let st = &mut self.state;
+        let Some(s) = &st.slide else { return };
+        let access = st.project.as_ref().map(|p| &p.access);
+        let editable = access.is_none_or(|a| a.allows(patina_core::Action::Annotate));
+        self.pending.extend(crate::cell_sets::panel_section(
+            ui,
+            &s.cell_sets,
+            &s.detections,
+            &mut st.renaming_set,
+            editable,
+        ));
+    }
+
     /// The slide's layers, each with its legend, in the task card.
     fn layer_cards(&mut self, ui: &mut egui::Ui, show: annotate::Show) {
         let st = &mut self.state;
@@ -11282,13 +11297,6 @@ impl ViewerApp {
             .project
             .as_ref()
             .is_none_or(|p| p.access.allows(patina_core::Action::Annotate));
-        self.pending.extend(crate::cell_sets::panel_section(
-            ui,
-            &s.cell_sets,
-            &s.detections,
-            &mut st.renaming_set,
-            editable,
-        ));
         if !s.predictions.is_empty() {
             let all_on = !st.hidden.contains(&Layer::Predictions);
             for act in crate::predictions::panel_section(ui, &s.predictions, all_on, editable) {
