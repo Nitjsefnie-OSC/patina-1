@@ -711,6 +711,12 @@ requests and no others:
   `public_site`;
 - `/theme/`, for the page that says why a sign-in was refused.
 
+`e2e/accounts/two-people.mjs` signs two people in on a real server behind the
+real Worker and has one ask for everything of the other's: every address the
+server describes under a project, and each change the site passes on. Run it
+after changing what `src/accounts.js` sends on, or who may do what on the
+server.
+
 `scripts/gcp-accounts.mjs` sets such a server up on Google Cloud, and brings
 it up to date: one copy on Cloud Run that stops when nobody uses it, records in
 Firestore, files in a private bucket, secrets in Secret Manager. The server runs
