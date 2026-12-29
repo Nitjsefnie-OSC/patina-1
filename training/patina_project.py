@@ -66,8 +66,9 @@ class Patina:
         except urllib.error.HTTPError as e:
             said = e.read().decode(errors="replace")
             try:
-                said = json.loads(said)["error"]
-            except (ValueError, KeyError, TypeError):
+                error = json.loads(said)
+                said = error.get("message") or error["error"]
+            except (ValueError, KeyError, TypeError, AttributeError):
                 pass
             raise PatinaError(f"{said} ({e.code})") from None
         return json.loads(text) if text else None

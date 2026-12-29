@@ -1212,6 +1212,9 @@ pub(crate) struct State {
     pending_measurements: Option<PendingMeasurements>,
     #[cfg(target_arch = "wasm32")]
     pending_predictions: Option<PendingPredictions>,
+    /// When the slide's prediction layers were last looked up.
+    #[cfg(target_arch = "wasm32")]
+    predictions_poll_at: f64,
     /// The measure dialog, when open.
     measure_dialog: Option<crate::multiplex_ui::MeasureDraft>,
     /// The gating panel's view state.
@@ -3742,6 +3745,25 @@ impl State {
                 Err(e) => log::warn!("prediction layer {}: {e}", sum.id),
             }
         }
+    }
+
+    /// A tab hears of what others save only once it joined the viewer relay,
+    /// so it also looks every [`SYNC_EVERY`] seconds, as for annotations.
+    #[cfg(target_arch = "wasm32")]
+    fn poll_saved_predictions(&mut self, now: f64) {
+        let may = |p: &crate::project::Session| {
+            p.is_remote() && p.access.allows(patina_core::Action::Annotate)
+        };
+        if self.pending_predictions.is_some()
+            || now - self.predictions_poll_at < SYNC_EVERY
+            || !self.project.as_ref().is_some_and(may)
+        {
+            return;
+        }
+        self.predictions_poll_at = now;
+        self.sync_predictions();
+        self.ctx
+            .request_repaint_after(std::time::Duration::from_secs_f64(SYNC_EVERY));
     }
 
     /// The same in the browser, where they are fetched while the page goes on.
@@ -7271,6 +7293,8 @@ impl ViewerApp {
                 pending_measurements: None,
                 #[cfg(target_arch = "wasm32")]
                 pending_predictions: None,
+                #[cfg(target_arch = "wasm32")]
+                predictions_poll_at: 0.0,
                 measure_dialog: None,
                 gating_ui: Default::default(),
                 explore_ui: Default::default(),
@@ -14012,6 +14036,8 @@ impl eframe::App for ViewerApp {
             self.state.fit_detection_panels(false);
         }
         self.state.sync_annotations(now);
+        #[cfg(target_arch = "wasm32")]
+        self.state.poll_saved_predictions(now);
         #[cfg(not(target_arch = "wasm32"))]
         self.state.sync_here(now);
         if self
