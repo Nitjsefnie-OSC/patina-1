@@ -517,8 +517,12 @@ pub fn paint(
     }
 
     if !tooltip_lines.is_empty()
-        && let Some(pos) = hover
+        && let Some(mut pos) = hover
     {
+        if pinned.is_some() {
+            // Below the ring in the middle, not over what it points at.
+            pos.y += ((f64::from(POINT_RADIUS) * vp.zoom) as f32).min(80.0);
+        }
         paint_tooltip(painter, canvas, pos, &tooltip_lines);
     }
 }
