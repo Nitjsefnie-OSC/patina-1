@@ -513,7 +513,8 @@ pub fn paint(
         }
         // At the top, because the cells' colour bar is at the bottom.
         let o = clear.left_top() + EVec2::new(12.0, 12.0);
-        paint_color_bar(painter, o, &title, cmap, range);
+        let most = (clear.width() - 40.0).clamp(148.0, 320.0);
+        paint_color_bar(painter, o, most, &title, cmap, range);
     }
 
     if !tooltip_lines.is_empty()
@@ -634,15 +635,24 @@ fn paint_points(
     }
 }
 
-fn paint_color_bar(painter: &egui::Painter, o: Pos2, title: &str, cmap: ColorMap, range: [f32; 2]) {
+/// `most` is the widest the title may be; a longer one takes more lines.
+fn paint_color_bar(
+    painter: &egui::Painter,
+    o: Pos2,
+    most: f32,
+    title: &str,
+    cmap: ColorMap,
+    range: [f32; 2],
+) {
     let w: f32 = 148.0;
     let font = egui::FontId::proportional(11.0);
-    let title_g = painter.layout_no_wrap(title.to_owned(), font.clone(), tokens::TEXT);
+    let title_g = painter.layout(title.to_owned(), font.clone(), tokens::TEXT, most);
+    let below = 9.0 + title_g.size().y;
     let width = w.max(title_g.size().x) + 16.0;
-    let bg = ERect::from_min_size(o, EVec2::new(width, 46.0));
+    let bg = ERect::from_min_size(o, EVec2::new(width, below + 24.0));
     painter.rect_filled(bg, 4.0, tokens::BG_RAISED.gamma_multiply(0.92));
     painter.galley(o + EVec2::new(8.0, 6.0), title_g, tokens::TEXT);
-    let bar = ERect::from_min_size(o + EVec2::new(8.0, 22.0), EVec2::new(w, 8.0));
+    let bar = ERect::from_min_size(o + EVec2::new(8.0, below), EVec2::new(w, 8.0));
     let steps = 24usize;
     let sw = bar.width() / steps as f32;
     for i in 0..steps {
@@ -676,7 +686,8 @@ fn paint_color_bar(painter: &egui::Painter, o: Pos2, title: &str, cmap: ColorMap
 fn paint_tooltip(painter: &egui::Painter, canvas: ERect, pos: Pos2, lines: &[String]) {
     let font = egui::FontId::proportional(12.0);
     let text = lines.join("\n");
-    let galley = painter.layout_no_wrap(text, font, tokens::TEXT);
+    let most = (canvas.width() - 30.0).clamp(100.0, 420.0);
+    let galley = painter.layout(text, font, tokens::TEXT, most);
     let size = galley.size() + EVec2::new(14.0, 10.0);
     let mut origin = pos + EVec2::new(14.0, 14.0);
     if origin.x + size.x > canvas.right() - 8.0 {
