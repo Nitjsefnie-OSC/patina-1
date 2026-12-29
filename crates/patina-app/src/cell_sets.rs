@@ -256,7 +256,7 @@ pub fn compared_text(r: &Value) -> Vec<String> {
     }
     if n("left_out") > 0 {
         lines.push(format!(
-            "{} outside the area both models looked at left out",
+            "{} left out: outside the area searched for both sets",
             count("left_out")
         ));
     } else if r["area_known"] == false {
@@ -525,7 +525,7 @@ impl Extension for CellSetCommands {
                 "reach_um": { "type": "number", "description": "Most distance between the centres of the same cell, in µm (default 3)" },
                 "select": { "type": "string", "enum": ["both", "only_current"], "description": "Also select these of the current cells" },
             }),
-            "Compare the current cells with a kept set: how many cells both have, how many only one has, and how their classes agree on the shared ones. Cells are paired by how close their centres are, only in the area both models looked at when that is recorded. It says nothing about the outlines, and neither set is the truth.",
+            "Compare the current cells with a kept set: how many cells both have, how many only one has, and how their classes agree on the shared ones. Cells are paired by how close their centres are, only in the area searched for both sets when that is recorded. It says nothing about the outlines, and neither set is the truth.",
             false,
         );
     }

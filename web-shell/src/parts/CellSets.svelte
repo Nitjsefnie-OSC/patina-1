@@ -34,7 +34,7 @@
       `Counted as the same cell when the centres are at most ${reach} apart. Neither set is the truth.`,
       r.kappa != null && `Classes of the shared cells: Cohen's kappa ${r.kappa.toFixed(2)}`,
       r.left_out > 0
-        ? `${cells(r.left_out)} outside the area both models looked at left out`
+        ? `${cells(r.left_out)} left out: outside the area searched for both sets`
         : !r.area_known && "Where cells were looked for isn't recorded for both, so all cells are compared",
     ].filter(Boolean);
   }

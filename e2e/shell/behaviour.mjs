@@ -707,10 +707,10 @@ const BEHAVIOURS = [
       const sets = () => t.page.evaluate(() => window.patina.page().slide.cell_sets);
       const undoes = (what) => t.until(`Undo is for ${what}`, async () => new RegExp(what).test((await t.look()).undo), 60000);
       const kept = t.page.getByRole("list", { name: "Kept sets of cells" });
+      await t.task("Cells");
       await act("analysis.detect", { rect: [20000, 15000, 1500, 1000] });
       await undoes("^Find");
       const { cells } = await t.look();
-      await t.task("Cells");
       const model = (await sets()).current.name;
 
       await t.button("Keep a copy").click();
@@ -735,7 +735,10 @@ const BEHAVIOURS = [
       await t.until("the first cells are the current ones", async () => (await t.look()).cells === cells);
       await kept.getByText(model).waitFor();
       await t.reload();
-      await t.until("they still are when the page is loaded again", async () => (await t.look()).cells === cells && (await sets()).current.name === "First pass", 20000);
+      await t.until("they still are when the page is loaded again", async () => {
+        const { current } = await sets();
+        return current.name === "First pass" && current.cells === cells;
+      }, 20000);
       await t.task("Cells");
       await t.button(`Remove ${model}`).click();
       await kept.waitFor({ state: "detached" });
