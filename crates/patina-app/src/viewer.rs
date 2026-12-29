@@ -477,6 +477,8 @@ struct OpenSlide {
     annotations: Annotations,
     /// Detected nuclei and cells with their measurements.
     detections: Detections,
+    /// First-class prediction layers (score maps and scored points).
+    predictions: crate::predictions::PredictionState,
     /// Explore plots and density layers (view state, not saved).
     explore: patina_core::explore::ExploreState,
     blackout: crate::blackout::Blackout,
@@ -537,6 +539,7 @@ impl OpenSlide {
             views: Vec::new(),
             annotations: Annotations::new(actions::id_seed()),
             detections: Detections::new(),
+            predictions: Default::default(),
             explore: Default::default(),
             blackout: Default::default(),
             differ: Default::default(),
@@ -921,6 +924,24 @@ struct PendingMeasurements {
     result: Option<std::rc::Rc<std::cell::RefCell<Option<FetchedDetections>>>>,
 }
 
+/// The open slide's saved prediction layers, fetched asynchronously in the
+/// browser build so the slide renders without waiting for them.
+#[cfg(target_arch = "wasm32")]
+struct FetchedPredictions {
+    /// Every layer the slide has.
+    all: Vec<patina_core::PredictionSummary>,
+    /// Those that are new here, with their stored fingerprints.
+    new: Vec<(patina_core::PredictionLayer, String)>,
+}
+
+#[cfg(target_arch = "wasm32")]
+struct PendingPredictions {
+    slide: String,
+    /// The layers' generation here when they were asked for.
+    generation: u64,
+    result: std::rc::Rc<std::cell::RefCell<Option<Result<FetchedPredictions, String>>>>,
+}
+
 pub(crate) struct State {
     ctx: egui::Context,
     history: history::History,
@@ -985,6 +1006,8 @@ pub(crate) struct State {
     /// whether opening one leaves the other open (`series.open` with
     /// `show`; only in shell mode).
     series_show: crate::series::Show,
+    /// The project the open series was opened from; none for one from disk.
+    series_project: Option<String>,
     series_keep: bool,
     /// What the wheel, a drag and a swipe do over any series opened here.
     series_gestures: crate::series::Gestures,
@@ -1189,6 +1212,11 @@ pub(crate) struct State {
     pending_genes: Option<PendingGenes>,
     #[cfg(target_arch = "wasm32")]
     pending_measurements: Option<PendingMeasurements>,
+    #[cfg(target_arch = "wasm32")]
+    pending_predictions: Option<PendingPredictions>,
+    /// When the slide's prediction layers were last looked up.
+    #[cfg(target_arch = "wasm32")]
+    predictions_poll_at: f64,
     /// The measure dialog, when open.
     measure_dialog: Option<crate::multiplex_ui::MeasureDraft>,
     /// The gating panel's view state.
@@ -1412,6 +1440,25 @@ impl State {
             s.detections = d;
             s.follow_names();
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Ok(summaries) = crate::loader::block_on(store.list_predictions(&id, &slide)) {
+            for sum in summaries {
+                match crate::loader::block_on(store.load_prediction(&id, &slide, &sum.id)) {
+                    Ok(Some(bytes)) => match patina_core::PredictionLayer::decode(&bytes) {
+                        Ok(layer) => {
+                            s.predictions.absorb(layer, sum.fingerprint);
+                        }
+                        Err(e) => {
+                            log::warn!("could not decode prediction layer {}: {e}", sum.id);
+                        }
+                    },
+                    Ok(None) => {}
+                    Err(e) => {
+                        log::warn!("could not load prediction layer {}: {e}", sum.id);
+                    }
+                }
+            }
+        }
         match notes {
             Ok(Some(json)) => match patina_core::notes::NoteSet::decode(&json) {
                 Ok(set) => s.notes.set = set,
@@ -1494,6 +1541,10 @@ impl State {
         }
         #[cfg(target_arch = "wasm32")]
         {
+            self.pending_predictions = self
+                .project
+                .as_ref()
+                .map(|p| self.fetch_predictions(p.store.clone(), p.id.clone(), slide.clone()));
             self.pending_measurements =
                 later
                     .as_ref()
@@ -1814,6 +1865,7 @@ impl State {
             &self.ctx,
         )?;
         self.show_series(view);
+        self.series_project = None;
         Ok(())
     }
 
@@ -1870,6 +1922,7 @@ impl State {
                 "the browser opens series from the server only (project and study), not {path}"
             ));
         }
+        self.series_project = text("project").map(str::to_owned);
         Ok(())
     }
 
@@ -2679,6 +2732,7 @@ impl State {
                 "annotations" => self.ann_pushed = true,
                 "notes" => self.notes_pushed = true,
                 "detections" => self.detections_saved_elsewhere(c.fingerprint, now),
+                "predictions" => self.sync_predictions(),
                 _ => {}
             }
         }
@@ -3553,6 +3607,193 @@ impl State {
         }
     }
 
+    /// Start fetching `slide`'s saved prediction layers in the browser build.
+    #[cfg(target_arch = "wasm32")]
+    fn fetch_predictions(
+        &self,
+        store: Arc<dyn patina_core::ProjectStore>,
+        project: patina_core::ProjectId,
+        slide: String,
+    ) -> PendingPredictions {
+        let result = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let (out, ctx, slide_id) = (result.clone(), self.ctx.clone(), slide.clone());
+        let open = self.open_project_slide_id().as_ref() == Some(&slide);
+        let here = self.slide.as_ref().filter(|_| open).map(|s| &s.predictions);
+        let have = here.map_or_else(Vec::new, |p| p.stored());
+        let generation = here.map_or(0, |p| p.generation);
+        wasm_bindgen_futures::spawn_local(async move {
+            let loaded: Result<FetchedPredictions, String> = async {
+                let all = match store.list_predictions(&project, &slide_id).await {
+                    Ok(list) => list,
+                    Err(patina_core::PatinaError::NotFound(_))
+                    | Err(patina_core::PatinaError::Unsupported(_)) => Vec::new(),
+                    Err(e) => return Err(e.to_string()),
+                };
+                let mut new = Vec::new();
+                for s in &all {
+                    if have.contains(&s.fingerprint) {
+                        continue;
+                    }
+                    match store.load_prediction(&project, &slide_id, &s.id).await {
+                        Ok(Some(bytes)) => match patina_core::PredictionLayer::decode(&bytes) {
+                            Ok(layer) => new.push((layer, s.fingerprint.clone())),
+                            Err(e) => log::warn!("could not decode prediction {}: {e}", s.id),
+                        },
+                        Ok(None) => {}
+                        Err(e) => log::warn!("could not load prediction {}: {e}", s.id),
+                    }
+                }
+                Ok(FetchedPredictions { all, new })
+            }
+            .await;
+            *out.borrow_mut() = Some(loaded);
+            ctx.request_repaint();
+        });
+        PendingPredictions {
+            slide,
+            generation,
+            result,
+        }
+    }
+
+    /// Take in prediction layers that have arrived for the open slide.
+    #[cfg(target_arch = "wasm32")]
+    fn poll_predictions(&mut self) {
+        let Some(pending) = &self.pending_predictions else {
+            return;
+        };
+        let Some(result) = pending.result.borrow_mut().take() else {
+            return;
+        };
+        let (slide, generation) = (pending.slide.clone(), pending.generation);
+        self.pending_predictions = None;
+        if self.open_project_slide_id() != Some(slide) {
+            return;
+        }
+        // Something changed here while they were on their way: ask again.
+        let now = self.slide.as_ref().map(|s| s.predictions.generation);
+        if result.is_ok() && now != Some(generation) {
+            self.sync_predictions();
+            return;
+        }
+        let Some(s) = &mut self.slide else { return };
+        match result {
+            Ok(found) => {
+                s.predictions.keep(&found.all);
+                for (layer, stored) in found.new {
+                    s.predictions.absorb(layer, stored);
+                }
+            }
+            Err(e) => {
+                log::warn!("could not read prediction layers: {e}");
+            }
+        }
+    }
+
+    /// Refuse to go on if layer `id` was saved elsewhere since this window
+    /// read it: what is shown here is no longer what would be lost.
+    fn prediction_as_shown(&self, id: &str) -> Result<(), String> {
+        let shown = self.slide.as_ref().and_then(|s| s.predictions.get(id));
+        self.prediction_is(id, shown.map(|e| &e.layer))
+    }
+
+    /// Refuse to go on unless the store has layer `id` as `expect`.
+    pub(super) fn prediction_is(
+        &self,
+        id: &str,
+        expect: Option<&patina_core::PredictionLayer>,
+    ) -> Result<(), String> {
+        let Some(p) = &self.project else {
+            return Ok(());
+        };
+        let Some(open) = &p.open else {
+            return Ok(());
+        };
+        let there = crate::loader::block_on(p.store.list_predictions(&p.id, &open.slide))
+            .map_err(|e| format!("Could not read prediction layer {id:?}: {e}"))?;
+        let there = there.into_iter().find(|l| l.id == id).map(|l| l.content);
+        if there == expect.map(patina_core::PredictionLayer::content_fingerprint) {
+            Ok(())
+        } else {
+            Err("The prediction layer was changed elsewhere in the meantime".into())
+        }
+    }
+
+    /// The open slide's prediction layers changed on the server: read the
+    /// ones that are new here, and take away those that are gone.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn sync_predictions(&mut self) {
+        let Some(p) = &self.project else { return };
+        let Some(open) = &p.open else { return };
+        let Some(s) = &mut self.slide else { return };
+        let list = match crate::loader::block_on(p.store.list_predictions(&p.id, &open.slide)) {
+            Ok(list) => list,
+            Err(e) => return log::warn!("prediction layers: {e}"),
+        };
+        s.predictions.keep(&list);
+        for sum in list {
+            if s.predictions.has(&sum) {
+                continue;
+            }
+            match crate::loader::block_on(p.store.load_prediction(&p.id, &open.slide, &sum.id)) {
+                Ok(Some(bytes)) => match patina_core::PredictionLayer::decode(&bytes) {
+                    Ok(layer) => {
+                        s.predictions.absorb(layer, sum.fingerprint);
+                    }
+                    Err(e) => log::warn!("prediction layer {}: {e}", sum.id),
+                },
+                Ok(None) => {}
+                Err(e) => log::warn!("prediction layer {}: {e}", sum.id),
+            }
+        }
+    }
+
+    /// A tab hears of what others save only once it joined the viewer relay,
+    /// so it also looks every [`SYNC_EVERY`] seconds, as for annotations.
+    #[cfg(target_arch = "wasm32")]
+    fn poll_saved_predictions(&mut self, now: f64) {
+        let may = |p: &crate::project::Session| {
+            p.is_remote() && p.access.allows(patina_core::Action::Annotate)
+        };
+        if self.pending_predictions.is_some()
+            || now - self.predictions_poll_at < SYNC_EVERY
+            || !self.project.as_ref().is_some_and(may)
+        {
+            return;
+        }
+        self.predictions_poll_at = now;
+        self.sync_predictions();
+        self.ctx
+            .request_repaint_after(std::time::Duration::from_secs_f64(SYNC_EVERY));
+    }
+
+    /// The same in the browser, where they are fetched while the page goes on.
+    #[cfg(target_arch = "wasm32")]
+    fn sync_predictions(&mut self) {
+        self.pending_predictions = self.project.as_ref().and_then(|p| {
+            let slide = p.open.as_ref()?.slide.clone();
+            Some(self.fetch_predictions(p.store.clone(), p.id.clone(), slide))
+        });
+    }
+
+    /// Persist a prediction layer (or remove it when `layer` is `None`) to the
+    /// open project slide's store, if the slide belongs to a project.
+    pub(super) fn save_prediction_to_store(
+        &self,
+        layer_id: &str,
+        layer: Option<&patina_core::PredictionLayer>,
+    ) -> Result<(), String> {
+        let Some(p) = &self.project else {
+            return Ok(());
+        };
+        let Some(open) = &p.open else {
+            return Ok(());
+        };
+        let data = layer.map(patina_core::PredictionLayer::encode);
+        crate::loader::block_on(p.store.save_prediction(&p.id, &open.slide, layer_id, data))
+            .map_err(|e| format!("Could not save prediction layer {layer_id:?}: {e}"))
+    }
+
     fn poll_embed(&mut self) {
         let Some(run) = &mut self.embed else {
             return;
@@ -3954,6 +4195,7 @@ impl State {
                 serde_json::Value::Null
             },
         });
+        state["predictions"] = serde_json::json!(s.predictions.list_json());
         // The part of the canvas no card or page panel covers.
         let r = self.clear();
         state["clear"] = serde_json::json!([r.min.x, r.min.y, r.max.x, r.max.y]);
@@ -5152,6 +5394,270 @@ impl Viewer for State {
             self.transcripts.hide(&hidden);
         }
         Ok(self.transcripts.status())
+    }
+
+    fn predictions(&mut self, op: &str, args: &Value) -> Result<Value, String> {
+        use patina_core::prediction::{PredictionData, PredictionLayer};
+
+        match op {
+            "list" => {
+                let s = self.slide.as_ref().ok_or("no slide open")?;
+                Ok(serde_json::json!({
+                    "layers": s.predictions.list_json(),
+                    "visible": !self.hidden.contains(&Layer::Predictions),
+                }))
+            }
+            "add" => {
+                let mut layer = PredictionLayer::from_json(args, None)?;
+                if layer.provenance.created_by.is_empty() {
+                    layer.provenance.created_by = self.actor();
+                }
+                if layer.provenance.created_at.is_empty()
+                    && let Some(ts) = self.now()
+                {
+                    layer.provenance.created_at = ts;
+                }
+                layer.provenance.reviewed = false;
+                let s = self.slide.as_ref().ok_or("no slide open")?;
+                if let Some(e) = s.predictions.get(&layer.id)
+                    && e.layer.name != layer.name
+                {
+                    return Err(format!(
+                        "the slide has a prediction layer {:?} under the id {:?} already: give this one another name",
+                        e.layer.name, layer.id
+                    ));
+                }
+                self.save_prediction_to_store(&layer.id, Some(&layer))?;
+                let id = layer.id.clone();
+                let label = format!("Add prediction {}", layer.name);
+                let after = layer.clone();
+                let (before, summary) = {
+                    let s = self.slide.as_mut().expect("checked");
+                    let before = s.predictions.upsert(layer);
+                    let summary = s
+                        .predictions
+                        .get(&id)
+                        .expect("just inserted")
+                        .summary_json();
+                    (before, summary)
+                };
+                self.hidden.remove(&Layer::Predictions);
+                self.remember_prediction(label, id, before, Some(after));
+                self.ctx.request_repaint();
+                Ok(summary)
+            }
+            "remove" => {
+                let id = args["id"].as_str().ok_or("missing prediction layer id")?;
+                if self
+                    .slide
+                    .as_ref()
+                    .and_then(|s| s.predictions.get(id))
+                    .is_none()
+                {
+                    return Err(format!("no prediction layer {id:?}"));
+                }
+                self.prediction_as_shown(id)?;
+                self.save_prediction_to_store(id, None)?;
+                let before = self
+                    .slide
+                    .as_mut()
+                    .expect("checked")
+                    .predictions
+                    .remove(id)
+                    .expect("checked");
+                let label = format!("Remove prediction {}", before.name);
+                self.remember_prediction(label, id.to_owned(), Some(before), None);
+                self.ctx.request_repaint();
+                Ok(serde_json::json!({ "removed": id }))
+            }
+            "set" => {
+                let id = args["id"].as_str().ok_or("missing prediction layer id")?;
+                let s = self.slide.as_mut().ok_or("no slide open")?;
+                let entry = s
+                    .predictions
+                    .get_mut(id)
+                    .ok_or_else(|| format!("no prediction layer {id:?}"))?;
+                crate::predictions::apply_set(entry, args)?;
+                let summary = entry.summary_json();
+                s.predictions.bump();
+                self.ctx.request_repaint();
+                Ok(summary)
+            }
+            "top" => {
+                let id = args["id"].as_str().ok_or("missing prediction layer id")?;
+                let limit = args["limit"].as_u64().unwrap_or(20).clamp(1, 200) as usize;
+                let jump_idx = args["index"].as_u64().map(|n| n as usize);
+                let clear = self.clear();
+                let s = self.slide.as_mut().ok_or("no slide open")?;
+                let entry = s
+                    .predictions
+                    .get_mut(id)
+                    .ok_or_else(|| format!("no prediction layer {id:?}"))?;
+                type JumpTarget = (f64, f64, f64, f64, Value);
+                let ranked = entry.ranked();
+                // Where one is, and what to say about it.
+                let data = &entry.layer.data;
+                let place = |rank: usize| -> JumpTarget {
+                    let (i, val) = ranked[rank];
+                    match data {
+                        PredictionData::Map(m) => {
+                            let t = &m.tiles[i];
+                            let [cx, cy] = t.center();
+                            let info = serde_json::json!({
+                                "rank": rank,
+                                "index": i,
+                                "value": val,
+                                "x": t.x,
+                                "y": t.y,
+                                "w": t.w,
+                                "h": t.h,
+                            });
+                            (cx, cy, f64::from(t.w), f64::from(t.h), info)
+                        }
+                        PredictionData::Points(p) => {
+                            let pt = &p.points[i];
+                            let side = f64::from(pt.radius.max(32.0)) * 2.0;
+                            let info = serde_json::json!({
+                                "rank": rank,
+                                "index": i,
+                                "score": val,
+                                "x": pt.x,
+                                "y": pt.y,
+                                "class": pt.class,
+                            });
+                            (f64::from(pt.x), f64::from(pt.y), side, side, info)
+                        }
+                    }
+                };
+                let items: Vec<Value> = (0..ranked.len().min(limit)).map(|r| place(r).4).collect();
+                let rank = jump_idx.filter(|_| !ranked.is_empty());
+                let rank = rank.map(|i| i.min(ranked.len() - 1));
+                let target = rank.map(place);
+                if rank.is_some() {
+                    entry.top_index = rank;
+                }
+                let jumped = if let Some((cx, cy, w, h, info)) = target {
+                    if let Some(vp) = &mut s.viewport {
+                        vp.center = Vec2::new(cx, cy);
+                        let cw = clear.width().max(200.0);
+                        let ch = clear.height().max(200.0);
+                        let want = (cw / (w.max(1.0) * 4.0)).min(ch / (h.max(1.0) * 4.0));
+                        vp.zoom = want.clamp(0.01, 4.0);
+                    }
+                    s.predictions.pinned = Some([cx as f32, cy as f32]);
+                    s.auto_fit = None;
+                    self.ctx.request_repaint();
+                    Some(info)
+                } else {
+                    None
+                };
+                Ok(serde_json::json!({
+                    "id": id,
+                    "items": items,
+                    "jumped": jumped,
+                }))
+            }
+            "compare" => {
+                let a_id = args["a"].as_str().ok_or("missing prediction layer 'a'")?;
+                let b_id = args["b"].as_str().ok_or("missing prediction layer 'b'")?;
+                let mut diff = {
+                    let s = self.slide.as_ref().ok_or("no slide open")?;
+                    let a = s
+                        .predictions
+                        .get(a_id)
+                        .ok_or_else(|| format!("no prediction layer {a_id:?}"))?;
+                    let b = s
+                        .predictions
+                        .get(b_id)
+                        .ok_or_else(|| format!("no prediction layer {b_id:?}"))?;
+                    let ch_a = args["channel_a"]
+                        .as_u64()
+                        .map(|n| n as usize)
+                        .unwrap_or(a.layer.display.channel);
+                    let ch_b = args["channel_b"]
+                        .as_u64()
+                        .map(|n| n as usize)
+                        .unwrap_or(b.layer.display.channel);
+                    crate::predictions::build_diff_layer(
+                        &a.layer,
+                        &b.layer,
+                        ch_a,
+                        ch_b,
+                        args["id"].as_str(),
+                        args["name"].as_str(),
+                    )?
+                };
+                diff.provenance.created_by = self.actor();
+                if let Some(ts) = self.now() {
+                    diff.provenance.created_at = ts;
+                }
+                self.save_prediction_to_store(&diff.id, Some(&diff))?;
+                let id = diff.id.clone();
+                let label = format!("Compare prediction {}", diff.name);
+                let after = diff.clone();
+                let (before, summary) = {
+                    let s = self.slide.as_mut().expect("checked");
+                    let before = s.predictions.upsert(diff);
+                    let summary = s
+                        .predictions
+                        .get(&id)
+                        .expect("just inserted")
+                        .summary_json();
+                    (before, summary)
+                };
+                self.hidden.remove(&Layer::Predictions);
+                self.remember_prediction(label, id, before, Some(after));
+                self.ctx.request_repaint();
+                Ok(summary)
+            }
+            "export" => {
+                let id = args["id"].as_str().ok_or("missing prediction layer id")?;
+                let fmt = args["format"].as_str().unwrap_or("geojson");
+                let s = self.slide.as_ref().ok_or("no slide open")?;
+                let entry = s
+                    .predictions
+                    .get(id)
+                    .ok_or_else(|| format!("no prediction layer {id:?}"))?;
+                let (text, data_val) = match fmt {
+                    "geojson" => {
+                        let v = entry.layer.to_geojson();
+                        (serde_json::to_string_pretty(&v).unwrap_or_default(), v)
+                    }
+                    "csv" => {
+                        let c = entry.layer.to_csv();
+                        (c.clone(), Value::String(c))
+                    }
+                    "json" => {
+                        let v = entry.layer.to_json();
+                        (serde_json::to_string_pretty(&v).unwrap_or_default(), v)
+                    }
+                    other => {
+                        return Err(format!(
+                            "unknown export format {other:?}; expected geojson, csv or json"
+                        ));
+                    }
+                };
+                #[cfg(not(target_arch = "wasm32"))]
+                if let Some(path) = args["path"].as_str() {
+                    std::fs::write(path, &text)
+                        .map_err(|e| format!("could not write {path}: {e}"))?;
+                    return Ok(serde_json::json!({
+                        "id": id,
+                        "format": fmt,
+                        "path": path,
+                        "bytes": text.len(),
+                    }));
+                }
+                #[cfg(target_arch = "wasm32")]
+                let _ = text;
+                Ok(serde_json::json!({
+                    "id": id,
+                    "format": fmt,
+                    "data": data_val,
+                }))
+            }
+            other => Err(format!("unknown predictions operation {other:?}")),
+        }
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -6582,6 +7088,7 @@ impl ViewerApp {
                 want_open_folder: false,
                 series_pending: None,
                 series_show: Default::default(),
+                series_project: None,
                 series_keep: false,
                 series_gestures: Default::default(),
                 series_rect: None,
@@ -6716,6 +7223,10 @@ impl ViewerApp {
                 pending_genes: None,
                 #[cfg(target_arch = "wasm32")]
                 pending_measurements: None,
+                #[cfg(target_arch = "wasm32")]
+                pending_predictions: None,
+                #[cfg(target_arch = "wasm32")]
+                predictions_poll_at: 0.0,
                 measure_dialog: None,
                 gating_ui: Default::default(),
                 explore_ui: Default::default(),
@@ -9799,6 +10310,18 @@ impl ViewerApp {
         #[cfg(not(target_arch = "wasm32"))]
         st.trident.paint(&painter, &vp, screen);
         let hover = ctx.input(|i| i.pointer.hover_pos());
+        if !st.hidden.contains(&Layer::Predictions) && !s.predictions.is_empty() {
+            crate::predictions::paint(
+                &painter,
+                &ctx,
+                &mut s.predictions,
+                &vp,
+                screen,
+                screen_e,
+                to_erect(clear),
+                hover,
+            );
+        }
         if let Some(between) = compared.filter(|_| opts.show) {
             let d = s.differ.of(&s.annotations, &between);
             let alpha = 0.55 * st.draw.opacity;
@@ -10230,6 +10753,10 @@ impl ViewerApp {
                 // Agent notes: bumped on every change, and the count.
                 "notes_rev": sl.notes.generation,
                 "notes": sl.notes.set.notes.len(),
+                // Prediction layers (score maps and scored points).
+                "predictions": sl.predictions.list_json(),
+                "predictions_rev": sl.predictions.generation,
+                "predictions_visible": !s.hidden.contains(&Layer::Predictions),
                 "size": [sl.info().width(), sl.info().height()],
                 "mpp": sl.info().microns_per_pixel,
                 "hidden_cells": s.det_filter.hidden_classes,
@@ -10647,6 +11174,39 @@ impl ViewerApp {
         };
         let edits = annotate::layers(ui, &s.annotations, &mut st.draw, &mut layers, show);
         self.pending.extend(edits);
+        if !s.predictions.is_empty() {
+            let editable = st
+                .project
+                .as_ref()
+                .is_none_or(|p| p.access.allows(patina_core::Action::Annotate));
+            let all_on = !st.hidden.contains(&Layer::Predictions);
+            for act in crate::predictions::panel_section(ui, &s.predictions, all_on, editable) {
+                match act {
+                    crate::predictions::PredictionAction::ToggleAll => {
+                        self.pending
+                            .push(("view.predictions", serde_json::json!({})));
+                    }
+                    crate::predictions::PredictionAction::Set { id, mut args } => {
+                        args["id"] = serde_json::json!(id);
+                        self.pending.push(("predictions.set", args));
+                    }
+                    crate::predictions::PredictionAction::JumpTop { id, index } => {
+                        self.pending.push((
+                            "predictions.top",
+                            serde_json::json!({ "id": id, "index": index }),
+                        ));
+                    }
+                    crate::predictions::PredictionAction::Compare { a, b } => {
+                        self.pending
+                            .push(("predictions.compare", serde_json::json!({ "a": a, "b": b })));
+                    }
+                    crate::predictions::PredictionAction::Remove { id } => {
+                        self.pending
+                            .push(("predictions.remove", serde_json::json!({ "id": id })));
+                    }
+                }
+            }
+        }
     }
 
     /// Markers, gates and phenotypes, in the Cells card.
@@ -13289,6 +13849,8 @@ impl eframe::App for ViewerApp {
         self.state.poll_genes();
         #[cfg(target_arch = "wasm32")]
         self.state.poll_measurements();
+        #[cfg(target_arch = "wasm32")]
+        self.state.poll_predictions();
         #[cfg(not(target_arch = "wasm32"))]
         if self
             .state
@@ -13407,6 +13969,8 @@ impl eframe::App for ViewerApp {
             self.state.fit_detection_panels(false);
         }
         self.state.sync_annotations(now);
+        #[cfg(target_arch = "wasm32")]
+        self.state.poll_saved_predictions(now);
         #[cfg(not(target_arch = "wasm32"))]
         self.state.sync_here(now);
         if self
@@ -14173,6 +14737,20 @@ impl State {
             },
             Place::Viewer => {
                 let mut v = Vec::new();
+                // A scan by itself: its project is the one it came from, not
+                // whichever is open.
+                if self.slide.is_none()
+                    && let Some(s) = &self.series
+                {
+                    let of = self.series_project.as_deref();
+                    if let Some(p) = &self.project
+                        && of == Some(p.id.to_string().as_str())
+                    {
+                        v.push(crumb(&p.info.name, Some("go.projects")));
+                    }
+                    v.push(crumb(&s.series().label(), None));
+                    return v;
+                }
                 #[cfg(not(target_arch = "wasm32"))]
                 let from_catalog = self.catalog_slide();
                 #[cfg(target_arch = "wasm32")]
