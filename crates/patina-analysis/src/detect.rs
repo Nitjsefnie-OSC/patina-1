@@ -1,4 +1,5 @@
-//! StarDist cell detection over a slide region, as a [`Detector`].
+//! StarDist and KongNet cell detection over a slide region, as a
+//! [`Detector`]. KongNet also says what type of cell a nucleus belongs to.
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
@@ -13,6 +14,8 @@ use patina_core::{
 use serde_json::{Value, json};
 
 use crate::image::{Bands, Image, percentiles, read_region};
+use crate::kongnet::{self, KongNet, MAPS};
+use crate::kongnet_cells::{self, Maps, Settings};
 use crate::measure::{self, Poly};
 use crate::model::{InputKind, ModelCard, WeightsFormat};
 use crate::net::{Network, TractNetwork};
@@ -97,9 +100,26 @@ impl Grid {
         let stride = self.stride as i64;
         (self.x0 + tx * stride, self.y0 + ty * stride)
     }
+
+    /// Tile `k` for a network that takes any size from `least` up: where it
+    /// starts, and its size. It ends with the region and the slide, whose size
+    /// is `slide`, so that the network is shown no more than there is.
+    fn fitted(&self, k: usize, slide: [i64; 2], least: usize) -> ([i64; 2], [usize; 2]) {
+        let (cx, cy) = self.core(k);
+        let side = |core: i64, end: i64, slide: i64| {
+            let (pad, least) = (self.pad as i64, least as i64);
+            let last = (core + self.stride as i64).min(end) + pad;
+            let last = last.min(slide.max(core + 1));
+            let first = (core - pad).max(0).min(last - least).max(0);
+            (first, (last - first).max(least) as usize)
+        };
+        let (x, w) = side(cx, self.x0 + self.w as i64, slide[0]);
+        let (y, h) = side(cy, self.y0 + self.h as i64, slide[1]);
+        ([x, y], [w, h])
+    }
 }
 
-/// A StarDist model as a detector. The network loads on first use.
+/// A StarDist or KongNet model as a detector. The network loads on first use.
 pub struct StarDistDetector {
     card: ModelCard,
     id: String,
@@ -117,11 +137,21 @@ impl StarDistDetector {
             InputKind::Nuclear => "a nuclear channel (DAPI, Hoechst) of fluorescence or multiplex",
             InputKind::CytoNuclear | InputKind::Fluorescence => "cells",
         };
+        let how = if card.kind == KONGNET {
+            let types: Vec<&str> = card.classes.iter().map(String::as_str).collect();
+            let types: Vec<&str> = types.into_iter().filter(|c| !c.is_empty()).collect();
+            format!(
+                "with KongNet, say what type of cell each belongs to ({})",
+                types.join(", ")
+            )
+        } else {
+            "with StarDist".to_owned()
+        };
         Self {
             id: card.name.clone(),
             label: format!("Cell detection: {}", card.title),
             description: format!(
-                "Find nuclei in {what} with StarDist, grow cells around them and measure shape and \
+                "Find nuclei in {what} {how}, grow cells around them and measure shape and \
                  intensity per channel. Model licence {}; trained on {}.",
                 if card.licence.is_empty() {
                     "not stated"
@@ -150,6 +180,11 @@ impl StarDistDetector {
         &self.card
     }
 
+    /// Whether the model says what type a cell is.
+    fn typed(&self) -> bool {
+        self.card.kind == KONGNET
+    }
+
     fn network(&self) -> Result<Arc<dyn Network>, String> {
         if let Some(n) = &self.custom {
             return Ok(n.clone());
@@ -160,6 +195,11 @@ impl StarDistDetector {
         }
         let path = self.card.weights_path();
         let n: Arc<dyn Network> = match self.card.format {
+            WeightsFormat::Pytorch if self.typed() => {
+                let used = |(i, c): (usize, &String)| (!c.is_empty()).then_some(i);
+                let heads = self.card.classes.iter().enumerate().filter_map(used);
+                Arc::new(KongNet::load(&path, &heads.collect::<Vec<_>>())?)
+            }
             WeightsFormat::Onnx => Arc::new(TractNetwork::load(
                 &path,
                 self.card.tile_size,
@@ -168,7 +208,7 @@ impl StarDistDetector {
             WeightsFormat::KerasH5 => Arc::new(StarDistNet::load(&path, self.card.grid)?),
             WeightsFormat::Pytorch | WeightsFormat::Safetensors => {
                 return Err(format!(
-                    "{}: StarDist weights are Keras or ONNX files",
+                    "{}: StarDist weights are Keras or ONNX files, KongNet's PyTorch files",
                     self.card.title
                 ));
             }
@@ -286,6 +326,10 @@ impl StarDistDetector {
         grid: &Grid,
         tiles: &[usize],
     ) -> Result<(f32, f32), String> {
+        if self.typed() {
+            // The network knows the colours it learnt from.
+            return Ok((0.0, 1.0));
+        }
         let nuclear: Vec<u32> = p.channel.map(|c| c as u32).into_iter().collect();
         let (bands, fill) = self.input(&nuclear);
         let [plo, phi] = self.card.normalize_percentiles;
@@ -324,8 +368,13 @@ impl StarDistDetector {
     }
 
     /// The names of what [`TileCtx::run`] measures.
-    fn columns(p: &Params, unit: &str, channels: &[String]) -> Vec<String> {
+    fn columns(&self, p: &Params, unit: &str, channels: &[String]) -> Vec<String> {
         let mut columns = vec![PROBABILITY.to_owned()];
+        columns.extend(
+            types(&self.card)
+                .iter()
+                .map(|t| format!("Probability: {t}")),
+        );
         if !p.measure {
             return columns;
         }
@@ -355,6 +404,14 @@ impl StarDistDetector {
 
 /// The first column: how sure the model is.
 const PROBABILITY: &str = "Detection probability";
+
+/// The kind of the models that say what type a cell is.
+const KONGNET: &str = "kongnet";
+
+/// The types of cell a model tells apart.
+fn types(card: &ModelCard) -> Vec<&String> {
+    card.classes.iter().filter(|c| !c.is_empty()).collect()
+}
 
 /// Whether `compact` leaves out the measurement `name`.
 fn left_out(name: &str) -> bool {
@@ -388,8 +445,19 @@ pub fn nuclear_channel(names: &[String]) -> usize {
     patina_core::markers::nuclear_channel(names)
 }
 
+/// A nucleus in a tile, in the tile's pixels.
+struct Seen {
+    outline: Poly,
+    point: [f32; 2],
+    prob: f32,
+    /// Its place in [`types`], and how likely each of them is.
+    kind: Option<usize>,
+    kinds: Vec<f32>,
+}
+
 /// One object found in a tile, in level-0 pixels.
 struct Found {
+    class: Option<String>,
     nucleus: Vec<[f32; 2]>,
     cell: Vec<[f32; 2]>,
     values: Vec<f32>,
@@ -430,6 +498,15 @@ impl Detector for StarDistDetector {
         &self.description
     }
 
+    fn about(&self) -> &str {
+        if !self.typed() {
+            return "";
+        }
+        "Gives each nucleus a type: Neoplastic, Inflammatory, Connective, Dead or Epithelial (not \
+         neoplastic). The types are the model's guess, so check some before you count them. Slow \
+         without a graphics card: about 5 minutes for each mm² of tissue."
+    }
+
     fn params(&self) -> Value {
         let mut schema = json!({
             "type": "object",
@@ -447,6 +524,17 @@ impl Detector for StarDistDetector {
         });
         if self.card.input == InputKind::Nuclear {
             schema["properties"]["channel"] = json!({"type": ["integer", "string"], "description": "Nuclear channel (index or name); default DAPI/Hoechst by name, else 0"});
+        }
+        if self.typed() {
+            // KongNet's nuclei grow from their centres until they meet, so
+            // they never overlap.
+            schema["properties"]["prob_threshold"]["description"] = json!(format!(
+                "How likely the middle of a nucleus has to be (default {})",
+                self.card.prob_threshold
+            ));
+            if let Some(all) = schema["properties"].as_object_mut() {
+                all.remove("nms_threshold");
+            }
         }
         schema
     }
@@ -517,6 +605,7 @@ impl Detector for StarDistDetector {
             Some(m) => ("µm", ds * m),
             None => ("px", 1.0),
         };
+        progress.set_message(format!("{}: loading the model", card.title));
         let net = self.network()?;
         progress.set_message(format!("{}: normalising", card.title));
         let all = self.tiles(source, region, &p, &grid)?;
@@ -530,12 +619,13 @@ impl Detector for StarDistDetector {
             Channels::Rgb => p.stain.channels(),
             Channels::Multi { channels, .. } => channels.iter().map(|c| c.name.clone()).collect(),
         };
-        let columns = Self::columns(&p, unit, &channel_names);
+        let columns = self.columns(&p, unit, &channel_names);
 
         let found: Mutex<Vec<Found>> = Mutex::new(Vec::new());
         let next = std::sync::atomic::AtomicUsize::new(0);
         let failure: Mutex<Option<String>> = Mutex::new(None);
         progress.set_message(format!("{}: detecting", card.title));
+        let slide = [info.width(), info.height()].map(|n| (n as f64 / ds).floor() as i64);
         let workers = p.threads.min(tiles.len()).max(1);
         std::thread::scope(|s| {
             for _ in 0..workers {
@@ -549,24 +639,32 @@ impl Detector for StarDistDetector {
                             return;
                         };
                         let (cx, cy) = grid.core(k);
+                        let ([ox, oy], size) = if card.kind == KONGNET {
+                            grid.fitted(k, slide, kongnet::TILE)
+                        } else {
+                            let pad = grid.pad as i64;
+                            ([cx - pad, cy - pad], [card.tile_size; 2])
+                        };
                         let ctx = TileCtx {
                             source,
                             region,
                             card,
                             p: &p,
                             net: net.as_ref(),
+                            progress,
                             ds,
                             um,
-                            ox: cx - grid.pad as i64,
-                            oy: cy - grid.pad as i64,
-                            pad: grid.pad,
+                            ox,
+                            oy,
+                            size,
+                            core: [(cx - ox) as f32, (cy - oy) as f32],
                             stride: grid.stride,
                             norm,
                             fill,
                             cells: p.cell_expansion_um > 0.0,
                             expand_px: (p.cell_expansion_um / p.pixel_size_um) as f32,
-                            slide_w: (info.width() as f64 / ds).floor() as i64,
-                            slide_h: (info.height() as f64 / ds).floor() as i64,
+                            slide_w: slide[0],
+                            slide_h: slide[1],
                         };
                         match ctx.run() {
                             Ok(mut v) => found.lock().expect("lock").append(&mut v),
@@ -599,6 +697,7 @@ impl Detector for StarDistDetector {
             let d = Detection {
                 nucleus: f.nucleus,
                 cell: f.cell,
+                class: f.class,
                 parent: region.parent.clone(),
                 ..Default::default()
             };
@@ -615,7 +714,7 @@ impl Detector for StarDistDetector {
             "licence": card.licence,
             "source": card.source,
             "citation": card.citation,
-            "backend": "tract",
+            "backend": if card.format == WeightsFormat::Onnx { "tract" } else { "candle" },
             "region": region.bounds,
             "parent": region.parent,
             "stain": info.channels.is_rgb().then(|| p.stain.id()),
@@ -626,6 +725,7 @@ impl Detector for StarDistDetector {
             "slide_pixels_per_pixel": ds,
             "prob_threshold": p.prob_threshold,
             "nms_threshold": p.nms_threshold,
+            "types": self.typed().then(|| types(card)),
             "cell_expansion_um": p.cell_expansion_um,
             "skip_empty": p.skip_empty,
             "compact": p.compact,
@@ -705,13 +805,17 @@ struct TileCtx<'a> {
     card: &'a ModelCard,
     p: &'a Params,
     net: &'a dyn Network,
+    progress: &'a Progress,
     ds: f64,
     um: f64,
     /// Tile origin in analysis pixels.
     ox: i64,
     oy: i64,
-    pad: usize,
     stride: usize,
+    /// Across and down, in pixels.
+    size: [usize; 2],
+    /// Where its core starts, in its own pixels.
+    core: [f32; 2],
     norm: (f32, f32),
     fill: f32,
     cells: bool,
@@ -724,7 +828,6 @@ struct TileCtx<'a> {
 impl TileCtx<'_> {
     fn run(&self) -> Result<Vec<Found>, String> {
         let card = self.card;
-        let t = card.tile_size;
         let info = self.source.info();
         let in_bands: Vec<u32> = self.p.channel.map(|c| vec![c as u32]).unwrap_or_default();
         // Measuring needs every channel; detection only the input ones.
@@ -737,8 +840,8 @@ impl TileCtx<'_> {
             self.source,
             self.ox as f64 * self.ds,
             self.oy as f64 * self.ds,
-            t,
-            t,
+            self.size[0],
+            self.size[1],
             self.ds,
             bands,
             self.fill,
@@ -746,6 +849,7 @@ impl TileCtx<'_> {
         .map_err(|e| e.to_string())?;
         // Mirror the slide at its edges, as StarDist pads images, so
         // objects at the edge see natural context rather than a flat fill.
+        // (KongNet's tiles end with the slide.)
         let img = reflect_outside(
             img,
             -self.ox,
@@ -763,9 +867,105 @@ impl TileCtx<'_> {
         for v in &mut input.data {
             *v = (*v - lo) * scale;
         }
-        let out = self.net.run(&input)?;
+        let seen = self.look(&input)?;
+        let nuclei: Vec<Poly> = seen.iter().map(|s| s.outline.clone()).collect();
+        let cells = if self.cells {
+            measure::expand_cells(&nuclei, self.expand_px)
+        } else {
+            Vec::new()
+        };
+        // Measure the stains' optical density for brightfield, raw values for
+        // fluorescence.
+        let measured = if self.p.measure {
+            Some(if info.channels.is_rgb() {
+                measure::deconvolve(&img, self.p.stain)
+            } else {
+                img
+            })
+        } else {
+            None
+        };
+        let core = |i: usize| self.core[i]..self.core[i] + self.stride as f32;
+        let mut out = Vec::new();
+        for (k, c) in seen.into_iter().enumerate() {
+            // This tile owns objects whose centre point is in its core.
+            if !core(0).contains(&c.point[0]) || !core(1).contains(&c.point[1]) {
+                continue;
+            }
+            // Like StarDist, ignore centres in the outer two grid steps of
+            // the image (here, the slide).
+            let (gx, gy) = (self.ox + c.point[0] as i64, self.oy + c.point[1] as i64);
+            let edge = if card.kind == KONGNET { 0 } else { 2 };
+            let (bx, by) = (edge * card.grid[1] as i64, edge * card.grid[0] as i64);
+            if gx < bx || gy < by || gx >= self.slide_w - bx || gy >= self.slide_h - by {
+                continue;
+            }
+            let to_l0 = |poly: &Poly| -> Vec<[f32; 2]> {
+                poly.iter()
+                    .map(|v| {
+                        [
+                            ((self.ox as f64 + f64::from(v[0]) + 0.5) * self.ds) as f32,
+                            ((self.oy as f64 + f64::from(v[1]) + 0.5) * self.ds) as f32,
+                        ]
+                    })
+                    .collect()
+            };
+            let nucleus = to_l0(&nuclei[k]);
+            if !self.region.contains(ring_centroid(&nucleus)) {
+                continue;
+            }
+            let cell = cells.get(k).map(to_l0).unwrap_or_default();
+            let mut values = vec![c.prob];
+            values.extend(c.kinds);
+            if let Some(m) = &measured {
+                values.extend(self.measure(m, &nuclei[k], cells.get(k)));
+            }
+            out.push(Found {
+                class: c.kind.map(|k| types(card)[k].clone()),
+                nucleus,
+                cell,
+                values,
+            });
+        }
+        Ok(out)
+    }
+
+    /// The nuclei in a tile.
+    fn look(&self, input: &Image) -> Result<Vec<Seen>, String> {
+        let card = self.card;
+        let out = self.net.run_until(input, &|| self.progress.cancelled())?;
+        if card.kind == KONGNET {
+            let values = out.into_iter().next().map(|o| o.0).unwrap_or_default();
+            let [width, height] = self.size;
+            if values.len() != types(card).len() * MAPS * width * height {
+                return Err(format!("{}: maps for other types of cell", card.title));
+            }
+            let maps = Maps {
+                width,
+                height,
+                values,
+            };
+            let (labels, nuclei) = maps.nuclei(&Settings {
+                centre: self.p.prob_threshold,
+                ..Settings::default()
+            });
+            let seen = (1..).zip(nuclei).filter(|(_, n)| n.area >= card.min_size);
+            return Ok(seen
+                .map(|(label, n)| {
+                    let outline = kongnet_cells::outline(&labels, width, n.bounds, label);
+                    let [x, y] = ring_centroid(&outline);
+                    Seen {
+                        outline,
+                        point: [x as f32, y as f32],
+                        prob: n.probability,
+                        kind: Some(n.kind),
+                        kinds: n.kinds,
+                    }
+                })
+                .collect());
+        }
         let (prob, dist) = pick_outputs(self.net.outputs(), out)?;
-        let g = card.grid;
+        let (t, g) = (card.tile_size, card.grid);
         let (gh, gw) = (t / g[0], t / g[1]);
         if prob.len() != gh * gw || dist.len() != gh * gw * card.n_rays {
             return Err(format!(
@@ -789,64 +989,14 @@ impl TileCtx<'_> {
         );
         let polys: Vec<Poly> = cands.iter().map(|c| c.polygon()).collect();
         let kept = stardist::nms(&polys, self.p.nms_threshold);
-        let nuclei: Vec<Poly> = kept.iter().map(|&i| polys[i].clone()).collect();
-        let cells = if self.cells {
-            measure::expand_cells(&nuclei, self.expand_px)
-        } else {
-            Vec::new()
+        let seen = |i: usize| Seen {
+            outline: polys[i].clone(),
+            point: cands[i].point,
+            prob: cands[i].prob,
+            kind: None,
+            kinds: Vec::new(),
         };
-        // Measure the stains' optical density for brightfield, raw values for
-        // fluorescence.
-        let measured = if self.p.measure {
-            Some(if info.channels.is_rgb() {
-                measure::deconvolve(&img, self.p.stain)
-            } else {
-                img
-            })
-        } else {
-            None
-        };
-        let core = self.pad as f32..(self.pad + self.stride) as f32;
-        let mut out = Vec::new();
-        for (k, &i) in kept.iter().enumerate() {
-            let c = &cands[i];
-            // This tile owns objects whose centre point is in its core.
-            if !core.contains(&c.point[0]) || !core.contains(&c.point[1]) {
-                continue;
-            }
-            // Like StarDist, ignore centres in the outer two grid steps of
-            // the image (here, the slide).
-            let (gx, gy) = (self.ox + c.point[0] as i64, self.oy + c.point[1] as i64);
-            let (bx, by) = (2 * card.grid[1] as i64, 2 * card.grid[0] as i64);
-            if gx < bx || gy < by || gx >= self.slide_w - bx || gy >= self.slide_h - by {
-                continue;
-            }
-            let to_l0 = |poly: &Poly| -> Vec<[f32; 2]> {
-                poly.iter()
-                    .map(|v| {
-                        [
-                            ((self.ox as f64 + f64::from(v[0]) + 0.5) * self.ds) as f32,
-                            ((self.oy as f64 + f64::from(v[1]) + 0.5) * self.ds) as f32,
-                        ]
-                    })
-                    .collect()
-            };
-            let nucleus = to_l0(&nuclei[k]);
-            if !self.region.contains(ring_centroid(&nucleus)) {
-                continue;
-            }
-            let cell = cells.get(k).map(to_l0).unwrap_or_default();
-            let mut values = vec![c.prob];
-            if let Some(m) = &measured {
-                values.extend(self.measure(m, &nuclei[k], cells.get(k)));
-            }
-            out.push(Found {
-                nucleus,
-                cell,
-                values,
-            });
-        }
-        Ok(out)
+        Ok(kept.into_iter().map(seen).collect())
     }
 
     fn measure(&self, img: &Image, nucleus: &Poly, cell: Option<&Poly>) -> Vec<f32> {

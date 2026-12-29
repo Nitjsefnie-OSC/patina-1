@@ -1,6 +1,6 @@
 //! Cell detection and measuring on the server.
 //!
-//! The same detectors as the desktop app (StarDist and Cellpose-SAM from
+//! The same detectors as the desktop app (StarDist, KongNet and Cellpose-SAM from
 //! `patina-analysis`, built in Rust from the weights their authors publish)
 //! run here as background [jobs](crate::jobs), so the browser build, a
 //! desktop connected to the server, and agents over `/mcp` can analyse
@@ -315,6 +315,7 @@ pub fn detector_json(d: &dyn Detector) -> Value {
         "id": d.id(),
         "label": d.label(),
         "description": d.description(),
+        "about": d.about(),
         "available": d.available().err().map_or(Value::Bool(true), Value::String),
         "params": d.params(),
     })

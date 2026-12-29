@@ -415,6 +415,11 @@ pub trait Detector: Send + Sync {
     fn description(&self) -> &str {
         ""
     }
+    /// What a person should know before choosing it, in a sentence or two
+    /// that the detection dialogs show; empty for nothing.
+    fn about(&self) -> &str {
+        ""
+    }
     /// JSON Schema of the parameters object.
     fn params(&self) -> Value {
         serde_json::json!({ "type": "object" })

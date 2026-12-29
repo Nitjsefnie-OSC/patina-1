@@ -21,6 +21,7 @@ pub struct RemoteDetector {
     id: String,
     label: String,
     description: String,
+    about: String,
     params: Value,
     available: Result<(), String>,
 }
@@ -32,6 +33,7 @@ impl RemoteDetector {
             id: v["id"].as_str()?.to_owned(),
             label: v["label"].as_str().unwrap_or_default().to_owned(),
             description: v["description"].as_str().unwrap_or_default().to_owned(),
+            about: v["about"].as_str().unwrap_or_default().to_owned(),
             params: v
                 .get("params")
                 .cloned()
@@ -55,6 +57,10 @@ impl Detector for RemoteDetector {
 
     fn description(&self) -> &str {
         &self.description
+    }
+
+    fn about(&self) -> &str {
+        &self.about
     }
 
     fn params(&self) -> Value {

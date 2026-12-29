@@ -112,6 +112,8 @@
     <label>Detector
       <select bind:value={detector}><option value="">The one that suits the slide</option>{#each detectors as d (d.id)}<option value={d.id}>{d.label ?? d.id}</option>{/each}</select>
     </label>
+    {@const about = detectors.find((d) => d.id === detector)?.about}
+    {#if about}<p class="facts">{about}</p>{/if}
   {/if}
   {#if asksStain}
     <label>Stain
