@@ -1,9 +1,12 @@
 // Going between the images of one patient: which kinds of image there are
-// (CT, PET, H&E), and what each button of the switch opens.
+// (CT, PET, H&E), and what each button of the switch opens. From one scan to
+// another it stays in the examination; where the files don't say which scan
+// that is, it asks.
 import { route, go, href } from "./router.svelte.js";
 import { images, linkTo } from "./images.svelte.js";
 import { viewer, run } from "./viewer.svelte.js";
 import { act, tell } from "./shell.svelte.js";
+import { examOf, sameExam, sameLevels } from "./exam.js";
 
 /// The image last looked at, by patient and kind.
 const last = $state({});
@@ -49,8 +52,77 @@ export function remember() {
 const isNow = (i) => i.key === (i.kind === "scan" ? route.scan : route.slide);
 export const shows = (kind) => kind.of.some(isNow);
 
-export function openKind(kind) {
-  go(linkTo(route.project, kind.of.find(isNow) ?? lastOf(kind.of)));
+/// The question which scan of a kind is meant: { label, from, of }, and
+/// `answer`, which takes the scan chosen or null.
+export const which = $state({ asked: null });
+export function answer(image) {
+  const { done } = which.asked ?? {};
+  which.asked = null;
+  done?.(image ?? null);
+}
+const ask = (label, from, of) => {
+  answer(null);
+  return new Promise((done) => (which.asked = { label, from, of, done }));
+};
+/// The scan of a kind that belongs to the examination of `from`. `alone`:
+/// what to do where there is one only and nothing says that it does; it is
+/// asked about too, unless this is false. Null if the person chose none.
+export async function inExam(kind, from, alone = true) {
+  if (kind.of[0]?.kind !== "scan" || !from || kind.of.includes(from)) return lastOf(kind.of);
+  if (kind.of.length === 1 && !alone) return kind.of[0];
+  const [at, ...theirs] = await Promise.all([from, ...kind.of].map(examOf));
+  const same = kind.of.filter((_, i) => sameExam(at, theirs[i]));
+  if (same.length) return lastOf(same);
+  // Each time: an answer used again would look like a match.
+  return ask(kind.label, from, kind.of);
+}
+
+/// How far the nearest slice may be from a level and still show it, in mm.
+const NEAR = 10;
+let landing = null;
+/// Go to `mm` along the stack once the scan `to` is up, if that is the same
+/// place as on the scan `from`. Resolves to whether it is.
+export async function keepLevel(from, to, mm) {
+  landing = null;
+  if (mm == null || !sameLevels(...(await Promise.all([from, to].map(examOf))))) return false;
+  landing = { key: to.key, mm };
+  return true;
+}
+/// Where the open scan is along its stack, in mm.
+export const levelNow = () => run("series.state").then((s) => s.location_mm ?? null, () => null);
+/// The scan on screen is up: go to the level kept for it.
+export async function land() {
+  const at = landing;
+  if (!at || route.scan !== at.key) return;
+  landing = null;
+  const s = await run("series.slice", { location_mm: at.mm }).catch(() => null);
+  if (s?.location_mm != null && Math.abs(s.location_mm - at.mm) > NEAR) tell("This scan doesn't reach that level. It shows the nearest slice.");
+}
+
+/// The scan the switch leaves from: the one on screen or, from a slide, the
+/// one last looked at.
+const leaving = () => scanNow ?? patientNow?.scans.find((s) => s.key === last[`${patientNow.key}|scan`]) ?? null;
+
+/// Read ahead what the patient's scans say of their examinations, where the
+/// switch or a finding could have to choose.
+export function readExams() {
+  const scans = patientNow?.scans ?? [];
+  if (scanNow && scans.length > 2) scans.forEach(examOf);
+}
+
+export async function openKind(kind) {
+  const now = kind.of.find(isNow);
+  if (now) return go(linkTo(route.project, now));
+  const [from, at] = [leaving(), location.hash];
+  const to = await inExam(kind, from, false);
+  // They went elsewhere meanwhile.
+  if (!to || location.hash !== at) return;
+  if (to.kind === "scan" && scanNow && from === scanNow) await keepLevel(from, to, await levelNow());
+  if (location.hash !== at) return;
+  go(linkTo(route.project, to));
+  if (to.kind === "scan" && from && !kind.of.includes(from) && kind.of.length === 1 && !sameExam(...(await Promise.all([from, to].map(examOf))))) {
+    tell(`Nothing says that this ${kind.label} is of the same examination as the ${from.label}.`);
+  }
 }
 
 /// The next kind along: CT, PET, H&E, and round again.

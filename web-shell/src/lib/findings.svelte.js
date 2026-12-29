@@ -14,9 +14,9 @@ import { api } from "./api.js";
 import { measured, named } from "./measure.js";
 import { route, go, href } from "./router.svelte.js";
 import { images, nameOf } from "./images.svelte.js";
-import { flip } from "./flip.svelte.js";
+import { flip, inExam, keepLevel, levelNow } from "./flip.svelte.js";
 import { viewer, run } from "./viewer.svelte.js";
-import { ui, act, say, size } from "./shell.svelte.js";
+import { ui, act, say, tell, size } from "./shell.svelte.js";
 
 export const SHAPES = [
   // On a scan (series.draw) and on a slide (tools.*).
@@ -231,13 +231,32 @@ export async function place(slide) {
 
 let later = null;
 /// Outline a finding on another of the patient's images: go there first.
-export function drawOn(image, id) {
+function drawOn(image, id) {
   const on = image.kind;
   if (image.key === (on === "scan" ? route.scan : route.slide)) return draw(on, id);
   later = { on, key: image.key, id };
   if (ui.phone) ui.sheet = false;
   if (route.slide && route.scan) return go(on === "scan" ? href.beside(route.project, route.slide, image.key) : href.beside(route.project, image.key, route.scan));
   go(on === "scan" ? href.scan(route.project, image.key) : href.slide(route.project, image.key));
+}
+/// Outline a finding on an image of another kind: on a scan of the
+/// examination it is marked in, at the level it is marked at.
+export async function outlineOn(kind, f) {
+  if (kind.of[0].kind !== "scan") return drawOn(kind.of.find((i) => i.key === route.slide) ?? kind.of[0], f.id);
+  const marks = f.marks.filter((m) => m.on === "scan" && imageOf(m));
+  const m = marks.find((x) => x.scan === route.scan) ?? marks[0];
+  const from = m ? imageOf(m) : null;
+  const at = location.hash;
+  const to = from ? await inExam(kind, from) : (kind.of.find((i) => i.key === route.scan) ?? kind.of[0]);
+  if (!to || location.hash !== at) return;
+  if (from && to.key !== from.key && to.key !== route.scan) {
+    // Its slice, which is not always the one shown.
+    const level = from.key === route.scan ? await run("series.show-mark", { id: markId(f, f.marks.indexOf(m)) }).then(levelNow, () => null) : null;
+    const kept = await keepLevel(from, to, level);
+    if (location.hash !== at) return;
+    if (!kept) tell("Scroll to the finding first: Patina can't tell which slice it is on here.");
+  }
+  drawOn(to, f.id);
 }
 /// The image asked for is up: start drawing on it.
 export function settled() {
@@ -326,9 +345,7 @@ export async function remove(f) {
   }
 }
 
-/// The patient's images a finding has no mark on yet, one for each kind:
-/// the one on screen, else the first.
+/// The kinds of the patient's images a finding has no mark on yet.
 export const without = (f) =>
   f.marks.some(placeOf) ? [] : flip.kinds
-    .filter((k) => !k.of.some((image) => f.marks.some((m) => imageOf(m) === image)))
-    .map((k) => ({ label: k.label, image: k.of.find((i) => i.key === (i.kind === "scan" ? route.scan : route.slide)) ?? k.of[0] }));
+    .filter((k) => !k.of.some((image) => f.marks.some((m) => imageOf(m) === image)));
