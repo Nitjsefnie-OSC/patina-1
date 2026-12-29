@@ -1,4 +1,4 @@
-//! The `cell-sets.*` commands: cells of the open slide kept beside its
+//! The `cellsets.*` commands: cells of the open slide kept beside its
 //! current ones, and which of them are the current ones. Everything here
 //! that changes what is stored is one step of Undo.
 

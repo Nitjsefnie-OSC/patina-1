@@ -22,7 +22,7 @@
   }
   function rename(e) {
     e.preventDefault();
-    if (name.trim()) act("cell-sets.rename", { ...(naming ? { id: naming } : {}), name: name.trim() });
+    if (name.trim()) act("cellsets.rename", { ...(naming ? { id: naming } : {}), name: name.trim() });
     naming = null;
   }
   function lines(r) {
@@ -57,7 +57,7 @@
     <p class="facts"><strong>{sets.current.name}</strong>, {cells(sets.current.cells)}, current</p>
     {#if editable}
       <div class="row">
-        <button type="button" class="quiet" title="Keep these cells as they are now, beside the current ones" onclick={() => act("cell-sets.keep")}>Keep a copy</button>
+        <button type="button" class="quiet" title="Keep these cells as they are now, beside the current ones" onclick={() => act("cellsets.keep")}>Keep a copy</button>
         <button type="button" class="quiet" aria-label="Rename {sets.current.name}, current" onclick={() => startNaming("", sets.current.name)}>Rename</button>
       </div>
       {@render rename_form("")}
@@ -68,7 +68,7 @@
       {#each kept as s (s.id)}
         <li>
           <div class="head">
-            <Eye on={s.visible} label={s.name} flip={() => act("cell-sets.set", { id: s.id, visible: !s.visible })} />
+            <Eye on={s.visible} label={s.name} flip={() => act("cellsets.set", { id: s.id, visible: !s.visible })} />
             <i class="dot" style:background={`rgb(${s.color.join(",")})`}></i>
             <strong title={s.name}>{s.name}</strong>
             <small>{cells(s.cells)}</small>
@@ -76,14 +76,14 @@
           {#if about(s)}<p class="facts">{about(s)}</p>{/if}
           <div class="row">
             {#if editable}
-              <button type="button" class="quiet" aria-label="Switch to {s.name}" title="Measure, classify and explore these cells. The current ones are kept as a set" onclick={() => act("cell-sets.use", { id: s.id })}>Switch to this</button>
+              <button type="button" class="quiet" aria-label="Switch to {s.name}" title="Measure, classify and explore these cells. The current ones are kept as a set" onclick={() => act("cellsets.use", { id: s.id })}>Switch to this</button>
             {/if}
             {#if sets.current}
-              <button type="button" class="quiet" aria-label="Compare {s.name} with the current cells" onclick={() => act("cell-sets.compare", { id: s.id })}>Compare</button>
+              <button type="button" class="quiet" aria-label="Compare {s.name} with the current cells" onclick={() => act("cellsets.compare", { id: s.id })}>Compare</button>
             {/if}
             {#if editable}
               <button type="button" class="quiet" aria-label="Rename {s.name}" onclick={() => startNaming(s.id, s.name)}>Rename</button>
-              <button type="button" class="quiet" aria-label="Remove {s.name}" onclick={() => act("cell-sets.remove", { id: s.id })}>Remove</button>
+              <button type="button" class="quiet" aria-label="Remove {s.name}" onclick={() => act("cellsets.remove", { id: s.id })}>Remove</button>
             {/if}
           </div>
           {@render rename_form(s.id)}
@@ -92,7 +92,7 @@
               {#each lines(sets.compared.result) as line (line)}<p class="facts">{line}</p>{/each}
             </div>
             {#if sets.compared.result.only_current > 0}
-              <button type="button" class="quiet" onclick={() => act("cell-sets.compare", { id: s.id, select: "only_current" })}>Select those only in the current set</button>
+              <button type="button" class="quiet" onclick={() => act("cellsets.compare", { id: s.id, select: "only_current" })}>Select those only in the current set</button>
             {/if}
           {/if}
         </li>

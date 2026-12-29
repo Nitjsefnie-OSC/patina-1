@@ -1,6 +1,6 @@
 //! Sets of cells kept beside a slide's current ones: what the window knows
 //! of them, how they are drawn, the part of the Layers panel that lists
-//! them, and the `cell-sets.*` commands (see `viewer/cell_sets.rs`).
+//! them, and the `cellsets.*` commands (see `viewer/cell_sets.rs`).
 
 use std::cell::RefCell;
 
@@ -306,7 +306,7 @@ pub fn panel_section(
                     .on_hover_text("Keep these cells as they are now, beside the current ones")
                     .clicked()
                 {
-                    run.push(("cell-sets.keep", json!({})));
+                    run.push(("cellsets.keep", json!({})));
                 }
                 if button(ui, "Rename", &format!("Rename {name}, current")).clicked() {
                     *renaming = Some((None, name.to_owned()));
@@ -334,7 +334,7 @@ pub fn panel_section(
                         .on_hover_text("Show its outlines over the current cells")
                         .changed()
                     {
-                        run.push(("cell-sets.set", json!({ "id": id, "visible": on })));
+                        run.push(("cellsets.set", json!({ "id": id, "visible": on })));
                     }
                     let (dot, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
                     let color = Color32::from_rgb(part(0), part(1), part(2));
@@ -356,17 +356,17 @@ pub fn panel_section(
                             )
                             .clicked()
                     {
-                        run.push(("cell-sets.use", json!({ "id": id })));
+                        run.push(("cellsets.use", json!({ "id": id })));
                     }
                     if !v["current"].is_null() && button(ui, "Compare", &format!("Compare {name} with the current cells")).clicked() {
-                        run.push(("cell-sets.compare", json!({ "id": id })));
+                        run.push(("cellsets.compare", json!({ "id": id })));
                     }
                     if editable {
                         if button(ui, "Rename", &format!("Rename {name}")).clicked() {
                             *renaming = Some((Some(id.to_owned()), name.to_owned()));
                         }
                         if button(ui, "Remove", &format!("Remove {name}")).clicked() {
-                            run.push(("cell-sets.remove", json!({ "id": id })));
+                            run.push(("cellsets.remove", json!({ "id": id })));
                         }
                     }
                 });
@@ -380,7 +380,7 @@ pub fn panel_section(
                         && ui.small_button("Select those only in the current set").clicked()
                     {
                         run.push((
-                            "cell-sets.compare",
+                            "cellsets.compare",
                             json!({ "id": id, "select": "only_current" }),
                         ));
                     }
@@ -409,7 +409,7 @@ fn rename_field(
             if let Some(id) = id {
                 args["id"] = id.into();
             }
-            run.push(("cell-sets.rename", args));
+            run.push(("cellsets.rename", args));
             done = true;
         }
         done |= ui.small_button("Cancel").clicked();
@@ -429,8 +429,7 @@ impl Extension for CellSetCommands {
     fn register(&self, r: &mut Registry) {
         use patina_core::Action::Annotate;
 
-        let id =
-            json!({ "type": "string", "description": "Id of a kept set, from cell-sets.list" });
+        let id = json!({ "type": "string", "description": "Id of a kept set, from cellsets.list" });
         let mut add = |name: &'static str,
                        title: &'static str,
                        required: &[&str],
@@ -457,7 +456,7 @@ impl Extension for CellSetCommands {
             });
         };
         add(
-            "cell-sets.list",
+            "cellsets.list",
             "List sets of cells",
             &[],
             json!({}),
@@ -465,7 +464,7 @@ impl Extension for CellSetCommands {
             false,
         );
         add(
-            "cell-sets.keep",
+            "cellsets.keep",
             "Keep a copy of the cells",
             &[],
             json!({ "name": { "type": "string", "description": "What to call it (default: the name of the current cells, with \"copy\")" } }),
@@ -473,7 +472,7 @@ impl Extension for CellSetCommands {
             true,
         );
         add(
-            "cell-sets.add",
+            "cellsets.add",
             "Add a set of cells",
             &["name", "cells"],
             json!({
@@ -485,7 +484,7 @@ impl Extension for CellSetCommands {
             true,
         );
         add(
-            "cell-sets.use",
+            "cellsets.use",
             "Switch to a set of cells",
             &["id"],
             json!({ "id": id }),
@@ -493,7 +492,7 @@ impl Extension for CellSetCommands {
             true,
         );
         add(
-            "cell-sets.set",
+            "cellsets.set",
             "Show a set of cells",
             &["id", "visible"],
             json!({ "id": id, "visible": { "type": "boolean" } }),
@@ -501,7 +500,7 @@ impl Extension for CellSetCommands {
             false,
         );
         add(
-            "cell-sets.rename",
+            "cellsets.rename",
             "Rename a set of cells",
             &["name"],
             json!({ "id": { "type": "string", "description": "Id of a kept set (default: the current cells)" }, "name": { "type": "string" } }),
@@ -509,7 +508,7 @@ impl Extension for CellSetCommands {
             true,
         );
         add(
-            "cell-sets.remove",
+            "cellsets.remove",
             "Remove a set of cells",
             &["id"],
             json!({ "id": id }),
@@ -517,7 +516,7 @@ impl Extension for CellSetCommands {
             true,
         );
         add(
-            "cell-sets.compare",
+            "cellsets.compare",
             "Compare two sets of cells",
             &["id"],
             json!({

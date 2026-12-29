@@ -48,7 +48,7 @@ fn run(h: &mut Harness<'_, ViewerApp>, id: &str, args: Value) -> Value {
 
 /// The current cells, then the kept sets, each with its name and size.
 fn sets(h: &mut Harness<'_, ViewerApp>) -> Vec<(String, u64)> {
-    let v = run(h, "cell-sets.list", json!({}));
+    let v = run(h, "cellsets.list", json!({}));
     let one = |s: &Value| {
         (
             s["name"].as_str().unwrap().to_owned(),
@@ -112,25 +112,25 @@ fn sets_are_switched_renamed_compared_and_undone() {
     let b = squares(&[(1003.0, 1000.0, "Tumor"), (2000.0, 1002.0, "Stroma")]);
     run(
         &mut h,
-        "cell-sets.add",
+        "cellsets.add",
         json!({ "name": "Model A", "cells": a }),
     );
     run(
         &mut h,
-        "cell-sets.add",
+        "cellsets.add",
         json!({ "name": "Model B", "cells": b }),
     );
     assert_eq!(sets(&mut h), named(&[("Model A", 3), ("Model B", 2)]));
     assert_eq!(run(&mut h, "detections.summary", json!({}))["count"], 0);
 
     // With no current cells there is nothing to keep; then the two swap.
-    run(&mut h, "cell-sets.use", json!({ "id": "model-a" }));
+    run(&mut h, "cellsets.use", json!({ "id": "model-a" }));
     assert_eq!(sets(&mut h), named(&[("Model A", 3), ("Model B", 2)]));
     assert_eq!(run(&mut h, "detections.summary", json!({}))["count"], 3);
 
     let c = run(
         &mut h,
-        "cell-sets.compare",
+        "cellsets.compare",
         json!({ "id": "model-b", "select": "only_current" }),
     );
     let n = |k: &str| c[k].as_u64().unwrap();
@@ -144,16 +144,16 @@ fn sets_are_switched_renamed_compared_and_undone() {
 
     run(
         &mut h,
-        "cell-sets.set",
+        "cellsets.set",
         json!({ "id": "model-b", "visible": true }),
     );
     h.run_steps(3);
 
-    run(&mut h, "cell-sets.use", json!({ "id": "model-b" }));
+    run(&mut h, "cellsets.use", json!({ "id": "model-b" }));
     assert_eq!(sets(&mut h), named(&[("Model B", 2), ("Model A", 3)]));
     // What is done to the current cells goes with them.
-    run(&mut h, "cell-sets.rename", json!({ "name": "B, checked" }));
-    run(&mut h, "cell-sets.use", json!({ "id": "model-a" }));
+    run(&mut h, "cellsets.rename", json!({ "name": "B, checked" }));
+    run(&mut h, "cellsets.use", json!({ "id": "model-a" }));
     assert_eq!(sets(&mut h), named(&[("Model A", 3), ("B, checked", 2)]));
 
     for want in [
@@ -169,18 +169,18 @@ fn sets_are_switched_renamed_compared_and_undone() {
 
     run(
         &mut h,
-        "cell-sets.rename",
+        "cellsets.rename",
         json!({ "id": "model-a", "name": "First" }),
     );
-    run(&mut h, "cell-sets.keep", json!({}));
+    run(&mut h, "cellsets.keep", json!({}));
     assert_eq!(
         sets(&mut h),
         named(&[("Model B", 2), ("First", 3), ("Model B, copy", 2)])
     );
-    let ids = run(&mut h, "cell-sets.list", json!({}));
+    let ids = run(&mut h, "cellsets.list", json!({}));
     let copy = ids["kept"][1]["id"].clone();
-    run(&mut h, "cell-sets.remove", json!({ "id": copy }));
-    run(&mut h, "cell-sets.remove", json!({ "id": "first" }));
+    run(&mut h, "cellsets.remove", json!({ "id": copy }));
+    run(&mut h, "cellsets.remove", json!({ "id": "first" }));
     run(&mut h, "edit.undo", json!({}));
     let want = named(&[("Model B", 2), ("First", 3)]);
     assert_eq!(sets(&mut h), want);
@@ -192,7 +192,7 @@ fn sets_are_switched_renamed_compared_and_undone() {
     settle(&mut h);
     open(&mut h);
     assert_eq!(sets(&mut h), want);
-    run(&mut h, "cell-sets.use", json!({ "id": "first" }));
+    run(&mut h, "cellsets.use", json!({ "id": "first" }));
     assert_eq!(sets(&mut h), named(&[("First", 3), ("Model B", 2)]));
     let s = run(&mut h, "detections.summary", json!({}));
     assert_eq!(s["classes"]["Tumor"], 3, "{s}");
@@ -206,10 +206,10 @@ fn another_models_run_keeps_the_cells_from_before() {
     let mine = squares(&[(21_000.0, 16_000.0, "Tumor"), (100.0, 100.0, "Tumor")]);
     run(
         &mut h,
-        "cell-sets.add",
+        "cellsets.add",
         json!({ "name": "Mine", "cells": mine }),
     );
-    run(&mut h, "cell-sets.use", json!({ "id": "mine" }));
+    run(&mut h, "cellsets.use", json!({ "id": "mine" }));
 
     let detect = json!({ "detector": "tiny-stardist", "rect": [20_000, 15_000, 4_000, 3_000] });
     run(&mut h, "analysis.detect", detect.clone());
@@ -242,7 +242,7 @@ fn the_panel_lists_the_sets() {
     let cells = squares(&[(1000.0, 1000.0, "Tumor"), (2000.0, 1000.0, "Tumor")]);
     run(
         &mut h,
-        "cell-sets.add",
+        "cellsets.add",
         json!({ "name": "Model A", "cells": cells }),
     );
     h.get_by_label("Cells").click();

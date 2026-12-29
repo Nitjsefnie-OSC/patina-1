@@ -841,7 +841,7 @@ pub trait Viewer {
     }
 
     /// Run an operation on the open slide's kept sets of cells (see the
-    /// `cell-sets.*` commands).
+    /// `cellsets.*` commands).
     fn cell_sets(&mut self, op: &str, args: &Value) -> Result<Value, String> {
         let _ = (op, args);
         Err("sets of cells are not available here".into())

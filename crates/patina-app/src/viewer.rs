@@ -5431,7 +5431,7 @@ impl Viewer for State {
             "add" => {
                 let mut layer = PredictionLayer::from_json(args, None)?;
                 if matches!(layer.data, PredictionData::Cells(_)) {
-                    return Err("add a set of cells with cell-sets.add".into());
+                    return Err("add a set of cells with cellsets.add".into());
                 }
                 if self
                     .slide
