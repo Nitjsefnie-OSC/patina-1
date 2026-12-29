@@ -1852,6 +1852,145 @@ fn a_study_kept_on_the_server_serves_its_slides() {
     assert_eq!(r["structuredContent"]["copies"], json!([]), "{r}");
 }
 
+/// Regression for #686: a non-admin member adding public catalog slides to
+/// their own server project (as the desktop's Data catalog does via
+/// `register_slides`, or via `POST /projects/{p}/slides`) succeeds, while a
+/// remote address outside the catalog is refused with the real reason rather
+/// than "No such file or directory".
+#[test]
+fn member_can_add_catalog_slides_and_disallowed_remote_is_refused() {
+    let t = start(move |d| {
+        std::fs::create_dir_all(d.join("catalog")).unwrap();
+        std::fs::write(
+            d.join("catalog/kept-set.toml"),
+            "schema = 1\nid = \"kept-set\"\nversion = \"1\"\ntitle = \"Kept set\"\nlicence = \"CC0-1.0\"\nterms = \"none\"\nslides = 1\n\n[source]\nadapter = \"s3\"\nbucket = \"patina-no-such-bucket\"\nprefix = \"wsi/\"\n\n[[files]]\nmatch = \"{name}.tif\"\nrole = \"slide\"\nslide = \"{name}\"\n",
+        )
+        .unwrap();
+        let slide = d.join("catalog-copies/kept-set/a.tif");
+        std::fs::create_dir_all(slide.parent().unwrap()).unwrap();
+        let mut page = patina_phi::synth::Page::grey(512, 256, Vec::new());
+        page.tile = Some(256);
+        patina_phi::synth::write_tiff(&slide, &[page]).unwrap();
+        let lock = patina_catalog::Lock {
+            catalog: "kept-set".into(),
+            version: "1".into(),
+            rows: vec![patina_catalog::LockRow {
+                key: "a.tif".into(),
+                url: "s3://patina-no-such-bucket/wsi/a.tif".into(),
+                size: std::fs::metadata(&slide).unwrap().len(),
+                slide: "a".into(),
+                role: "slide".into(),
+                action: "stream".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        std::fs::create_dir_all(d.join("catalog-locks")).unwrap();
+        std::fs::write(d.join("catalog-locks/kept-set@1.lock.tsv"), lock.to_tsv()).unwrap();
+        plain(d)
+    });
+    let opts = ConnectOptions::default();
+    let admin = ServerStore::login(&t.url, "admin", PASSWORD, &opts).unwrap();
+    admin.create_user("alice", PASSWORD, false).unwrap();
+    let g = admin
+        .create_group("lab", PermissionLevel::ReadAnnotate)
+        .unwrap();
+    admin.set_member(g.id, "alice", GroupRole::Member).unwrap();
+    let alice = ServerStore::login(&t.url, "alice", PASSWORD, &opts).unwrap();
+    let root = admin.token();
+
+    // Register the kept copy so opening the s3:// address works offline.
+    let r = call(&t, root, "catalog_keep_copy", json!({"id": "kept-set"}));
+    assert!(r["isError"].is_null(), "{r}");
+    for _ in 0..400 {
+        let r = call(&t, root, "catalog_copies", json!({}));
+        if r["structuredContent"]["copies"][0]["state"] == "complete" {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+
+    let p = alice
+        .create_project("Desktop catalog", "", Some("lab"))
+        .unwrap()
+        .info
+        .id;
+    let url = "s3://patina-no-such-bucket/wsi/a.tif";
+
+    // Desktop's catalog adds slides through POST /projects/{p}/slides/register.
+    let res = alice
+        .register_slides(
+            &p,
+            json!({
+                "source": "catalog:kept-set",
+                "slides": [{"path": url, "slide": "a", "dataset": "kept-set"}]
+            }),
+        )
+        .unwrap();
+    assert_eq!(res["added"], 1, "{res}");
+    assert_eq!(res["failed"], 0, "{res}");
+    let slides = b!(alice.list_slides(&p)).unwrap();
+    assert_eq!(slides.len(), 1);
+    let src = alice.open_slide(&slides[0].uri).unwrap();
+    assert_eq!(src.info().levels[0].width, 512);
+
+    // Direct POST /projects/{p}/slides also accepts a public catalog address.
+    let p2 = alice
+        .create_project("Direct slide", "", Some("lab"))
+        .unwrap()
+        .info
+        .id;
+    let id = b!(alice.add_slide(
+        &p2,
+        patina_core::NewSlide {
+            uri: url.into(),
+            ..Default::default()
+        }
+    ))
+    .unwrap();
+    assert!(!id.is_empty());
+
+    // Disallowed remote addresses (outside the catalog, wrong prefix, or
+    // path traversal) are refused with 403 and the real reason — never
+    // "No such file or directory".
+    let auth = format!("Bearer {}", alice.token());
+    for bad in [
+        "s3://someone-else/secret.svs",
+        "s3://patina-no-such-bucket/other/secret.svs",
+        "s3://patina-no-such-bucket/wsi/../other/secret.svs",
+        "https://example.com/secret.svs",
+    ] {
+        let r = send(
+            "POST",
+            &format!("{}/api/v1/projects/{p2}/slides", t.url),
+            &[
+                ("authorization", &auth),
+                ("content-type", "application/json"),
+            ],
+            Some(json!({"name": "bad", "uri": bad})),
+        );
+        let body = String::from_utf8_lossy(&r.body);
+        assert_eq!(r.status, 403, "{bad}: {} {body}", r.status);
+        assert!(!body.contains("No such file or directory"), "{bad}: {body}");
+        assert!(
+            body.contains("catalog") || body.contains("administrator"),
+            "{bad}: {body}"
+        );
+
+        let reg = alice
+            .register_slides(&p2, json!({"slides": [{"path": bad}]}))
+            .unwrap();
+        assert_eq!(reg["added"], 0, "{bad}: {reg}");
+        assert_eq!(reg["failed"], 1, "{bad}: {reg}");
+        let err = reg["slides"][0]["error"].as_str().unwrap_or("");
+        assert!(!err.contains("No such file or directory"), "{bad}: {err}");
+        assert!(
+            err.contains("catalog") || err.contains("administrator"),
+            "{bad}: {err}"
+        );
+    }
+}
+
 /// A catalog load with a detection layer: one TCGA-UVM slide streamed from
 /// tcga-2-open and IDC's nuclei for it (a 50 MB DICOM file from
 /// idc-open-data) stored as the slide's detections. Runs with
