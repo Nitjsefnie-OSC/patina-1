@@ -669,15 +669,27 @@ fn prototype_routes_still_work() {
     let _ = &t.server;
 }
 
+/// A detection set of `n` cells, as the app stores it.
+fn cells(n: u64) -> Vec<u8> {
+    let mut set = patina_core::Detections::new();
+    let cell = |id| patina_core::Detection {
+        id,
+        nucleus: vec![[10.0, 10.0], [20.0, 10.0], [20.0, 20.0]],
+        ..Default::default()
+    };
+    set.append(&[], (1..=n).map(|id| (cell(id), Vec::new())).collect());
+    set.encode()
+}
+
 #[test]
 fn detections_are_stored_for_those_who_may_annotate() {
     let t = start();
     let (_admin, alice, bob, g, p, slide) = lab(&t, PermissionLevel::ReadAnnotate);
     assert_eq!(b!(bob.load_detections(&p, &slide)).unwrap(), None);
-    b!(bob.save_detections(&p, &slide, Some(vec![1, 2, 3]))).unwrap();
+    b!(bob.save_detections(&p, &slide, Some(cells(1)))).unwrap();
     assert_eq!(
         b!(alice.load_detections(&p, &slide)).unwrap(),
-        Some(vec![1, 2, 3])
+        Some(cells(1))
     );
     let admin = login(&t, "admin");
     admin.set_group_level(g, PermissionLevel::ReadOnly).unwrap();
@@ -687,11 +699,48 @@ fn detections_are_stored_for_those_who_may_annotate() {
 }
 
 #[test]
+fn bytes_that_are_no_detections_are_refused_and_the_stored_ones_stay() {
+    let t = start();
+    let (_admin, alice, bob, _g, p, slide) = lab(&t, PermissionLevel::ReadAnnotate);
+    let stored = cells(3);
+    b!(alice.save_detections(&p, &slide, Some(stored.clone()))).unwrap();
+    let agent = ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .build()
+        .new_agent();
+    let url = format!("{}/api/v1/projects/{p}/slides/{slide}/detections", t.url);
+    let bearer = format!("Bearer {}", bob.token());
+
+    let cut = &stored[..stored.len() / 2];
+    for bad in [&b"junk"[..], b"", cut] {
+        let r = agent
+            .put(&url)
+            .header("authorization", &bearer)
+            .header("content-type", "application/octet-stream")
+            .send(bad)
+            .unwrap();
+        assert_eq!(r.status().as_u16(), 400, "{} bytes", bad.len());
+        let kept = b!(alice.load_detections(&p, &slide)).unwrap();
+        assert!(kept.as_ref() == Some(&stored), "{} bytes", bad.len());
+    }
+    let r = agent
+        .get(format!("{url}/summary"))
+        .header("authorization", &bearer)
+        .call()
+        .unwrap();
+    assert_eq!(r.status().as_u16(), 200);
+
+    // The compact form is one the server gives out, so it is taken back.
+    let set = patina_core::Detections::decode(&stored).unwrap();
+    b!(bob.save_detections(&p, &slide, Some(set.encode_compact()))).unwrap();
+}
+
+#[test]
 fn stale_detection_save_if_match_is_refused() {
     let t = start();
     let (_admin, alice, bob, _g, p, slide) = lab(&t, PermissionLevel::ReadAnnotate);
-    let b_bytes = vec![1, 2, 3];
-    let a_bytes = vec![4, 5, 6, 7];
+    let b_bytes = cells(1);
+    let a_bytes = cells(2);
     let b_fp = patina_core::Detections::fingerprint(&b_bytes);
     let a_fp = patina_core::Detections::fingerprint(&a_bytes);
 
@@ -712,7 +761,7 @@ fn stale_detection_save_if_match_is_refused() {
         Err(PatinaError::Conflict { .. })
     ));
     assert!(matches!(
-        b!(bob.save_detections_if_match(&p, &slide, Some(vec![9]), Some(&b_fp))),
+        b!(bob.save_detections_if_match(&p, &slide, Some(cells(3)), Some(&b_fp))),
         Err(PatinaError::Conflict { .. })
     ));
     assert_eq!(
@@ -726,14 +775,7 @@ fn stale_detection_save_if_match_is_refused() {
 
     // Compact format=4 re-encodes the bytes, so GET must return the stored
     // bytes' fingerprint in x-patina-fingerprint for browser Undo (#753).
-    let mut dets = patina_core::Detections::new();
-    let cell = patina_core::Detection {
-        id: 1,
-        nucleus: vec![[10.0, 10.0], [20.0, 10.0], [20.0, 20.0]],
-        ..Default::default()
-    };
-    dets.append(&[], vec![(cell, Vec::new())]);
-    let stored_bytes = dets.encode();
+    let stored_bytes = cells(1);
     let stored_fp = patina_core::Detections::fingerprint(&stored_bytes);
     b!(alice.save_detections(&p, &slide, Some(stored_bytes))).unwrap();
 
