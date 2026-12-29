@@ -157,6 +157,8 @@ pub fn rule(method: &Method, route: &str) -> Rule {
             | "/display"
             | "/detections"
             | "/detections/summary"
+            | "/predictions"
+            | "/predictions/{layer}"
             | "/annotations"
             | "/annotations/revisions"
             | "/annotations/revisions/{r}"
