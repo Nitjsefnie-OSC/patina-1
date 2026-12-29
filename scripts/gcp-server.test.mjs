@@ -107,6 +107,17 @@ test("one line starts a server to try, with a login and slides", inFolder(async 
   assert.deepEqual(again.posts, [], "the login and the project are made once");
 }));
 
+test("a build of one's own runs from the bucket, without an image", inFolder(async (dir) => {
+  const bundle = join(dir, "bundle");
+  mkdirSync(join(bundle, "web"), { recursive: true });
+  writeFileSync(join(bundle, "patina-server"), "");
+  const r = await runWith({ dir, google: false, args: ["--run", "--bundle", bundle] });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.calls.some((c) => /^storage cp \S+ gs:\/\/test-project-patina-server\/bundle\/[0-9a-f]{12}\.tar\.gz/.test(c)));
+  assert.match(r.calls.find((c) => c.startsWith("run deploy")), /--image=docker\.io\/library\/ubuntu:24\.04 .*--args=\/bundle\/start\.sh,[0-9a-f]{12}\.tar\.gz,--config,/);
+  assert.ok(!r.calls.some((c) => c.startsWith("artifacts repositories create")));
+}));
+
 test("a server without its slides is still a server", inFolder(async (dir) => {
   const r = await runWith({ dir, google: false, fill: false });
   assert.equal(r.status, 0, r.stderr);
