@@ -3776,13 +3776,19 @@ pub(crate) async fn set_detections(
     let geojson = matches!(kind, Some(Ok(k)) if k.starts_with("application/geo+json"));
     let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
     check_detections_match(&h, &s, scale.if_match.as_deref()).await?;
-    let body = if geojson {
+    let body = {
         let _turn = turn_to_decode(body.len()).await;
-        let read = tokio::task::spawn_blocking(move || from_geojson(&body, &scale));
-        let encoded = read.await.map_err(ApiError::internal)?;
-        axum::body::Bytes::from(encoded.map_err(ApiError::bad)?)
-    } else {
-        body
+        let read = tokio::task::spawn_blocking(move || {
+            if geojson {
+                return from_geojson(&body, &scale).map(axum::body::Bytes::from);
+            }
+            // Read only to refuse what nobody could read back.
+            patina_core::Detections::decode(&body)
+                .map(|_| body)
+                .map_err(|e| format!("the body is not detections: {e}"))
+        });
+        let read = read.await.map_err(ApiError::internal)?;
+        read.map_err(ApiError::bad)?
     };
     h.store
         .save_detections(&p_id(&h), &s, Some(body.to_vec()))
