@@ -496,8 +496,9 @@ impl State {
                 }
                 Ok(())
             }
+            // Colouring the cells by a gene is one of these. It needs no
+            // right to save: without it neither the change nor this is saved.
             What::Cells { slide: _, to, now } => {
-                self.check_may_annotate()?;
                 let Some(d) = self.slide.as_ref().map(|s| &s.detections) else {
                     return Err("no slide is open".to_owned());
                 };

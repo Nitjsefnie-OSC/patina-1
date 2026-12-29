@@ -426,7 +426,18 @@
   // cells are coloured by, so a reload or a copied link shows it again.
   // Elsewhere it is saved with the cells.
   const counted = $derived((s?.genes ?? 0) > 0 ? viewer.page.place?.slide : null);
-  const gene = $derived(s?.color_by?.column.match(/^Gene: (.+)$/)?.[1] ?? null);
+  const gene = $derived.by(() => {
+    const by = s?.color_by;
+    const all = by ? [by, ...(by.with ?? [])].map((g) => g.column.match(/^Gene: (.+)$/)?.[1]) : [];
+    return all.filter(Boolean).join(",") || null;
+  });
+  async function showGenes(names) {
+    // Of several, one that this panel lacks doesn't take the others with it.
+    const has = async (g) => g.startsWith("Gene: ") || (await run("genes.list", { search: g, limit: 50 })).found.some((f) => f.name === g || f.id === g);
+    const here = names.length > 1 ? (await Promise.all(names.map((g) => has(g).catch(() => true)))).flatMap((ok, i) => (ok ? [names[i]] : [])) : names;
+    const [by, ...rest] = here.length ? here : names;
+    act("detections.color-by", { by, with: rest });
+  }
   // The slide whose gene was asked for, and whether it came.
   let asked = null, came = false;
   $effect(() => {
@@ -435,8 +446,8 @@
       asked = counted;
       came = !route.gene;
       // Two genes of one name are told apart by their whole column.
-      const by = /[( ]/.test(route.gene ?? "") ? `Gene: ${route.gene}` : route.gene;
-      if (by) untrack(() => act("detections.color-by", { by }));
+      const names = (route.gene ?? "").split(",").filter(Boolean).slice(0, 5).map((g) => (/[( ]/.test(g) ? `Gene: ${g}` : g));
+      if (names.length) untrack(() => showGenes(names));
     }
     came ||= !!gene;
     if (came) replaceGene(gene);

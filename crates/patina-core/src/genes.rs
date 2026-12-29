@@ -427,9 +427,43 @@ pub struct ColorBy {
     /// The value at the dark end of the scale, and at the bright end.
     pub min: f32,
     pub max: f32,
+    /// The colour of this gene, by its place in the list of gene colours,
+    /// while others are shown `with` it.
+    #[serde(default)]
+    pub color: usize,
+    /// More genes on the same cells, each in a colour of its own. Without
+    /// any, the colours go from dark to bright.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub with: Vec<GeneColor>,
 }
 
+/// A gene that is shown at the same time as another.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GeneColor {
+    /// The measurement column.
+    pub column: String,
+    /// The count at which a cell has the gene's full colour.
+    pub max: f32,
+    /// Its place in the list of gene colours.
+    pub color: usize,
+}
+
+/// Most genes shown at the same time: more colours are hard to tell apart.
+pub const MOST_TOGETHER: usize = 5;
+
 impl ColorBy {
+    /// The genes shown together, the first one too; none when there is only
+    /// one, or a measurement.
+    pub fn together(&self) -> impl Iterator<Item = (&str, f32, usize)> {
+        let first = (self.column.as_str(), self.max, self.color);
+        let more = self
+            .with
+            .iter()
+            .map(|g| (g.column.as_str(), g.max, g.color));
+        let one = self.with.is_empty();
+        std::iter::once(first).chain(more).skip(usize::from(one))
+    }
+
     /// Where `v` is on the scale, 0 to 1; none for a cell without a value.
     pub fn place(&self, v: f32) -> Option<f32> {
         let span = (self.max - self.min).max(f32::MIN_POSITIVE);
@@ -534,9 +568,83 @@ impl Detections {
                     column: name.to_owned(),
                     min,
                     max,
+                    color: 0,
+                    with: Vec::new(),
                 })
             }
         };
+        if self.explore.color_by != new {
+            self.explore.color_by = new;
+            self.touch();
+        }
+        Ok(())
+    }
+
+    /// Colour the cells by several genes at once: their columns, two to
+    /// [`MOST_TOGETHER`]. One that is shown already keeps its colour. A cell
+    /// has a gene's full colour from the count that one in ten of the cells
+    /// with the gene reach.
+    pub fn color_by_genes(&mut self, columns: &[String]) -> Result<(), String> {
+        let mut genes: Vec<GeneColor> = Vec::new();
+        for name in columns {
+            let c = self
+                .column_index(name)
+                .ok_or_else(|| format!("no measurement named {name:?}"))?;
+            if !is_counts(name) {
+                return Err(format!(
+                    "{name} is not a gene: only genes are shown together"
+                ));
+            }
+            if genes.iter().any(|g| g.column == *name) {
+                continue;
+            }
+            let mut some: Vec<f32> = (0..self.len())
+                .map(|i| self.value(i, c))
+                .filter(|v| *v > 0.0)
+                .collect();
+            let at = some.len() * 9 / 10;
+            let max = if some.is_empty() {
+                0.0
+            } else {
+                *some.select_nth_unstable_by(at, f32::total_cmp).1
+            };
+            genes.push(GeneColor {
+                column: name.clone(),
+                max: max.max(LEAST_TOP as f32),
+                color: usize::MAX,
+            });
+        }
+        if genes.len() < 2 {
+            return self.color_by(columns.first().map(String::as_str), None, None);
+        }
+        if genes.len() > MOST_TOGETHER {
+            return Err(format!(
+                "at most {MOST_TOGETHER} genes can be shown at once"
+            ));
+        }
+        if let Some(now) = &self.explore.color_by {
+            let first = (now.column.as_str(), now.color);
+            let more = now.with.iter().map(|g| (g.column.as_str(), g.color));
+            for (column, color) in std::iter::once(first).chain(more) {
+                if let Some(g) = genes.iter_mut().find(|g| g.column == column) {
+                    g.color = color;
+                }
+            }
+        }
+        for k in 0..genes.len() {
+            if genes[k].color == usize::MAX {
+                let free = (0..).find(|c| genes.iter().all(|g| g.color != *c));
+                genes[k].color = free.unwrap_or_default();
+            }
+        }
+        let first = genes.remove(0);
+        let new = Some(ColorBy {
+            column: first.column,
+            min: 0.0,
+            max: first.max,
+            color: first.color,
+            with: genes,
+        });
         if self.explore.color_by != new {
             self.explore.color_by = new;
             self.touch();
@@ -585,6 +693,34 @@ mod tests {
         d.runs.push(json!({ "genes": g.fingerprint() }));
         assert!(d.set_genes(Arc::new(g)));
         d
+    }
+
+    #[test]
+    fn genes_shown_together_keep_their_colours() {
+        let mut d = cells();
+        let a = d.show_gene(0).unwrap();
+        let b = d.show_gene(1).unwrap();
+        let area = "Area".to_owned();
+        d.color_by_genes(&[a.clone(), b.clone()]).unwrap();
+        let all = |d: &Detections| -> Vec<(String, f32, usize)> {
+            let by = d.colored_by().unwrap().0;
+            by.together()
+                .map(|(c, m, k)| (c.to_owned(), m, k))
+                .collect()
+        };
+        assert_eq!(all(&d), [(a.clone(), 300.0, 0), (b.clone(), 3.0, 1)]);
+        // In another order, each has the colour it had.
+        d.color_by_genes(&[b.clone(), a.clone(), b.clone()])
+            .unwrap();
+        assert_eq!(all(&d), [(b.clone(), 3.0, 1), (a.clone(), 300.0, 0)]);
+        assert!(d.color_by_genes(&[a.clone(), area]).is_err());
+        // One gene goes from dark to bright, as it always did.
+        d.color_by_genes(std::slice::from_ref(&b)).unwrap();
+        assert!(all(&d).is_empty());
+        // What an earlier version wrote still reads.
+        let old: ColorBy =
+            serde_json::from_value(json!({"column": a, "min": 0.0, "max": 7.0})).unwrap();
+        assert!(old.with.is_empty());
     }
 
     #[test]

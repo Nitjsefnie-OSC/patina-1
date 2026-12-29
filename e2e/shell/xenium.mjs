@@ -250,6 +250,32 @@ async function look(size, r) {
     if (!RUNS) check(/EPCAM\s*12 transcripts/.test(await card.innerText()), `${at}: the tapped cell says ${await card.innerText()}`);
     await card.getByRole("button", { name: "Close" }).click();
     await card.waitFor({ state: "detached", timeout: 10_000 });
+    // Several genes at once, each in its own colour, and back.
+    if (!RUNS) {
+      const by = () => page.evaluate(() => window.patina.page().slide.color_by);
+      check(!(await page.getByRole("button", { name: "Compare", exact: true }).count()), `${at}: Compare is offered, with only other patients' sections to compare`);
+      await page.getByRole("button", { name: "Cells", exact: true }).first().click();
+      await page.getByRole("button", { name: "Several in colour" }).click();
+      await page.getByRole("searchbox", { name: "Find a gene to colour the cells by" }).fill("PTPRC");
+      await page.getByRole("group", { name: "Genes", exact: true }).getByRole("button", { name: "PTPRC" }).click();
+      await until("a second gene", () => window.patina.page()?.slide?.color_by?.with?.length === 1);
+      const two = await by();
+      check(two.color !== two.with[0].color, `${at}: two genes have one colour`);
+      await page.getByRole("list", { name: "Genes in colour" }).getByText("PTPRC").waitFor({ timeout: 10_000 });
+      check(page.url().includes(`gene=${GENE},PTPRC`), `${at}: the address does not say both genes: ${page.url()}`);
+      await shot("genes");
+      // Nothing is saved here, and Undo works all the same.
+      await page.evaluate(() => window.patina.act("edit.undo"));
+      await until("one gene again after Undo", () => window.patina.page()?.slide?.color_by && !window.patina.page().slide.color_by.with);
+    }
+    // Find anything knows the genes.
+    if (!RUNS) {
+      await page.evaluate(() => window.patina.act("detections.color-by", { by: "EPCAM" }));
+      await page.getByRole("button", { name: /Find anything/ }).first().click();
+      await page.getByRole("textbox", { name: "Find anything" }).fill("PTPRC");
+      await page.getByRole("option", { name: "Colour cells by PTPRC" }).click();
+      await until("the gene found by Find anything", () => window.patina.page()?.slide?.color_by?.column === "Gene: PTPRC");
+    }
     // The front page leads here.
     if (!RUNS) {
       await page.goto(origin);
@@ -257,7 +283,7 @@ async function look(size, r) {
       await link.waitFor({ timeout: 20_000 });
       const loaded = await link.locator("img").evaluate((i) => (i.scrollIntoView(), i.decode().then(() => true, () => false)));
       check(loaded, `${at}: the front page's picture of the run does not load`);
-      check(/view=[\d.]+,[\d.]+,[\d.]+&gene=PTPRC/.test(await link.getAttribute("href")), `${at}: the front page does not open its run at the place it shows`);
+      check(/view=[\d.]+,[\d.]+,[\d.]+&gene=[A-Z0-9]+,PTPRC,/.test(await link.getAttribute("href")), `${at}: the front page does not open its run at the place it shows`);
       await link.click();
       await until("the gene the front page chose", () => window.patina.page()?.slide?.color_by?.column === "Gene: PTPRC");
     }
