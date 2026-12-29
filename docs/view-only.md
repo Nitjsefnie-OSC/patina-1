@@ -713,7 +713,11 @@ requests and no others:
 
 `scripts/gcp-accounts.mjs` sets such a server up on Google Cloud, and brings
 it up to date: one copy on Cloud Run that stops when nobody uses it, records in
-Firestore, files in a private bucket, secrets in Secret Manager. It says what
+Firestore, files in a private bucket, secrets in Secret Manager. The server runs
+as an account of its own, `NAME-run`, which is given its own secrets, database,
+cells job and the folder of people's files, and can read but not change its
+program and settings. If the key you set up with may not make that account, the
+script prints three commands for the project's owner to run once. It says what
 it would do and cost until you add `--run`. People's projects are deleted after
 90 days unopened, which is checked each time the server starts and hourly while
 it runs. With `"detection"` in its settings people can
