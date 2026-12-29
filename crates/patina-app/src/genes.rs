@@ -63,8 +63,9 @@ pub const TOGETHER_FILL: f32 = 0.88;
 pub fn together(places: impl Iterator<Item = (f32, usize)>) -> ([u8; 3], f32) {
     let (mut sum, mut all, mut most) = ([0.0f32; 3], 0.0f32, 0.0f32);
     for (t, color) in places {
-        // Few transcripts show too, as most genes have few.
-        let a = t.powf(0.7);
+        // Little of a gene is faint, so a stray transcript is not taken for
+        // a cell that has the gene.
+        let a = t * t * (3.0 - 2.0 * t);
         let weight = a.powi(3);
         most = most.max(a);
         all += weight;
@@ -291,18 +292,16 @@ fn legend_together(painter: &egui::Painter, by: &ColorBy, afar: &[f32], bottom: 
     let font = egui::FontId::proportional(11.0);
     let text = |t: String, c| painter.layout_no_wrap(t, font.clone(), c);
     let what = if afar.is_empty() {
-        "Transcripts per cell"
+        "Transcripts per cell for full colour"
     } else {
-        "Average transcripts per cell"
+        "Average per cell for full colour"
     };
     let title = text(what.to_owned(), tokens::TEXT_SECONDARY);
     let rows: Vec<_> = by
         .together()
         .enumerate()
         .map(|(k, (column, max, color))| {
-            let top = afar
-                .get(k)
-                .map_or_else(|| ends(0.0, max)[1].clone(), |t| or_more(*t));
+            let top = full(afar.get(k).copied().unwrap_or(max));
             let row = text(format!("{}  {top}", short(column)), tokens::TEXT);
             (row, GENE_COLORS[color % GENE_COLORS.len()])
         })
@@ -321,6 +320,15 @@ fn legend_together(painter: &egui::Painter, by: &ColorBy, afar: &[f32], bottom: 
         let color = egui::Color32::from_rgb(r, g, b);
         painter.circle_filled(at + Vec2::new(4.0, 6.5), 4.0, color);
         painter.galley(at + Vec2::new(14.0, 0.0), row, tokens::TEXT);
+    }
+}
+
+/// The count or average that has a gene's full colour.
+fn full(v: f32) -> String {
+    if v.fract() == 0.0 || v >= 10.0 {
+        format!("{v:.0}")
+    } else {
+        two_digits(v)
     }
 }
 
@@ -394,7 +402,7 @@ fn gene_rows(ui: &mut egui::Ui, by: &ColorBy, run: &mut Vec<Edit>) {
                     let left = by.together().map(|g| g.0).filter(|c| *c != column);
                     run.push(show_together(left));
                 }
-                ui.weak(&ends(0.0, max)[1]);
+                ui.weak(format!("full at {}", full(max)));
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     ui.add(egui::Label::new(short(column)).truncate());
                 });
@@ -560,6 +568,10 @@ fn color_by(v: &mut dyn Viewer, args: &Value) -> CommandResult {
         return Ok(json!({ "by": "class" }));
     }
     let column = column_of(v, by)?;
+    let colors = args["colors"].as_array().map(|c| {
+        let one = |c: &Value| c.as_u64().map_or(usize::MAX, |c| c as usize);
+        c.iter().map(one).collect::<Vec<usize>>()
+    });
     let mut all = vec![column.clone()];
     for more in args["with"].as_array().into_iter().flatten() {
         let more = more.as_str().ok_or("with is a list of genes")?;
@@ -570,7 +582,7 @@ fn color_by(v: &mut dyn Viewer, args: &Value) -> CommandResult {
     }
     if all.len() > 1 {
         let d = v.detections_mut().ok_or("no slide open")?;
-        d.color_by_genes(&all)?;
+        d.color_by_genes(&all, colors.as_deref())?;
         let (by, _) = d.colored_by().ok_or("the measurement is gone")?;
         let hex = |c: usize| {
             let [r, g, b] = GENE_COLORS[c % GENE_COLORS.len()];
@@ -689,6 +701,7 @@ impl Extension for GeneCommands {
                 json!({"type": "object", "required": ["by"], "properties": {
                     "by": {"type": "string", "description": "A gene's symbol or accession, a measurement's column name, or \"class\" for the class colours again"},
                     "with": {"type": "array", "maxItems": MOST_TOGETHER - 1, "items": {"type": "string"}, "description": "More genes to show on the same cells at once, each in a colour of its own (up to 4 more). The reply says which colour is which"},
+                    "colors": {"type": "array", "maxItems": MOST_TOGETHER, "items": {"type": "integer", "minimum": 0, "maximum": MOST_TOGETHER - 1}, "description": "With several genes: the colour of by and of each one in with, as 0 pink, 1 yellow, 2 blue, 3 green, 4 orange. Without it, genes shown already keep theirs"},
                     "min": {"type": "number", "description": "The value at the dark end of the scale (default: 0 for a gene, else the 0.5th percentile)"},
                     "max": {"type": "number", "description": "The value at the bright end (default: the 99.5th percentile)"}
                 }}),

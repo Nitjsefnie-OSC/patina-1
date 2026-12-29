@@ -208,6 +208,14 @@ impl Map {
             side = side.max(around / 4.0);
             let top = |c: &usize| scale_top(dets, &shown, *c, around);
             tops = columns.iter().map(top).collect();
+            // With others beside it, a gene that is thin everywhere must not
+            // fill the section with its colour: a place has the full colour
+            // only where the average cell is halfway to it.
+            if let Some((by, _)) = dets.colored_by() {
+                for (top, (_, max, _)) in tops.iter_mut().zip(by.together()) {
+                    *top = top.max(max * 0.5);
+                }
+            }
         }
         let cell = |v: f32, side: f32| (v / side).floor() as i32;
         let across =
@@ -453,19 +461,35 @@ mod tests {
     #[test]
     fn several_genes_keep_their_own_colours_from_afar() {
         let mut dets = cells(&tissue());
-        // Another gene, where the first is not.
-        let rows: Vec<(usize, Vec<f32>)> = (0..dets.len())
-            .map(|i| (i, vec![if i / 4 % 40 < 20 { 0.0 } else { 9.0 }]))
-            .collect();
-        dets.set_values(&["Gene: PTPRC".to_owned()], &rows);
-        let both = ["Gene: EPCAM".to_owned(), "Gene: PTPRC".to_owned()];
-        dets.color_by_genes(&both).unwrap();
+        // One gene in the left half, another in the right, and little of a
+        // third everywhere.
+        let row = |i: usize| {
+            let left = i / 4 % 40 < 20;
+            let one = |here: bool| if here { 9.0 } else { 0.0 };
+            (
+                i,
+                vec![one(left), one(!left), f32::from(u8::from(i % 4 == 0))],
+            )
+        };
+        let rows: Vec<(usize, Vec<f32>)> = (0..dets.len()).map(row).collect();
+        let genes = ["Gene: EPCAM", "Gene: PTPRC", "Gene: CD3E"].map(str::to_owned);
+        dets.set_values(&genes, &rows);
+        let both = [genes[0].clone(), genes[1].clone()];
+        dets.color_by_genes(&both, None).unwrap();
         let m = map(&dets, &[], &DetectionFilter::default(), 6).unwrap();
         assert_eq!(m.tops.len(), 2);
         let [left, right] = [500.0, 1500.0].map(|x| at(&m, [x, 1000.0]).to_srgba_unmultiplied());
         // EPCAM is pink, PTPRC yellow: more green than blue.
         assert!(left[0] > left[1] && left[2] > left[1], "{left:?}");
         assert!(right[0] > right[2] && right[1] > right[2], "{right:?}");
+        // The third is thin, so its colour does not fill the section.
+        dets.color_by_genes(&genes, None).unwrap();
+        let m = map(&dets, &[], &DetectionFilter::default(), 6).unwrap();
+        assert_eq!(m.tops[2], 2.5);
+        assert_eq!(
+            at(&m, [500.0, 1000.0]).to_srgba_unmultiplied()[..3],
+            left[..3]
+        );
     }
 
     #[test]

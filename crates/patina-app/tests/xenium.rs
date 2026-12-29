@@ -129,8 +129,8 @@ fn a_xenium_run_opens_with_its_cells_and_a_gene_colours_them() {
         .collect();
     assert_eq!(
         colours,
-        ["#ffd23f", "#ff5fa2"],
-        "PTPRC keeps its colour: {r}"
+        ["#ff5fa2", "#ffd23f"],
+        "PTPRC, shown before, has the first: {r}"
     );
     h.step();
     h.get_by_label("Take away EPCAM").click();

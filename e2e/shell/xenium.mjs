@@ -264,6 +264,15 @@ async function look(size, r) {
       await page.getByRole("list", { name: "Genes in colour" }).getByText("PTPRC").waitFor({ timeout: 10_000 });
       check(page.url().includes(`gene=${GENE},PTPRC`), `${at}: the address does not say both genes: ${page.url()}`);
       await shot("genes");
+      // A link shows each gene in the colour it had, with a place left free.
+      await page.evaluate(() => window.patina.act("detections.color-by", { by: "EPCAM", with: ["PTPRC"], colors: [3, 1] }));
+      await until("the new colours in the address", () => /gene=,PTPRC,,EPCAM/.test(location.hash));
+      await page.reload();
+      await until("both genes from the link", () => window.patina.page()?.slide?.color_by?.with?.length === 1);
+      const again = await by();
+      check([again, ...again.with].map((g) => `${g.column} ${g.color}`).join() === "Gene: PTPRC 1,Gene: EPCAM 3", `${at}: the link changed the colours: ${JSON.stringify(again)}`);
+      await page.evaluate(() => window.patina.act("detections.color-by", { by: "EPCAM" }));
+      await page.evaluate(() => window.patina.act("detections.color-by", { by: "EPCAM", with: ["PTPRC"] }));
       // Nothing is saved here, and Undo works all the same.
       await page.evaluate(() => window.patina.act("edit.undo"));
       await until("one gene again after Undo", () => window.patina.page()?.slide?.color_by && !window.patina.page().slide.color_by.with);

@@ -330,6 +330,11 @@ impl State {
             Some(n) => format!("{label} {n}"),
             None => label.to_owned(),
         };
+        // Each gene added to others is a step of its own.
+        let with = args["with"].as_array().into_iter().flatten();
+        let label = with.filter_map(Value::as_str).fold(label, |l, n| {
+            format!("{l}, {}", n.trim_start_matches("Gene: "))
+        });
         self.add_step(
             label,
             What::Cells {
